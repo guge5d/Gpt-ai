@@ -1,0 +1,16 @@
+import{setStyle,setTheme}from"../src/index.js";import{notify,banner,tooltip,modal,confirm,alertBox,sidebar,bottomSheet,popover,floatingWindow,animate,revealOnScroll,MOTION_NAMES}from"../src/overlays.js";
+const $=id=>document.getElementById(id);$("style").onchange=e=>setStyle(e.target.value);$("theme").onclick=()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
+document.querySelectorAll("[data-toast]").forEach(b=>b.onclick=()=>notify("这是一条 "+b.dataset.toast+" 通知",{type:b.dataset.toast,title:"组件通知",action:{label:"撤销",onClick:()=>notify("已撤销",{type:"info"})}}));
+$("banner").onclick=()=>banner("网络连接正常，所有更改已同步。",{type:"success",title:"状态正常",container:$("bannerHost")});
+tooltip($("tip"),"这是可复用 Tooltip，支持键盘聚焦。");
+$("modal").onclick=()=>modal({title:"标准弹窗",content:"这是一个可复用的 Modal，具有焦点约束和背景滚动锁定。",actions:[{label:"取消",variant:"secondary",closeValue:false},{label:"确定",onClick:()=>true}]});
+$("large").onclick=()=>modal({title:"大型内容弹窗",size:"lg",content:"可以放表单、说明、预览或复杂内容。"});
+$("confirm").onclick=async()=>{const x=confirm("确定要执行这个操作吗？",{confirmText:"继续"});notify("选择结果："+await x.result,{type:"info"});};
+$("alert").onclick=()=>alertBox({title:"保存完成",content:"你的设置已经成功保存。",type:"success"});
+$("sheet").onclick=()=>bottomSheet({title:"底部操作面板",content:"支持移动端安全区与上滑进入动效。"});
+$("popover").onclick=()=>popover($("popover"),"这是自动避让屏幕边界的锚点浮窗。",{placement:"bottom"});
+$("window").onclick=()=>floatingWindow({title:"可拖拽窗口",content:"拖动顶部标题栏移动窗口；支持缩小、最大化、关闭和尺寸调整。",width:440,height:280});
+$("right").onclick=()=>sidebar({title:"右侧边栏",content:"这里可以放导航、设置、详情或工具面板。",side:"right"});
+$("left").onclick=()=>sidebar({title:"左侧边栏",content:"左侧展开的导航面板。",side:"left",width:"min(340px,90vw)"});
+document.querySelectorAll("[data-anim]").forEach(b=>b.onclick=()=>{const el=$("motionCard");el.getAnimations().forEach(a=>a.cancel());animate(el,b.dataset.anim,{duration:520});});
+revealOnScroll();
