@@ -77,6 +77,10 @@
 - `demo/elements.html` 与 `demo/elements-lab.js`：元素实验室。
 - `demo/index.html`：交互式预览。
 
+## 自动检查
+
+仓库级 GitHub Actions 会在 `H5-UI-Kit/**` 变更时运行 JavaScript 语法检查与 115 项目录完整性测试。可在 GitHub 仓库的 Actions 页面查看结果。
+
 ## 运行
 使用任意静态 HTTP 服务打开 `demo/index.html`。ES Module 不建议通过 `file://` 直接打开。
 
