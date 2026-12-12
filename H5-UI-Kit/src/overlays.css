@@ -32,3 +32,30 @@
 @keyframes ui-layer-backdrop-in{from{opacity:0}to{opacity:1}}@keyframes ui-layer-panel-in{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes ui-sidebar-right-in{from{transform:translateX(100%)}to{transform:none}}@keyframes ui-sidebar-left-in{from{transform:translateX(-100%)}to{transform:none}}@keyframes ui-notice-in{from{opacity:0;transform:translateX(18px) scale(.98)}to{opacity:1;transform:none}}@keyframes ui-layer-out{to{opacity:0}}@keyframes ui-panel-out{to{opacity:0;transform:translateY(8px) scale(.98)}}@keyframes ui-fade-in{from{opacity:0}to{opacity:1}}@keyframes ui-float{50%{transform:translateY(-7px)}}@keyframes ui-pulse{50%{transform:scale(1.035)}}@keyframes ui-motion-shimmer{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){.ui-layer,.ui-layer__panel,.ui-notice,.ui-banner,[data-ui-reveal],.ui-motion-float,.ui-motion-pulse,.ui-motion-shimmer{animation:none!important;transition:none!important;scroll-behavior:auto!important}[data-ui-reveal]{opacity:1;transform:none}}
 @media(max-width:600px){.ui-layer{padding:10px}.ui-layer__panel{border-radius:var(--ui-radius-lg)}.ui-sidebar{width:min(var(--ui-sidebar-width,420px),96vw)}.ui-layer__head{padding:16px 16px 8px}.ui-layer__body{padding:10px 16px 16px}.ui-layer__foot{padding:0 16px 16px}.ui-notice-region{inset-inline:10px!important;width:auto}.ui-notice-region[data-position^="top"]{inset-block-start:10px}.ui-notice-region[data-position^="bottom"]{inset-block-end:10px}}
+
+/* Anchored floating surfaces and bottom sheets */
+.ui-popover{position:fixed;z-index:1700;max-width:min(420px,calc(100vw - 24px));max-height:min(70dvh,560px);overflow:auto;padding:14px;border:1px solid var(--ui-border);border-radius:var(--ui-radius-lg);background:var(--ui-surface);color:var(--ui-text);box-shadow:var(--ui-shadow-3);animation:ui-popover-in .16s ease both}
+.ui-bottom-sheet{position:fixed;inset:auto 0 0;width:100%;max-height:min(86dvh,760px);border-radius:24px 24px 0 0;animation:ui-sheet-in .28s cubic-bezier(.2,.8,.2,1) both;padding-bottom:env(safe-area-inset-bottom)}
+.ui-bottom-sheet:before{content:"";display:block;width:38px;height:4px;border-radius:99px;background:var(--ui-muted);opacity:.45;margin:10px auto 0}
+.ui-bottom-sheet .ui-layer__head{padding-top:12px}
+.ui-layer--bottom-sheet{place-items:end center;padding:0}
+.ui-layer--bottom-sheet .ui-layer__panel{width:100%;max-width:760px}
+.ui-notice[data-state="closing"]{animation:ui-notice-out .2s ease both}
+.ui-notice__action{font:inherit;font-weight:700;padding:6px 8px;border-radius:8px}
+.ui-notice__action:hover{background:var(--ui-surface-2)}
+.ui-notice__close:hover,.ui-banner__close:hover{color:var(--ui-text)}
+.ui-layer__x:focus-visible,.ui-notice button:focus-visible,.ui-banner button:focus-visible,.ui-popover :focus-visible{outline:2px solid var(--ui-primary);outline-offset:2px}
+.ui-layer__panel :where(input,select,textarea){max-width:100%}
+.ui-layer__panel :where(img,video,canvas,iframe){max-width:100%}
+[data-style="material"] .ui-popover{border-radius:14px;box-shadow:0 8px 30px #17233a2b}
+[data-style="liquid"] .ui-popover{background:color-mix(in srgb,var(--ui-surface) 72%,transparent);backdrop-filter:blur(28px) saturate(170%);-webkit-backdrop-filter:blur(28px) saturate(170%);border-color:#ffffff70;box-shadow:0 18px 54px #17233a30,inset 0 1px #ffffff80}
+[data-style="flat"] .ui-popover{box-shadow:none;border-radius:8px}
+[data-style="depth"] .ui-popover{box-shadow:0 8px 0 color-mix(in srgb,var(--ui-surface-2) 80%,#000),0 18px 30px #0003}
+[data-style="material"] .ui-bottom-sheet{border-radius:24px 24px 0 0}
+[data-style="liquid"] .ui-bottom-sheet{background:color-mix(in srgb,var(--ui-surface) 76%,transparent);backdrop-filter:blur(28px) saturate(170%);-webkit-backdrop-filter:blur(28px) saturate(170%)}
+[data-style="flat"] .ui-bottom-sheet{border-radius:12px 12px 0 0;box-shadow:none}
+[data-style="depth"] .ui-bottom-sheet{box-shadow:0 -12px 0 color-mix(in srgb,var(--ui-surface-2) 75%,#000),0 -28px 48px #0004}
+@keyframes ui-popover-in{from{opacity:0;transform:translateY(5px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes ui-sheet-in{from{opacity:.7;transform:translateY(100%)}to{opacity:1;transform:none}}
+@keyframes ui-notice-out{to{opacity:0;transform:translateX(12px) scale(.98)}}
+@media(prefers-reduced-motion:reduce){.ui-popover,.ui-bottom-sheet{animation:none!important}}
