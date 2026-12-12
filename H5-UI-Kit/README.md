@@ -61,7 +61,7 @@
 - `src/semantic.css`：扩展语义元素。
 - `src/components.css`：基础组件与浮层。
 - `src/advanced-components.css`：扩展组件。
-- `src/interaction-states.css`：七态交互系统。
+- `src/interaction-states.css`：七态交互系统。\n- `src/element-variants.css`：原生元素在四种风格下的独立视觉处理。
 - `src/index.js`：主题、浮层、按钮状态 API。
 - `demo/index.html`：交互式预览。
 
