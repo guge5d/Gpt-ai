@@ -25,3 +25,8 @@ test("overlay stylesheet contains all four visual skins and reduced-motion fallb
  for(const style of ["material","liquid","flat","depth"])assert.ok(css.includes('[data-style="'+style+'"]'),"missing "+style+" overlay skin");
  assert.match(css,/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 });
+
+test("theme setters reject unsupported values without touching a DOM",()=>{
+ assert.throws(()=>kit.setStyle("neon",{}),/Unknown UI style/);
+ assert.throws(()=>kit.setTheme("sepia",{}),/Theme must be light or dark/);
+});
