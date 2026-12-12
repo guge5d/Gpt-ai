@@ -17,6 +17,6 @@ export function setButtonLoading(button,loading=true){if(!button)return;button.d
 export const toast=notify;
 export const dialog=modal;
 export const drawer=sidebar;
-export {notify,modal,sidebar,bottomSheet,popover,tooltip,animate,revealOnScroll,closeAllLayers,banner,alertBox,confirm,floatingPanel,MOTION_NAMES,STYLE_NAMES};
+export {notify,modal,sidebar,bottomSheet,popover,tooltip,animate,revealOnScroll,closeAllLayers,banner,alertBox,confirm,floatingPanel,floatingWindow,MOTION_NAMES,STYLE_NAMES};
 export function mountThemePicker(container){const select=document.createElement("select");select.className="ui-theme-picker";select.setAttribute("aria-label","视觉风格");for(const style of STYLE_NAMES){const option=document.createElement("option");option.value=style;option.textContent=style;select.append(option);}select.value=document.documentElement.dataset.style||"material";select.addEventListener("change",()=>setStyle(select.value));container.append(select);return select;}
 if(typeof document!=="undefined"){if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>initInteractions());else initInteractions();}
