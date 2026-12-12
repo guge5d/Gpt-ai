@@ -217,13 +217,13 @@ class WorldRenderer : GLSurfaceView.Renderer {
     private fun cone(x:Float,y:Float,z:Float,r:Float,h:Float,c:FloatArray,segments:Int) {
         val top=floatArrayOf(x,y+h,z)
         for(i in 0 until segments) {
-            val a=i.toFloat()*2f*Math.PI.toFloat()/segments; val b=(i+1)*2f*Math.PI/segments
-            tri(top,floatArrayOf(x+r*kotlin.math.cos(a),y,z+r*kotlin.math.sin(a)),floatArrayOf(x+r*kotlin.math.cos(b),y,z+r*kotlin.math.sin(b)),c)
+            val a=i.toFloat()*2f*Math.PI.toFloat()/segments; val b=(i+1).toFloat()*2f*Math.PI.toFloat()/segments
+            tri(top,floatArrayOf(x+r*kotlin.math.cos(a.toDouble()).toFloat(),y,z+r*kotlin.math.sin(a.toDouble()).toFloat()),floatArrayOf(x+r*kotlin.math.cos(b.toDouble()).toFloat(),y,z+r*kotlin.math.sin(b.toDouble()).toFloat()),c)
         }
     }
     private fun cylinder(x:Float,y:Float,z:Float,r:Float,h:Float,c:FloatArray,segments:Int) {
         for(i in 0 until segments) {
-            val a=i*2f*Math.PI/segments; val b=(i+1)*2f*Math.PI/segments
+            val a=i.toFloat()*2f*Math.PI.toFloat()/segments; val b=(i+1).toFloat()*2f*Math.PI.toFloat()/segments
             val p0=floatArrayOf(x+r*kotlin.math.cos(a),y,z+r*kotlin.math.sin(a))
             val p1=floatArrayOf(x+r*kotlin.math.cos(b),y,z+r*kotlin.math.sin(b))
             val p2=floatArrayOf(p1[0],y+h,p1[2]); val p3=floatArrayOf(p0[0],y+h,p0[2])
