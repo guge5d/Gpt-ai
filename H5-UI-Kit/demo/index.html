@@ -10,10 +10,16 @@ body{min-height:100vh;background:radial-gradient(ellipse at 15% 0%,#a9c8ff88,tra
 <article class="ui-card"><h3>卡片与排版</h3><h4>标题层级 H4</h4><p>段落、链接、<a href="#">超链接</a>、<strong>强调</strong>与辅助说明。</p><blockquote>语义化引用块：所有元素共享统一设计变量。</blockquote><span class="ui-badge">Badge</span></article>
 <article class="ui-card"><h3>表单元素</h3><label>文本输入<input placeholder="输入内容"></label><p><label>选择框<select><option>选项一</option><option>选项二</option></select></label></p><label><input type="checkbox" checked> 记住选择</label><p><input type="range" value="65"></p><textarea placeholder="多行文本"></textarea></article>
 <article class="ui-card"><h3>按钮状态</h3><div class="row"><button>主要按钮</button><button style="background:var(--ui-surface-2);color:var(--ui-text)">次要按钮</button><button disabled>禁用</button></div><p class="muted">支持 hover、active、focus-visible、disabled。</p><div class="ui-progress"><span style="--value:68%"></span></div></article></div></section>
-<section class="section"><h2>浮层与反馈</h2><div class="row"><button id="showDialog">打开弹窗</button><button id="showDrawer">打开侧边栏</button><button id="showToast">显示轻提示</button><button id="showPopover">显示浮窗</button></div></section>
+<section class="section"><h2>浮层与反馈</h2><div class="row"><button id="showDialog">打开弹窗</button><button id="showDrawer">打开侧边栏</button><button id="showToast">显示轻提示</button><button id="showPopover">显示浮窗</button><button id="showSheet" type="button">底部抽屉</button></div></section>
+<section class="section"><h2>按钮七态实验台</h2><p class="muted">悬停 · 聚焦 · 按下 · 按住 · 松开 · 禁用 · 加载中。试着长按下面的按钮，或用键盘 Tab 聚焦。</p><div class="row"><button>普通交互按钮</button><button id="loadingDemo">点击体验加载态</button><button disabled>禁用状态</button><button class="ui-button" data-loading="true" aria-busy="true">静态加载态</button></div><div class="ui-alert" data-type="success" style="margin-top:14px">按住按钮时会进入 held 状态，松开后短暂进入 released 状态。</div></section>
+<section class="section"><h2>扩展组件</h2><div class="grid">
+<article class="ui-card"><h3>提示与标签</h3><div class="ui-alert" data-type="warning">这是警告提示条</div><p><span class="ui-chip">标签 Chip</span> <span class="ui-chip" aria-pressed="true">已选标签</span></p><div class="ui-rating" aria-label="五星评分">★★★★★</div></article>
+<article class="ui-card"><h3>Tabs 与折叠面板</h3><div class="ui-tabs"><button class="ui-tab" aria-selected="true">概览</button><button class="ui-tab" aria-selected="false">详情</button><button class="ui-tab" aria-selected="false">设置</button></div><div class="ui-accordion" style="margin-top:12px"><details open><summary>可折叠内容</summary><div>这里放置说明、配置或次级信息。</div></details><details><summary>更多内容</summary><div>第二个折叠区域。</div></details></div></article>
+<article class="ui-card"><h3>数据与步骤</h3><div class="ui-stat"><div class="ui-stat__label">活跃用户</div><div class="ui-stat__value">12,860</div></div><div class="ui-stepper" style="margin-top:12px"><span class="ui-step"><i class="ui-step__number">1</i>填写</span><span class="ui-step" data-current="true"><i class="ui-step__number">2</i>确认</span><span class="ui-step"><i class="ui-step__number">3</i>完成</span></div></article>
+</div><nav class="ui-breadcrumbs"><ol><li><a href="#">首页</a></li><li><a href="#">组件</a></li><li>扩展组件</li></ol></nav></section>
 <section class="section"><h2>特殊效果</h2><div class="grid"><div class="ui-card ui-glass"><h3>Glass</h3><p>背景模糊与半透明材质。</p></div><div class="ui-card ui-glow"><h3>Glow</h3><p>边缘光与柔和辉光。</p></div><div class="ui-card ui-tilt"><h3>Depth</h3><p>透视倾斜与空间阴影。</p></div><div class="ui-card"><div class="ui-skeleton" style="height:14px;width:70%"></div><p>骨架屏占位效果</p></div></div></section><footer class="muted">原生 HTML / CSS / JavaScript · 不依赖框架</footer>
 </main><script type="module">
-import {setStyle,setTheme,dialog,drawer,toast,popover} from "../src/index.js";
+import {setStyle,setTheme,dialog,drawer,toast,popover,bottomSheet,setButtonLoading} from "../src/index.js";
 const $=id=>document.getElementById(id);
 $("style").addEventListener("change",e=>setStyle(e.target.value));
 $("theme").addEventListener("click",()=>{const d=document.documentElement;setTheme(d.dataset.theme==="dark"?"light":"dark",d)});
@@ -21,4 +27,5 @@ $("showDialog").onclick=()=>dialog({title:"组件弹窗",content:"这是一个�
 $("showDrawer").onclick=()=>drawer({content:"侧边栏内容\n\n点击遮罩即可关闭。"});
 $("showToast").onclick=()=>toast("操作成功！",{type:"success"});
 $("showPopover").onclick=()=>popover($("showPopover"),"这是一个定位浮窗。");
+$("loadingDemo").onclick=()=>{const b=$("loadingDemo");setButtonLoading(b,true);setTimeout(()=>setButtonLoading(b,false),1500);};
 </script></body></html>
