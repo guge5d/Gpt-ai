@@ -38,7 +38,7 @@ export function dialog({title="提示",content="",actions=[],closeOnBackdrop=tru
 }
 export function drawer({content="",side="right",width="min(420px,90vw)"}={}) {
  const overlay=make("div","ui-overlay");const panel=make("aside","ui-drawer",overlay);
- panel.style.insetInline=side==="left"?"0 auto 0 0":"auto 0 0 auto";panel.style.width=width;
+ panel.style.insetBlock = "0"; panel.style.insetInlineStart = side === "left" ? "0" : "auto"; panel.style.insetInlineEnd = side === "left" ? "auto" : "0";panel.style.width=width;
  panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
  if(content instanceof Node)panel.append(content);else panel.textContent=String(content);
  const close=()=>overlay.remove();overlay.addEventListener("click",e=>{if(e.target===overlay)close();});
