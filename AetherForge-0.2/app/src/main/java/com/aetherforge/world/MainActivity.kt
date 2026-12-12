@@ -100,9 +100,11 @@ class WorldRenderer : GLSurfaceView.Renderer {
     private var mvpLoc = 0
     private var posLoc = 0
     private var colorLoc = 0
+    @Volatile private var gpuName = "Android GPU"
     private val data = ArrayList<Float>(900000)
 
     override fun onSurfaceCreated(glUnused: javax.microedition.khronos.opengles.GL10?, config: javax.microedition.khronos.egl.EGLConfig?) {
+        gpuName = android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_RENDERER) ?: "Android GPU"
         android.opengl.GLES20.glClearColor(0.48f, 0.69f, 0.79f, 1f)
         android.opengl.GLES20.glEnable(android.opengl.GLES20.GL_DEPTH_TEST)
         val vs = """
@@ -215,7 +217,7 @@ class WorldRenderer : GLSurfaceView.Renderer {
     private fun cone(x:Float,y:Float,z:Float,r:Float,h:Float,c:FloatArray,segments:Int) {
         val top=floatArrayOf(x,y+h,z)
         for(i in 0 until segments) {
-            val a=i*2f*Math.PI/segments; val b=(i+1)*2f*Math.PI/segments
+            val a=i.toFloat()*2f*Math.PI.toFloat()/segments; val b=(i+1)*2f*Math.PI/segments
             tri(top,floatArrayOf(x+r*kotlin.math.cos(a),y,z+r*kotlin.math.sin(a)),floatArrayOf(x+r*kotlin.math.cos(b),y,z+r*kotlin.math.sin(b)),c)
         }
     }
@@ -230,7 +232,7 @@ class WorldRenderer : GLSurfaceView.Renderer {
     }
     private fun sphere(x:Float,y:Float,z:Float,rx:Float,ry:Float,c:FloatArray,lon:Int,lat:Int) {
         for(j in 0 until lat) for(i in 0 until lon) {
-            fun p(u:Float,vv:Float):FloatArray { val a=u*2f*Math.PI; val b=vv*Math.PI; return floatArrayOf(x+rx*kotlin.math.sin(b)*kotlin.math.cos(a),y+ry*kotlin.math.cos(b),z+rx*kotlin.math.sin(b)*kotlin.math.sin(a)) }
+            fun p(u:Float,vv:Float):FloatArray { val a=u*2f*Math.PI.toFloat(); val b=vv*Math.PI.toFloat(); return floatArrayOf(x+rx*kotlin.math.sin(b)*kotlin.math.cos(a),y+ry*kotlin.math.cos(b),z+rx*kotlin.math.sin(b)*kotlin.math.sin(a)) }
             val u0=i.toFloat()/lon; val u1=(i+1f)/lon; val v0=j.toFloat()/lat; val v1=(j+1f)/lat
             quad(p(u0,v0),p(u1,v0),p(u1,v1),p(u0,v1),c)
         }
@@ -261,5 +263,5 @@ class WorldRenderer : GLSurfaceView.Renderer {
     }
     fun debugText(): String = String.format(Locale.US,
         "AETHERFORGE  /  WORLD 0.2.0\nRENDERER   OpenGL ES 2.0\nGPU        %s\nFPS        %.1f   FRAME %.2f ms\nRES        %d x %d\nDRAW CALLS 1   TRIANGLES %,d\nVERTICES   %,d   OBJECTS %d\nWORLD      150m x 150m  /  1 terrain chunk\nPIPELINE   vertex-color / depth-test\nCAMERA     orbit / perspective\nSTATUS     %s",
-        android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_RENDERER) ?: "Android GPU",fps,frameMs,width,height,triangles,vertexCount,objectCount,if(ready) "RUNNING" else "LOADING")
+        gpuName,fps,frameMs,width,height,triangles,vertexCount,objectCount,if(ready) "RUNNING" else "LOADING")
 }
