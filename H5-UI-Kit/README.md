@@ -14,7 +14,7 @@
 ## 组件覆盖
 
 - **提示反馈**：Toast 通知（队列、自动关闭、悬停暂停、操作按钮）、Banner 页面提示、Tooltip、Alert。
-- **浮动面板**：锚点 Popover / Floating Panel，支持上下左右定位、边界避让、点击外部关闭。
+- **浮动面板**：锚点 Popover / Floating Panel，支持上下左右定位、边界避让、点击外部关闭；独立 Floating Window 支持拖拽、缩放、最小化和最大化。
 - **弹窗**：Modal、Alert Dialog、Confirm、Bottom Sheet。
 - **侧边栏**：左侧 / 右侧 Sidebar / Drawer，可配置宽度。
 - **动效**：fade-in、fade-up、scale-in、slide-left/right/up/down、pulse、shake、float、flip-in；另有滚动显现与 CSS 动效类。
@@ -46,7 +46,7 @@
   const answer = await confirm("确定继续吗？");
   sidebar({ title: "设置", content: "侧边栏内容", side: "right" });
   bottomSheet({ title: "更多操作", content: "底部抽屉内容" });
-  popover(document.querySelector("#open"), "锚点浮窗");
+  popover(document.querySelector("#open"), "锚点浮窗");\n  floatingWindow({ title: "可拖拽窗口", content: "窗口内容", width: 420, height: 280 });
   tooltip(document.querySelector("#help"), "辅助说明");
   banner("服务运行正常", { type: "success" });
   animate(document.querySelector("main"), "fade-up");
@@ -58,7 +58,7 @@
 ## API 文件
 
 - `src/index.js`：统一入口、主题、按钮交互与兼容别名。
-- `src/overlays.js`：通知、Banner、Modal、Confirm、Sidebar、Bottom Sheet、Popover、Tooltip 与动画 API。
+- `src/overlays.js`：通知、Banner、Modal、Confirm、Sidebar、Bottom Sheet、Popover、可拖拽 Floating Window、Tooltip 与动画 API。
 - `src/overlays.css`：四套风格的浮层、提示和动效样式。
 - `demo/overlays.html`：交互式浮层与动画实验室。
 - `src/element-catalog.js`：115 项 HTML / SVG / MathML 元素目录。
