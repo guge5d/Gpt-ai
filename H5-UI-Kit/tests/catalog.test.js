@@ -18,7 +18,10 @@ test("catalog entries include a section, namespace and specification URL", () =>
   for (const item of ELEMENTS) {
     assert.ok(item.group);
     assert.ok(["HTML","SVG","MathML"].includes(item.namespace));
-    assert.ok(item.spec.startsWith("https://html.spec.whatwg.org/"));
+    const isHtmlSpec = item.spec.startsWith("https://html.spec.whatwg.org/");
+    const isSvgSpec = item.tag === "svg" && item.spec.startsWith("https://w3c.github.io/svgwg/");
+    const isMathMlSpec = item.tag === "math" && item.spec.startsWith("https://w3c.github.io/mathml-core/");
+    assert.ok(isHtmlSpec || isSvgSpec || isMathMlSpec, `unexpected specification URL for <${item.tag}>`);
   }
   assert.equal(ELEMENT_GROUPS.length, 11);
 });
