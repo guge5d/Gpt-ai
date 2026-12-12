@@ -164,6 +164,28 @@ export function popover(anchor,content,{placement="bottom",gap=8,closeOnOutside=
  return {element:panel,close};
 }
 export const floatingPanel=popover;
+
+/** A non-modal, draggable desktop-style floating window. */
+export function floatingWindow({title="浮动窗口",content="",width=420,height="auto",x,y,draggable=true,resizable=true,minimizable=true,maximizable=true,onClose}={}){
+ const panel=$("section","ui-window");panel.setAttribute("role","dialog");panel.setAttribute("aria-label",title);panel.tabIndex=-1;
+ panel.style.width=typeof width==="number"?width+"px":width;if(height!=="auto")panel.style.height=typeof height==="number"?height+"px":height;
+ const rectW=typeof width==="number"?width:420,rectH=typeof height==="number"?height:260;
+ panel.style.left=(x??Math.max(12,(innerWidth-rectW)/2))+"px";panel.style.top=(y??Math.max(12,(innerHeight-rectH)/2))+"px";
+ const bar=$("header","ui-window__bar",panel);const heading=$("strong","ui-window__title",bar);heading.textContent=title;
+ const controls=$("div","ui-window__controls",bar);
+ let maximized=false,minimized=false,restore=null;
+ const button=(label,action)=>{const b=$("button","ui-window__control",controls);b.type="button";b.textContent=label;b.setAttribute("aria-label",action);b.onclick=action==="关闭窗口"?close:action==="最小化窗口"?()=>{minimized=!minimized;panel.dataset.minimized=String(minimized);}:()=>{if(!maximized){restore={left:panel.style.left,top:panel.style.top,width:panel.style.width,height:panel.style.height};Object.assign(panel.style,{left:"12px",top:"12px",width:"calc(100vw - 24px)",height:"calc(100dvh - 24px)"});}else if(restore)Object.assign(panel.style,restore);maximized=!maximized;panel.dataset.maximized=String(maximized);};return b;};
+ if(minimizable)button("—","最小化窗口");if(maximizable)button("□","最大化窗口");if(onClose!==false)button("×","关闭窗口");
+ const body=$("div","ui-window__body",panel);body.append(toNode(content));document.body.append(panel);
+ let dragging=false,startX=0,startY=0,originX=0,originY=0;
+ const down=e=>{if(!draggable||e.button!==0||e.target.closest("button"))return;dragging=true;const r=panel.getBoundingClientRect();startX=e.clientX;startY=e.clientY;originX=r.left;originY=r.top;bar.setPointerCapture?.(e.pointerId);panel.dataset.dragging="true";};
+ const move=e=>{if(!dragging||maximized)return;const left=Math.max(0,Math.min(innerWidth-panel.offsetWidth,originX+e.clientX-startX));const top=Math.max(0,Math.min(innerHeight-48,originY+e.clientY-startY));panel.style.left=left+"px";panel.style.top=top+"px";};
+ const up=()=>{dragging=false;delete panel.dataset.dragging;};
+ bar.addEventListener("pointerdown",down);bar.addEventListener("pointermove",move);bar.addEventListener("pointerup",up);bar.addEventListener("pointercancel",up);
+ const close=()=>{panel.remove();bar.removeEventListener("pointerdown",down);bar.removeEventListener("pointermove",move);bar.removeEventListener("pointerup",up);bar.removeEventListener("pointercancel",up);onClose?.();};
+ return {element:panel,close,focus:()=>panel.focus(),minimize:()=>{minimized=true;panel.dataset.minimized="true";},maximize:()=>{if(!maximized){restore={left:panel.style.left,top:panel.style.top,width:panel.style.width,height:panel.style.height};Object.assign(panel.style,{left:"12px",top:"12px",width:"calc(100vw - 24px)",height:"calc(100dvh - 24px)"});maximized=true;panel.dataset.maximized="true";}}};
+}
+
 export function tooltip(anchor,content,{placement="top",delay=350}={}){
  let tip=null,timer=null;const id="ui-tooltip-"+Math.random().toString(36).slice(2);
  const show=()=>{if(tip)return;tip=$("div","ui-tooltip-bubble");tip.id=id;tip.setAttribute("role","tooltip");tip.textContent=String(content);
