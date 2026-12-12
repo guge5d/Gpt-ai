@@ -46,7 +46,8 @@
   const answer = await confirm("确定继续吗？");
   sidebar({ title: "设置", content: "侧边栏内容", side: "right" });
   bottomSheet({ title: "更多操作", content: "底部抽屉内容" });
-  popover(document.querySelector("#open"), "锚点浮窗");\n  floatingWindow({ title: "可拖拽窗口", content: "窗口内容", width: 420, height: 280 });
+  popover(document.querySelector("#open"), "锚点浮窗");
+  floatingWindow({ title: "可拖拽窗口", content: "窗口内容", width: 420, height: 280 });
   tooltip(document.querySelector("#help"), "辅助说明");
   banner("服务运行正常", { type: "success" });
   animate(document.querySelector("main"), "fade-up");
