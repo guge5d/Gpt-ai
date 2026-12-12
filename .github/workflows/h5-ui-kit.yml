@@ -17,7 +17,10 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check H5-UI-Kit/src/index.js
+          node --check H5-UI-Kit/src/overlays.js
           node --check H5-UI-Kit/demo/elements-lab.js
           node --check H5-UI-Kit/tests/catalog.test.js
+          node --check H5-UI-Kit/tests/overlays.test.js
+          node --check H5-UI-Kit/demo/overlays.html
       - name: Validate catalog
         run: npm test --prefix H5-UI-Kit
