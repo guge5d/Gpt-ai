@@ -224,15 +224,15 @@ class WorldRenderer : GLSurfaceView.Renderer {
     private fun cylinder(x:Float,y:Float,z:Float,r:Float,h:Float,c:FloatArray,segments:Int) {
         for(i in 0 until segments) {
             val a=i.toFloat()*2f*Math.PI.toFloat()/segments; val b=(i+1).toFloat()*2f*Math.PI.toFloat()/segments
-            val p0=floatArrayOf(x+r*kotlin.math.cos(a),y,z+r*kotlin.math.sin(a))
-            val p1=floatArrayOf(x+r*kotlin.math.cos(b),y,z+r*kotlin.math.sin(b))
+            val p0=floatArrayOf(x+r*kotlin.math.cos(a.toDouble()).toFloat(),y,z+r*kotlin.math.sin(a.toDouble()).toFloat())
+            val p1=floatArrayOf(x+r*kotlin.math.cos(b.toDouble()).toFloat(),y,z+r*kotlin.math.sin(b.toDouble()).toFloat())
             val p2=floatArrayOf(p1[0],y+h,p1[2]); val p3=floatArrayOf(p0[0],y+h,p0[2])
             quad(p0,p1,p2,p3,c)
         }
     }
     private fun sphere(x:Float,y:Float,z:Float,rx:Float,ry:Float,c:FloatArray,lon:Int,lat:Int) {
         for(j in 0 until lat) for(i in 0 until lon) {
-            fun p(u:Float,vv:Float):FloatArray { val a=u*2f*Math.PI.toFloat(); val b=vv*Math.PI.toFloat(); return floatArrayOf(x+rx*kotlin.math.sin(b)*kotlin.math.cos(a),y+ry*kotlin.math.cos(b),z+rx*kotlin.math.sin(b)*kotlin.math.sin(a)) }
+            fun p(u:Float,vv:Float):FloatArray { val a=u*2f*Math.PI.toFloat(); val b=vv*Math.PI.toFloat(); return floatArrayOf(x+rx*kotlin.math.sin(b.toDouble()).toFloat()*kotlin.math.cos(a.toDouble()).toFloat(),y+ry*kotlin.math.cos(b.toDouble()).toFloat(),z+rx*kotlin.math.sin(b.toDouble()).toFloat()*kotlin.math.sin(a.toDouble()).toFloat()) }
             val u0=i.toFloat()/lon; val u1=(i+1f)/lon; val v0=j.toFloat()/lat; val v1=(j+1f)/lat
             quad(p(u0,v0),p(u1,v0),p(u1,v1),p(u0,v1),c)
         }
