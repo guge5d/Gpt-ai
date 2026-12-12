@@ -22,20 +22,23 @@ export function initInteractions(root = document) {
   if (root.__uiInteractionsReady) return () => {};
   root.__uiInteractionsReady = true;
   const selector = "button,.ui-button,[role='button'],.ui-action";
+  let heldElement = null;
   const down = event => {
     const el = event.target.closest?.(selector);
     if (!el || el.disabled || el.getAttribute("aria-disabled") === "true" || el.dataset.loading === "true") return;
+    heldElement = el;
     el.dataset.uiState = "held";
   };
-  const release = event => {
-    const el = event.target.closest?.(selector);
+  const release = () => {
+    const el = heldElement;
+    heldElement = null;
     if (!el || el.dataset.uiState !== "held") return;
     el.dataset.uiState = "released";
     window.setTimeout(() => { if (el.dataset.uiState === "released") delete el.dataset.uiState; }, 300);
   };
-  const cancel = event => {
-    const el = event.target.closest?.(selector);
-    if (el?.dataset.uiState === "held") delete el.dataset.uiState;
+  const cancel = () => {
+    if (heldElement?.dataset.uiState === "held") delete heldElement.dataset.uiState;
+    heldElement = null;
   };
   root.addEventListener("pointerdown", down, true);
   root.addEventListener("pointerup", release, true);
