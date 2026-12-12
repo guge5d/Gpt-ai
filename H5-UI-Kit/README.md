@@ -37,7 +37,7 @@
 </main>
 <script type="module">
   import { setStyle, setTheme, notify, modal, confirm, sidebar, bottomSheet,
-           popover, tooltip, banner, animate } from "./src/index.js";
+           popover, floatingWindow, tooltip, banner, animate } from "./src/index.js";
 
   setStyle("liquid");
   setTheme("dark");
