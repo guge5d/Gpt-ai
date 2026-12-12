@@ -1,0 +1,30 @@
+/* Set data-style on any subtree: material | liquid | flat | depth */
+:root,[data-style="material"]{
+ --ui-surface: #fff; --ui-border: #e2e5ec; --ui-shadow-1:0 1px 2px #20263a18,0 2px 5px #20263a0d;
+ --ui-shadow-2:0 5px 14px #20263a20; --ui-control-radius:14px;
+}
+[data-style="liquid"]{
+ --ui-surface:rgba(255,255,255,.48); --ui-surface-2:rgba(255,255,255,.28);
+ --ui-border:rgba(255,255,255,.68); --ui-control-radius:18px;
+ --ui-shadow-1:0 2px 10px #24304b12; --ui-shadow-2:0 12px 36px #24304b22;
+}
+[data-style="flat"]{
+ --ui-surface:#fff; --ui-surface-2:#f0f2f6; --ui-border:#e3e6ed;
+ --ui-control-radius:10px; --ui-shadow-1:none; --ui-shadow-2:none; --ui-shadow-3:none;
+}
+[data-style="depth"]{
+ --ui-surface:linear-gradient(145deg,#fff,#e9edf5); --ui-surface-2:#e8ecf4;
+ --ui-border:#fff; --ui-control-radius:14px;
+ --ui-shadow-1:4px 4px 9px #aeb6c8, -4px -4px 9px #fff;
+ --ui-shadow-2:9px 12px 24px #aab3c7, -7px -7px 20px #fff;
+ --ui-shadow-3:16px 20px 38px #9ea9bf, -12px -12px 30px #fff;
+}
+[data-theme="dark"]{
+ color-scheme:dark; --ui-bg:#10131b; --ui-surface:#1b202c; --ui-surface-2:#252c3b;
+ --ui-text:#f1f3f8; --ui-muted:#a2aabc; --ui-border:#343c4d;
+ --ui-shadow-1:0 2px 8px #0005; --ui-shadow-2:0 12px 32px #0007;
+}
+[data-theme="dark"][data-style="liquid"],[data-theme="dark"] [data-style="liquid"]{
+ --ui-surface:rgba(28,34,48,.66); --ui-surface-2:rgba(30,38,54,.5);
+ --ui-border:rgba(255,255,255,.14);
+}
