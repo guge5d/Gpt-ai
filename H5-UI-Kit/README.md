@@ -1,6 +1,6 @@
 # H5 UI Kit
 
-一个无框架依赖的 HTML5 前端组件库。一个组件可切换四套视觉体系：**Material / Liquid Glass / Flat / Depth**。
+一个无框架依赖的 HTML / H5 元素与 UI 组件库。一个组件可切换四套视觉体系：**Material / Liquid Glass / Flat / Depth**。
 
 ## 视觉体系
 - **Material**：层级明确、表面与投影、清晰的交互反馈。
@@ -28,6 +28,16 @@
 - 浮层：Dialog、Drawer、Popover、Toast、Bottom Sheet。
 - 扩展组件：Alert、Chip、Tabs、Accordion、Pagination、Breadcrumbs、Stepper、Stat、Empty State、Meter、Field、Command、Rating。
 - 特殊视觉：Glass、Glow、Tilt/Depth、Shimmer、渐变与阴影。
+
+## WHATWG 标准元素实验室
+
+- 标准元素目录：**115 个**，按 WHATWG HTML Living Standard 第 4 章分类。
+- `h1` 至 `h6` 按六个独立元素统计；SVG `svg` 与 MathML `math` 作为 HTML 嵌入内容入口纳入目录。
+- 每个条目包含标准描述、专属属性、规范链接、上下文分类与示例源码。
+- 支持关键词搜索、章节筛选、四套视觉风格切换、明暗主题、源码复制与实时预览。
+- 对 `head`、`meta`、`script`、`template` 等文档级或非可视元素，展示合法上下文与源码，不伪装成普通控件。
+
+打开 `demo/elements.html` 进入完整元素实验室。元素目录数据位于 `src/element-catalog.js`，来源及规范链接指向 WHATWG；WHATWG 文本依据 CC BY 4.0 标注。
 
 ## 安装与使用
 
@@ -63,12 +73,14 @@
 - `src/advanced-components.css`：扩展组件。
 - `src/interaction-states.css`：七态交互系统。\n- `src/element-variants.css`：原生元素在四种风格下的独立视觉处理。
 - `src/index.js`：主题、浮层、按钮状态 API。
+- `src/element-catalog.js`：115 项 WHATWG 标准元素目录。
+- `demo/elements.html` 与 `demo/elements-lab.js`：元素实验室。
 - `demo/index.html`：交互式预览。
 
 ## 运行
 使用任意静态 HTTP 服务打开 `demo/index.html`。ES Module 不建议通过 `file://` 直接打开。
 
 ## 版本
-0.2.0 · 扩展组件与七态交互版。
+0.3.0 · WHATWG 115 元素实验室与四风格预览版。
 
 > 说明：这是持续迭代中的原生 Web UI Kit。当前已写入 GitHub，但尚未在真实浏览器矩阵中完成兼容性与无障碍审计；复杂组件（如完整拖拽表格、树形控件、日期时间选择器）仍可继续扩充。
