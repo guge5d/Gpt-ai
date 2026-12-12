@@ -2,46 +2,73 @@
 
 一个无框架依赖的 HTML5 前端组件库。一个组件可切换四套视觉体系：**Material / Liquid Glass / Flat / Depth**。
 
-## 目录
-- src/tokens.css：颜色、圆角、间距、阴影、字体与动效变量
-- src/themes.css：四种视觉引擎与亮/暗主题
-- src/elements.css：HTML5 原生语义元素、标题、文本、表格、表单、按钮、卡片
-- src/components.css：徽标、头像、进度条、骨架屏、弹窗、抽屉、浮窗、Toast、导航、菜单、开关、Tooltip、玻璃/辉光/立体效果
-- src/index.js：主题 API 与浮层交互 API
-- demo/index.html：交互式预览
+## 视觉体系
+- **Material**：层级明确、表面与投影、清晰的交互反馈。
+- **Liquid Glass**：半透明材质、背景模糊、高光与折射感（渐进增强）。
+- **Flat**：低装饰、低阴影、强调信息与色彩。
+- **Depth**：渐变表面、内外阴影、按压凹陷与空间层次。
 
-## 使用
+通过 `data-style="material|liquid|flat|depth"` 在页面或局部容器切换。支持亮/暗主题及统一圆角、颜色、间距、阴影、模糊和动效 Token。
 
-~~~html
+## 按钮七种状态
+所有可操作按钮和 action 控件统一提供七种反馈：
+1. **Hover** 悬停：指针移入。
+2. **Focus** 聚焦：键盘导航与 `:focus-visible`。
+3. **Pressed** 按下：`:active` 与瞬时缩放。
+4. **Held** 按住：Pointer Events 追踪持续按压，`data-ui-state="held"`。
+5. **Released** 松开：释放后短暂显示 `data-ui-state="released"`，再自动复位。
+6. **Disabled** 禁用：`:disabled` 或 `aria-disabled="true"`。
+7. **Loading** 加载中：`data-loading="true"` 或 `aria-busy="true"`，显示 spinner 并阻止重复点击。
+
+四种风格都分别定义状态反馈。触屏与鼠标共用 Pointer Events；键盘聚焦保留可见焦点环。
+
+## 覆盖范围
+- 原生 HTML：标题、段落、链接、列表、引用、代码、表格、表单、按钮、媒体、图形、语义标签、details/summary、dialog 等。
+- 基础组件：卡片、徽标、头像、进度条、骨架屏、导航、菜单、开关、Tooltip。
+- 浮层：Dialog、Drawer、Popover、Toast、Bottom Sheet。
+- 扩展组件：Alert、Chip、Tabs、Accordion、Pagination、Breadcrumbs、Stepper、Stat、Empty State、Meter、Field、Command、Rating。
+- 特殊视觉：Glass、Glow、Tilt/Depth、Shimmer、渐变与阴影。
+
+## 安装与使用
+
+```html
 <link rel="stylesheet" href="./src/styles.css">
-<div data-style="liquid"><article class="ui-card"><h2>你好，H5</h2><button class="ui-button">按钮</button></article></div>
-~~~
+<main data-style="liquid">
+  <article class="ui-card">
+    <h2>你好，H5</h2>
+    <button class="ui-button">按钮</button>
+  </article>
+</main>
+<script type="module">
+  import { setStyle, setTheme, toast, dialog, drawer, popover, bottomSheet, setRadius, setAccent, setButtonLoading } from "./src/index.js";
+  setStyle("liquid");
+  setTheme("dark");
+  setRadius(18);
+  setAccent("#6d5dfc");
+  toast("保存成功", { type: "success" });
+  dialog({ title: "确认", content: "确定继续吗？", actions: [{ label: "取消", variant: "secondary" }, { label: "确定" }] });
+  drawer({ content: "侧边栏内容", side: "right" });
+  bottomSheet({ content: "底部抽屉内容" });
+  popover(document.querySelector("#trigger"), "浮窗内容");
+  setButtonLoading(document.querySelector("button"), true);
+</script>
+```
 
-四种风格只需修改 data-style：material、liquid、flat、depth。属性可放在根元素，也可放在局部容器上。
+## 文件结构
+- `src/tokens.css`：设计 Token。
+- `src/themes.css`：四种视觉引擎与暗色主题。
+- `src/elements.css`：原生元素基础样式。
+- `src/semantic.css`：扩展语义元素。
+- `src/components.css`：基础组件与浮层。
+- `src/advanced-components.css`：扩展组件。
+- `src/interaction-states.css`：七态交互系统。
+- `src/index.js`：主题、浮层、按钮状态 API。
+- `demo/index.html`：交互式预览。
 
-## JavaScript API
+## 运行
+使用任意静态 HTTP 服务打开 `demo/index.html`。ES Module 不建议通过 `file://` 直接打开。
 
-~~~js
-import { setStyle, setTheme, setRadius, setAccent, toast, dialog, drawer, popover } from "./src/index.js";
-setStyle("liquid");
-setTheme("dark");
-setRadius(20);
-setAccent("#6d5dfc");
-toast("保存成功", { type: "success" });
-dialog({ title: "确认", content: "确定继续吗？", actions: [{ label: "取消", variant: "secondary" }, { label: "确定" }] });
-drawer({ content: "侧边栏内容", side: "right" });
-popover(document.querySelector("#trigger"), "浮窗内容");
-~~~
+## 版本
+0.2.0 · 扩展组件与七态交互版。
 
-## 设计原则
-- CSS 自定义属性统一控制圆角、颜色、间距、阴影、模糊与动效。
-- 每个视觉风格均可作用于整个页面或局部容器。
-- 原生 HTML 元素优先，避免不必要的框架依赖。
-- 支持键盘焦点样式、语义角色、减少动态效果偏好与窄屏布局。
-- Liquid Glass 使用渐进增强；不支持 backdrop-filter 的浏览器会回退为普通表面。
-
-## 运行预览
-使用任意静态 HTTP 服务打开 demo/index.html（ES module 不建议直接用 file:// 打开）。
-
-## 当前版本
-0.1.0 · 初始基础版。后续可扩展 React/Vue 适配器、图标集、日期选择器、树形控件、数据表格、拖拽排序、命令面板、移动端手势与完整无障碍规范。
+> 说明：这是持续迭代中的原生 Web UI Kit。当前已写入 GitHub，但尚未在真实浏览器矩阵中完成兼容性与无障碍审计；复杂组件（如完整拖拽表格、树形控件、日期时间选择器）仍可继续扩充。
