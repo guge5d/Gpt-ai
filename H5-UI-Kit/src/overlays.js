@@ -2,7 +2,7 @@ const STYLE_NAMES = ["material", "liquid", "flat", "depth"];
 const stack = [];
 const $ = (tag, cls, parent) => { const n=document.createElement(tag); if(cls)n.className=cls; (parent||document.body).append(n); return n; };
 const asNode = (value) => value instanceof Node ? value : document.createTextNode(String(value ?? ""));
-function lockScroll(){ if(!stack.length){document.documentElement.dataset.uiScrollLock="true";} }
+function lockScroll(){ document.documentElement.dataset.uiScrollLock="true"; }
 function unlockScroll(){ if(!stack.length) delete document.documentElement.dataset.uiScrollLock; }
 function registerLayer(layer){ stack.push(layer); lockScroll(); return layer; }
 function unregisterLayer(layer){ const i=stack.indexOf(layer); if(i>=0)stack.splice(i,1); unlockScroll(); }
@@ -44,7 +44,7 @@ export function alertBox({title="提示",content="",type="info",actions=[],close
  const x=$("button","ui-layer__x",head);x.type="button";x.textContent="×";x.setAttribute("aria-label","关闭");x.onclick=()=>layer.close(false);
  const body=$("div","ui-layer__body",layer.panel);body.dataset.type=type;body.append(asNode(content));
  const foot=$("footer","ui-layer__foot",layer.panel);let resolve;layer.result=new Promise(r=>resolve=r);layer.resolve=resolve;
- for(const a of actions){const b=$("button","ui-button",foot);b.type="button";b.textContent=a.label;b.dataset.variant=a.variant||"primary";b.onclick=async()=>{b.disabled=true;try{const v=await a.onClick?.();if(v!==false)layer.close(v??true);}finally{b.disabled=false;}};}
+ for(const a of actions){const b=$("button","ui-button",foot);b.type="button";b.textContent=a.label;b.dataset.variant=a.variant||"primary";b.onclick=async()=>{b.disabled=true;try{const v=await a.onClick?.();if(a.closeValue!==undefined)layer.close(a.closeValue);else if(v!==false)layer.close(v??true);}finally{b.disabled=false;}};}
  if(!actions.length){const b=$("button","ui-button",foot);b.textContent="知道了";b.onclick=()=>layer.close(true);}
  return {...layer,result:layer.result};
 }
@@ -58,7 +58,7 @@ export function modal({title="弹窗",content="",size="md",actions=[],...opts}={
  return {...layer,result:layer.result};
 }
 export function confirm(message,{title="请确认",confirmText="确认",cancelText="取消",danger=false}={}){
- return modal({title,content:message,actions:[{label:cancelText,variant:"secondary",onClick:()=>false},{label:confirmText,variant:danger?"danger":"primary",onClick:()=>true}]});
+ return modal({title,content:message,actions:[{label:cancelText,variant:"secondary",closeValue:false},{label:confirmText,variant:danger?"danger":"primary",onClick:()=>true}]});
 }
 export function sidebar({title="侧边栏",content="",side="right",width="min(420px,92vw)",...opts}={}){
  const layer=makeOverlay("sidebar",{label:title,...opts});layer.panel.dataset.side=side;layer.panel.style.setProperty("--ui-sidebar-width",width);
