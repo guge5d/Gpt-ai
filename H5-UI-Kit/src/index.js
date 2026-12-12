@@ -1,4 +1,4 @@
-import {notify,modal,sidebar,bottomSheet,popover,tooltip,animate,revealOnScroll,closeAllLayers,banner,alertBox,confirm,floatingPanel,MOTION_NAMES} from "./overlays.js";
+import {notify,modal,sidebar,bottomSheet,popover,tooltip,animate,revealOnScroll,closeAllLayers,banner,alertBox,confirm,floatingPanel,floatingWindow,MOTION_NAMES} from "./overlays.js";
 const STYLE_NAMES=["material","liquid","flat","depth"];
 export function setStyle(style,target=document.documentElement){if(!STYLE_NAMES.includes(style))throw new TypeError("Unknown UI style: "+style);target.dataset.style=style;}
 export function setTheme(theme,target=document.documentElement){if(!["light","dark"].includes(theme))throw new TypeError("Theme must be light or dark");target.dataset.theme=theme;}
