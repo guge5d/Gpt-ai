@@ -167,7 +167,7 @@ export const floatingPanel=popover;
 
 /** A non-modal, draggable desktop-style floating window. */
 export function floatingWindow({title="浮动窗口",content="",width=420,height="auto",x,y,draggable=true,resizable=true,minimizable=true,maximizable=true,onClose}={}){
- const panel=$("section","ui-window");panel.setAttribute("role","dialog");panel.setAttribute("aria-label",title);panel.tabIndex=-1;
+ const panel=$("section","ui-window");panel.style.resize=resizable?"both":"none";panel.setAttribute("role","dialog");panel.setAttribute("aria-label",title);panel.tabIndex=-1;
  panel.style.width=typeof width==="number"?width+"px":width;if(height!=="auto")panel.style.height=typeof height==="number"?height+"px":height;
  const rectW=typeof width==="number"?width:420,rectH=typeof height==="number"?height:260;
  panel.style.left=(x??Math.max(12,(innerWidth-rectW)/2))+"px";panel.style.top=(y??Math.max(12,(innerHeight-rectH)/2))+"px";
