@@ -25,9 +25,9 @@
 ## 覆盖范围
 - 原生 HTML：标题、段落、链接、列表、引用、代码、表格、表单、按钮、媒体、图形、语义标签、details/summary、dialog 等。
 - 基础组件：卡片、徽标、头像、进度条、骨架屏、导航、菜单、开关、Tooltip。
-- 浮层：Dialog、Drawer、Popover、Toast、Bottom Sheet。
+- 浮层与反馈：Dialog、Modal、Alert Dialog、Confirm、左右 Sidebar、Drawer、Popover、Tooltip、Toast/通知、Banner、Bottom Sheet。
 - 扩展组件：Alert、Chip、Tabs、Accordion、Pagination、Breadcrumbs、Stepper、Stat、Empty State、Meter、Field、Command、Rating。
-- 特殊视觉：Glass、Glow、Tilt/Depth、Shimmer、渐变与阴影。
+- 特殊视觉：Glass、Glow、Tilt/Depth、Shimmer、渐变与阴影。\n- 动画系统：fade-in、fade-up、scale-in、slide-left/right、pulse、shake、float；支持滚动显现、CSS 动效类与 prefers-reduced-motion。\n- 浮层系统提供焦点约束、Esc 关闭、遮罩关闭、焦点恢复与背景滚动锁定。
 
 ## WHATWG 标准元素实验室
 
@@ -50,7 +50,7 @@
   </article>
 </main>
 <script type="module">
-  import { setStyle, setTheme, toast, dialog, drawer, popover, bottomSheet, setRadius, setAccent, setButtonLoading } from "./src/index.js";
+  import { setStyle, setTheme, toast, dialog, drawer, popover, bottomSheet, notify, modal, confirm, sidebar, tooltip, animate, setRadius, setAccent, setButtonLoading } from "./src/index.js";
   setStyle("liquid");
   setTheme("dark");
   setRadius(18);
@@ -60,7 +60,7 @@
   drawer({ content: "侧边栏内容", side: "right" });
   bottomSheet({ content: "底部抽屉内容" });
   popover(document.querySelector("#trigger"), "浮窗内容");
-  setButtonLoading(document.querySelector("button"), true);
+  setButtonLoading(document.querySelector("button"), true);\n  notify("保存成功", { type: "success" });\n  modal({ title: "详情", content: "可复用弹窗" });\n  sidebar({ title: "设置", content: "侧边栏内容", side: "left" });\n  tooltip(document.querySelector("#help"), "辅助说明");\n  animate(document.querySelector(".ui-card"), "fade-up");
 </script>
 ```
 
@@ -72,7 +72,7 @@
 - `src/components.css`：基础组件与浮层。
 - `src/advanced-components.css`：扩展组件。
 - `src/interaction-states.css`：七态交互系统。\n- `src/element-variants.css`：原生元素在四种风格下的独立视觉处理。
-- `src/index.js`：主题、浮层、按钮状态 API。
+- `src/index.js`：主题、基础浮层与按钮状态 API。\n- `src/overlays.js`：通知、Banner、Modal、确认框、侧边栏、Tooltip 与动画 API。\n- `src/overlays.css`：四套风格的浮层视觉与动效系统。\n- `demo/overlays.html`：浮层与动画完整实验室。
 - `src/element-catalog.js`：115 项 WHATWG 标准元素目录。
 - `demo/elements.html` 与 `demo/elements-lab.js`：元素实验室。
 - `demo/index.html`：交互式预览。
@@ -85,6 +85,6 @@
 使用任意静态 HTTP 服务打开 `demo/index.html`。ES Module 不建议通过 `file://` 直接打开。
 
 ## 版本
-0.3.0 · WHATWG 115 元素实验室与四风格预览版。
+0.4.0 · WHATWG 115 元素实验室、四风格浮层与动效系统。
 
 > 说明：这是持续迭代中的原生 Web UI Kit。当前已写入 GitHub，但尚未在真实浏览器矩阵中完成兼容性与无障碍审计；复杂组件（如完整拖拽表格、树形控件、日期时间选择器）仍可继续扩充。
