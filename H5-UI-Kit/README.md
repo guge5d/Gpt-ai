@@ -61,7 +61,7 @@
 - `src/index.js`：统一入口、主题、按钮交互与兼容别名。
 - `src/overlays.js`：通知、Banner、Modal、Confirm、Sidebar、Bottom Sheet、Popover、可拖拽 Floating Window、Tooltip 与动画 API。
 - `src/overlays.css`：四套风格的浮层、提示和动效样式。
-- `demo/overlays.html`：交互式浮层与动画实验室。
+- `demo/overlays.html` 与 `demo/overlays-demo.js`：交互式浮层与动画实验室及其独立脚本。
 - `src/element-catalog.js`：115 项 HTML / SVG / MathML 元素目录。
 - `demo/elements.html`：标准元素实验室。
 
