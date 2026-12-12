@@ -1,7 +1,7 @@
 {
   "name": "@guge5d/h5-ui-kit",
-  "version": "0.3.0",
-  "description": "A framework-free HTML element explorer and H5 UI kit with Material, Liquid Glass, Flat and Depth styles.",
+  "version": "0.4.0",
+  "description": "A framework-free HTML element explorer and H5 UI kit with four visual styles, overlays, notifications and motion utilities.",
   "type": "module",
   "main": "./src/index.js",
   "exports": {
