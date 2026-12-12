@@ -1,0 +1,27 @@
+/* Seven explicit, accessible interaction states for every actionable control. */
+:where(button,.ui-button,[role="button"],.ui-action){
+  position:relative;isolation:isolate;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;
+  transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .18s,background .18s,border-color .18s,filter .18s,opacity .18s;
+}
+:where(button,.ui-button,[role="button"],.ui-action):hover:not(:disabled):not([aria-disabled="true"]){filter:brightness(1.045);transform:translateY(-1px)}
+:where(button,.ui-button,[role="button"],.ui-action):focus-visible{outline:3px solid color-mix(in srgb,var(--ui-primary) 48%,transparent);outline-offset:3px;z-index:2}
+:where(button,.ui-button,[role="button"],.ui-action):active:not(:disabled),:where(button,.ui-button,[role="button"],.ui-action)[data-ui-state="pressed"]{transform:translateY(1px) scale(.975);filter:brightness(.96)}
+:where(button,.ui-button,[role="button"],.ui-action)[data-ui-state="held"]{transform:scale(.955);filter:brightness(.91);box-shadow:inset 0 2px 7px #0002}
+:where(button,.ui-button,[role="button"],.ui-action)[data-ui-state="released"]{animation:ui-release .28s cubic-bezier(.2,.8,.2,1)}
+:where(button,.ui-button,[role="button"],.ui-action):disabled,:where(button,.ui-button,[role="button"],.ui-action)[aria-disabled="true"]{opacity:.42;cursor:not-allowed;filter:grayscale(.25);transform:none;box-shadow:none}
+:where(button,.ui-button,[role="button"],.ui-action)[data-loading="true"],:where(button,.ui-button,[role="button"],.ui-action][aria-busy="true"]{cursor:progress;pointer-events:none;opacity:.78}
+:where(button,.ui-button,[role="button"],.ui-action)[data-loading="true"]::after,:where(button,.ui-button,[role="button"],.ui-action][aria-busy="true"]::after{content:"";width:1em;height:1em;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;display:inline-block;margin-inline-start:.55em;animation:ui-spin .7s linear infinite}
+[data-style="material"] :where(button,.ui-button,[role="button"],.ui-action):hover{box-shadow:var(--ui-shadow-2)}
+[data-style="material"] :where(button,.ui-button,[role="button"],.ui-action)[data-ui-state="held"]{box-shadow:inset 0 3px 7px #0002}
+[data-style="liquid"] :where(button,.ui-button,[role="button"],.ui-action){backdrop-filter:blur(var(--ui-blur)) saturate(160%);-webkit-backdrop-filter:blur(var(--ui-blur)) saturate(160%)}
+[data-style="liquid"] :where(button,.ui-button,[role="button"],.ui-action):hover{box-shadow:inset 0 1px #fff9,0 10px 28px #536b9b30}
+[data-style="liquid"] :where(button,.ui-button,[role="button"],.ui-action)[data-ui-state="held"]{box-shadow:inset 0 2px 12px #52658b44;transform:scale(.96)}
+[data-style="flat"] :where(button,.ui-button,[role="button"],.ui-action){box-shadow:none}
+[data-style="flat"] :where(button,.ui-button,[role="button"],.ui-action):hover{background:color-mix(in srgb,var(--ui-primary) 10%,var(--ui-surface))}
+[data-style="flat"] :where(button,.ui-button,[role="button"],.ui-action)[data-ui-state="held"]{background:color-mix(in srgb,var(--ui-primary) 20%,var(--ui-surface));transform:scale(.985)}
+[data-style="depth"] :where(button,.ui-button,[role="button"],.ui-action){box-shadow:var(--ui-shadow-1),inset 1px 1px #fff}
+[data-style="depth"] :where(button,.ui-button,[role="button"],.ui-action):hover{box-shadow:var(--ui-shadow-2),inset 1px 1px #fff}
+[data-style="depth"] :where(button,.ui-button,[role="button"],.ui-action)[data-ui-state="held"]{box-shadow:inset 4px 4px 9px #9da8bb,inset -3px -3px 8px #fff;transform:translateY(2px)}
+@keyframes ui-spin{to{transform:rotate(360deg)}}
+@keyframes ui-release{0%{transform:scale(.975)}55%{transform:scale(1.025)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){:where(button,.ui-button,[role="button"],.ui-action),:where(button,.ui-button,[role="button"],.ui-action)::after{animation:none!important;transition:none!important}}
