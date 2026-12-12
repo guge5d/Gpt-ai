@@ -4,7 +4,7 @@ import * as kit from "../src/index.js";
 import * as overlays from "../src/overlays.js";
 
 test("overlay and motion APIs are exported from the package entry",()=>{
- for(const name of ["notify","toast","banner","modal","dialog","confirm","alertBox","sidebar","drawer","bottomSheet","popover","floatingPanel","tooltip","animate","revealOnScroll","closeAllLayers","MOTION_NAMES"])assert.ok(name in kit,"missing export "+name);
+ for(const name of ["notify","toast","banner","modal","dialog","confirm","alertBox","sidebar","drawer","bottomSheet","popover","floatingPanel","floatingWindow","tooltip","animate","revealOnScroll","closeAllLayers","MOTION_NAMES"])assert.ok(name in kit,"missing export "+name);
 });
 test("legacy aliases share the unified implementations",()=>{
  assert.equal(kit.toast,kit.notify);
