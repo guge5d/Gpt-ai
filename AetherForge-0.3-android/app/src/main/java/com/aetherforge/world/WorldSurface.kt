@@ -42,6 +42,7 @@ private class WorldRenderer(private val appContext: Context) : GLSurfaceView.Ren
     private var vbo = IntArray(1)
     private var vao = IntArray(1)
     private var groundTexture = IntArray(1)
+    @Volatile private var pendingGroundBitmap: Bitmap? = null
     private val projection = FloatArray(16)
     private val view = FloatArray(16)
     private val vp = FloatArray(16)
@@ -60,7 +61,6 @@ private class WorldRenderer(private val appContext: Context) : GLSurfaceView.Ren
         GLES30.glClearColor(0.48f, 0.68f, 0.79f, 1f)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
-        GLES30.glEnable(GLES30.GL_TEXTURE_2D)
         program = link(VS, FS)
         mvpLoc = GLES30.glGetUniformLocation(program, "uMvp")
         lightLoc = GLES30.glGetUniformLocation(program, "uLight")
@@ -121,14 +121,8 @@ private class WorldRenderer(private val appContext: Context) : GLSurfaceView.Ren
                 val bitmap = BitmapFactory.decodeStream(conn.inputStream)
                 conn.disconnect()
                 if (bitmap != null) {
-                    queueEvent {
-                        if (groundTexture[0] != 0) {
-                            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, groundTexture[0])
-                            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
-                            GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
-                        }
-                        bitmap.recycle()
-                    }
+                    pendingGroundBitmap?.recycle()
+                    pendingGroundBitmap = bitmap
                 }
             } catch (_: Exception) { /* Offline fallback texture remains available. */ }
         }.start()
@@ -194,7 +188,7 @@ private class WorldRenderer(private val appContext: Context) : GLSurfaceView.Ren
     }
 
     private fun smoothNormal(x: Float, z: Float): FloatArray {
-        val e = 1.5
+        val e = 1.5f
         val dx = (generator.heightAt((x+e).toDouble(),z.toDouble()) - generator.heightAt((x-e).toDouble(),z.toDouble())).toFloat()
         val dz = (generator.heightAt(x.toDouble(),(z+e).toDouble()) - generator.heightAt(x.toDouble(),(z-e).toDouble())).toFloat()
         val nx = -dx; val ny = (2f*e.toFloat()); val nz = -dz
@@ -241,6 +235,14 @@ private class WorldRenderer(private val appContext: Context) : GLSurfaceView.Ren
         Matrix.setLookAtM(view,0,eyeX,eyeY,eyeZ,targetX,targetY,targetZ,0f,1f,0f)
         Matrix.multiplyMM(vp,0,projection,0,view,0)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+        val loadedBitmap = pendingGroundBitmap
+        if (loadedBitmap != null) {
+            pendingGroundBitmap = null
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, groundTexture[0])
+            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, loadedBitmap, 0)
+            GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+            loadedBitmap.recycle()
+        }
         GLES30.glUseProgram(program)
         Matrix.setIdentityM(model,0); Matrix.multiplyMM(mvp,0,vp,0,model,0)
         GLES30.glUniformMatrix4fv(mvpLoc,1,false,mvp,0)
