@@ -116,7 +116,7 @@ private class WorldRenderer : GLSurfaceView.Renderer {
                 val b = floatArrayOf(originX+(x+1)*step.toFloat(),h10,originZ+z*step.toFloat())
                 val d = floatArrayOf(originX+x*step.toFloat(),h01,originZ+(z+1)*step.toFloat())
                 val e = floatArrayOf(originX+(x+1)*step.toFloat(),h11,originZ+(z+1)*step.toFloat())
-                triangle(out,a,b,d,color); triangle(out,b,e,d,color)
+                triangle(out,a,d,b,color); triangle(out,b,d,e,color)
             }
         }
         // Seeded vegetation points, rendered as low-poly trunk/canopy proxies.
