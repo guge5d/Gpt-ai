@@ -37,7 +37,7 @@
 - 支持关键词搜索、章节筛选、四套视觉风格切换、明暗主题、源码复制与实时预览。
 - 对 `head`、`meta`、`script`、`template` 等文档级或非可视元素，展示合法上下文与源码，不伪装成普通控件。
 
-打开 `demo/elements.html` 进入完整元素实验室。元素目录数据位于 `src/element-catalog.js`，来源及规范链接指向 WHATWG；WHATWG 文本依据 CC BY 4.0 标注。
+打开 `demo/elements.html` 进入完整元素实验室。元素目录数据位于 `src/element-catalog.js`，来源及规范链接指向 WHATWG；元素清单与简要描述整理自 WHATWG HTML Living Standard 索引（CC BY 4.0）；目录结构数据参考 [HTML Elements 数据集](https://github.com/Karlito8888/html-elements)，该项目代码采用 MIT 许可。
 
 ## 安装与使用
 
