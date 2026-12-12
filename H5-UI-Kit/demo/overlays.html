@@ -5,21 +5,4 @@ body{min-height:100vh;background:radial-gradient(ellipse at 10% 0%,#9dbdff55,tra
 <section><h2>提示与通知</h2><div class="grid"><article class="demo-card"><h3>Toast / 通知</h3><div class="row"><button data-toast="success">成功</button><button data-toast="info">信息</button><button data-toast="warning">警告</button><button data-toast="error">错误</button></div></article><article class="demo-card"><h3>Banner / 页面提示</h3><div id="bannerHost"></div><div class="row"><button id="banner">插入提示条</button></div></article><article class="demo-card"><h3>Tooltip / 悬浮提示</h3><button id="tip" title="">悬停或聚焦我</button></article></div></section>
 <section><h2>弹窗与侧边栏</h2><div class="grid"><article class="demo-card"><h3>Dialog / Modal</h3><div class="row"><button id="modal">标准弹窗</button><button id="large">大型弹窗</button><button id="confirm">确认对话框</button><button id="alert">消息弹窗</button><button id="sheet">底部抽屉</button><button id="popover">锚点浮窗</button><button id="window">可拖拽浮窗</button></div></article><article class="demo-card"><h3>Sidebar / Drawer</h3><div class="row"><button id="right">右侧栏</button><button id="left">左侧栏</button></div><p class="muted">支持左右方向、宽度自定义、Esc 和遮罩关闭。</p></article></div></section>
 <section><h2>动画效果</h2><p class="muted">点按按钮触发对应动画；下方卡片可观察滚动进入效果。</p><div class="row"><button data-anim="fade-in">淡入</button><button data-anim="fade-up">上浮</button><button data-anim="scale-in">缩放</button><button data-anim="slide-left">左滑</button><button data-anim="slide-right">右滑</button><button data-anim="pulse">脉冲</button><button data-anim="shake">抖动</button><button data-anim="float">漂浮</button></div><div class="grid"><article class="demo-card" id="motionCard"><h3>动画目标卡片</h3><p>每次触发都会重新播放动画。</p></article><article class="demo-card" data-ui-reveal><h3>滚动显现</h3><p>进入视口后淡入上浮。</p></article><article class="demo-card ui-motion-float"><h3>持续漂浮</h3><p>CSS 类名即可使用。</p></article></div></section></main>
-<script type="module">
-import{setStyle,setTheme}from"../src/index.js";import{notify,banner,tooltip,modal,confirm,alertBox,sidebar,bottomSheet,popover,floatingWindow,animate,revealOnScroll,MOTION_NAMES}from"../src/overlays.js";
-const $=id=>document.getElementById(id);$("style").onchange=e=>setStyle(e.target.value);$("theme").onclick=()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
-document.querySelectorAll("[data-toast]").forEach(b=>b.onclick=()=>notify("这是一条 "+b.dataset.toast+" 通知",{type:b.dataset.toast,title:"组件通知",action:{label:"撤销",onClick:()=>notify("已撤销",{type:"info"})}}));
-$("banner").onclick=()=>banner("网络连接正常，所有更改已同步。",{type:"success",title:"状态正常",container:$("bannerHost")});
-tooltip($("tip"),"这是可复用 Tooltip，支持键盘聚焦。");
-$("modal").onclick=()=>modal({title:"标准弹窗",content:"这是一个可复用的 Modal，具有焦点约束和背景滚动锁定。",actions:[{label:"取消",variant:"secondary",closeValue:false},{label:"确定",onClick:()=>true}]});
-$("large").onclick=()=>modal({title:"大型内容弹窗",size:"lg",content:"可以放表单、说明、预览或复杂内容。"});
-$("confirm").onclick=async()=>{const x=confirm("确定要执行这个操作吗？",{confirmText:"继续"});notify("选择结果："+await x.result,{type:"info"});};
-$("alert").onclick=()=>alertBox({title:"保存完成",content:"你的设置已经成功保存。",type:"success"});
-$("sheet").onclick=()=>bottomSheet({title:"底部操作面板",content:"支持移动端安全区与上滑进入动效。"});
-$("popover").onclick=()=>popover($("popover"),"这是自动避让屏幕边界的锚点浮窗。",{placement:"bottom"});
-$("window").onclick=()=>floatingWindow({title:"可拖拽窗口",content:"拖动顶部标题栏移动窗口；支持缩小、最大化、关闭和尺寸调整。",width:440,height:280});
-$("right").onclick=()=>sidebar({title:"右侧边栏",content:"这里可以放导航、设置、详情或工具面板。",side:"right"});
-$("left").onclick=()=>sidebar({title:"左侧边栏",content:"左侧展开的导航面板。",side:"left",width:"min(340px,90vw)"});
-document.querySelectorAll("[data-anim]").forEach(b=>b.onclick=()=>{const el=$("motionCard");el.getAnimations().forEach(a=>a.cancel());animate(el,b.dataset.anim,{duration:520});});
-revealOnScroll();
-</script></body></html>
+<script type="module" src="./overlays-demo.js"></script></body></html>
