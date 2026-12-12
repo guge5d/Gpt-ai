@@ -124,3 +124,6 @@ if (typeof document !== "undefined") {
   else initInteractions();
 }
 export {STYLE_NAMES};
+
+// Extended overlay, notification and motion APIs.
+export { notify, banner, alertBox, modal, confirm, sidebar, tooltip, animate, revealOnScroll, closeAllLayers, OVERLAY_STYLE_NAMES } from "./overlays.js";
