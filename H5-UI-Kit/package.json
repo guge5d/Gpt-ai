@@ -1,10 +1,17 @@
 {
   "name": "@guge5d/h5-ui-kit",
-  "version": "0.1.0",
-  "description": "A framework-free H5 component system with Material, Liquid Glass, Flat and Depth styles.",
+  "version": "0.3.0",
+  "description": "A framework-free HTML element explorer and H5 UI kit with Material, Liquid Glass, Flat and Depth styles.",
   "type": "module",
   "main": "./src/index.js",
-  "exports": { ".": "./src/index.js", "./styles.css": "./src/styles.css" },
-  "files": ["src", "demo", "README.md"],
+  "exports": {
+    ".": "./src/index.js",
+    "./styles.css": "./src/styles.css"
+  },
+  "files": [
+    "src",
+    "demo",
+    "README.md"
+  ],
   "license": "MIT"
 }
