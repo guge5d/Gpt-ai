@@ -36,7 +36,15 @@ object ApkAnalyzer {
         "Baidu MobAds" to listOf("com.baidu.mobads", "mobads"),
         "穿山甲 / 巨量引擎" to listOf("com.bytedance.sdk", "adsdk"),
         "快手广告" to listOf("com.kwad.sdk", "kwad"),
-        "小米广告" to listOf("com.miui.systemadsolution", "miad")
+        "小米广告" to listOf("com.miui.systemadsolution", "miad"),
+        "TopOn 聚合广告" to listOf("com.topon", "topon"),
+        "TradPlus 聚合广告" to listOf("com.tradplus", "tradplus"),
+        "GroMore 聚合广告" to listOf("com.bytedance.msdk", "gromore"),
+        "Chartboost" to listOf("com.chartboost.sdk", "chartboost"),
+        "InMobi" to listOf("com.inmobi", "inmobi"),
+        "Vungle / Liftoff" to listOf("com.vungle", "liftoff"),
+        "Yandex Ads" to listOf("com.yandex.mobile.ads", "yandex.mobile.ads"),
+        "Sigmob" to listOf("com.sigmob", "sigmob")
     )
 
     fun inspect(context: Context, uri: Uri): AnalysisResult {
@@ -68,14 +76,7 @@ object ApkAnalyzer {
             val native = all.filter { it.endsWith(".so", true) }
             val scanText = StringBuilder()
             val endpoints = linkedSetOf<String>()
-            val scanEntries = zip.entries().asSequence().filter { entry ->
-                !entry.isDirectory && (entry.name.endsWith(".dex", true) ||
-                    entry.name.endsWith(".xml", true) || entry.name.endsWith(".json", true) ||
-                    entry.name.endsWith(".txt", true) || entry.name.endsWith(".properties", true) ||
-                    entry.name.endsWith(".js", true) || entry.name.endsWith(".html", true) ||
-                    entry.name.endsWith(".cfg", true) || entry.name.endsWith(".ini", true) ||
-                    entry.name.endsWith(".so", true) || entry.name.startsWith("assets/"))
-            }
+            val scanEntries = zip.entries().asSequence().filter { !it.isDirectory }
             scanEntries.forEach { entry ->
                 if (entry.size < 0 || entry.size > 12L * 1024 * 1024) return@forEach
                 val bytes = zip.getInputStream(entry).use { it.readBytes() }
@@ -90,6 +91,7 @@ object ApkAnalyzer {
                 ""
             }
             val permissions = parsePermissions(manifest)
+            val appDefinedPermissions = parseDeclaredPermissions(manifest)
             val ads = adMarkers.filterValues { markers ->
                 markers.any { marker -> scanText.contains(marker, ignoreCase = true) }
             }.keys.toList()
@@ -120,6 +122,10 @@ object ApkAnalyzer {
                 else permissions.forEach { permission ->
                     appendLine("• $permission")
                     appendLine("  ${permissionDescription(permission)}")
+                }
+                if (appDefinedPermissions.isNotEmpty()) {
+                    appendLine("应用自身定义的权限：")
+                    appDefinedPermissions.forEach { appendLine("• $it") }
                 }
                 appendLine()
                 appendLine("【广告 SDK 识别】")
@@ -159,6 +165,11 @@ object ApkAnalyzer {
         return regex.findAll(manifest).map { it.groupValues[1] }.distinct().sorted().toList()
     }
 
+    private fun parseDeclaredPermissions(manifest: String): List<String> {
+        val regex = Regex("""<permission\b[^>]*?android:name\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        return regex.findAll(manifest).map { it.groupValues[1] }.distinct().sorted().toList()
+    }
+
     private fun permissionDescription(permission: String): String {
         val common = mapOf(
             "android.permission.INTERNET" to "Android 通用 · 网络访问；允许应用建立网络连接。",
@@ -186,12 +197,13 @@ object ApkAnalyzer {
         common[permission]?.let { return it }
         val vendor = when {
             permission.startsWith("com.huawei.") || permission.startsWith("com.hihonor.") ||
-                permission.startsWith("com.honor.") -> "华为/荣耀厂商扩展权限"
+                permission.startsWith("com.honor.") || permission.startsWith("huawei.permission.") ||
+                permission.startsWith("honor.permission.") -> "华为/荣耀厂商扩展权限"
             permission.startsWith("com.miui.") || permission.startsWith("miui.permission.") -> "小米/MIUI 厂商扩展权限"
             permission.startsWith("com.oppo.") || permission.startsWith("oplus.permission.") ||
-                permission.startsWith("com.coloros.") -> "OPPO/ColorOS/一加厂商扩展权限"
-            permission.startsWith("com.vivo.") || permission.startsWith("com.iqoo.") -> "vivo/iQOO 厂商扩展权限"
-            permission.startsWith("com.samsung.") || permission.startsWith("com.sec.") -> "三星厂商扩展权限"
+                permission.startsWith("com.coloros.") || permission.startsWith("oppo.permission.") -> "OPPO/ColorOS/一加厂商扩展权限"
+            permission.startsWith("com.vivo.") || permission.startsWith("com.iqoo.") || permission.startsWith("vivo.permission.") -> "vivo/iQOO 厂商扩展权限"
+            permission.startsWith("com.samsung.") || permission.startsWith("com.sec.") || permission.startsWith("samsung.permission.") -> "三星厂商扩展权限"
             permission.startsWith("com.meizu.") -> "魅族厂商扩展权限"
             permission.startsWith("android.permission.") -> "Android 通用权限（当前权限说明库尚未收录具体释义）"
             else -> "第三方/厂商自定义权限（需结合定义方确认）"
