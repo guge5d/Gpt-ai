@@ -63,7 +63,7 @@ object ApkAnalyzer {
     private fun inspectArchive(context: Context, name: String, file: File): AnalysisResult {
         ZipFile(file).use { zip ->
             val all = zip.entries().asSequence().map { it.name }.toList().sorted()
-            val dexNames = all.filter { it.matches(Regex("classes(\\\\d*)?\\\\.dex")) }
+            val dexNames = all.filter { it.matches(Regex("classes(\\d*)?\\.dex")) }
             val assets = all.filter { it.startsWith("assets/") }
             val native = all.filter { it.endsWith(".so", true) }
             val scanText = StringBuilder()
@@ -221,7 +221,7 @@ object ApkAnalyzer {
         val files = output.walkTopDown().filter { it.isFile && it.extension == "smali" }.toList()
         val endpoints = linkedSetOf<String>()
         collectEndpoints(bytes.toString(Charsets.ISO_8859_1), endpoints)
-        val report = "DEX：$name\\n版本：${magic.substringAfter("dex\\n").trimEnd('\\u0000')}\\n文件大小：${bytes.size} bytes\\nSmali：${if (result.success) "成功，${result.classes} 个类" else "失败：${result.error}"}"
+        val report = "DEX：$name\\n版本：${magic.substringAfter("dex\\n").trimEnd('\u0000')}\\n文件大小：${bytes.size} bytes\\nSmali：${if (result.success) "成功，${result.classes} 个类" else "失败：${result.error}"}"
         return AnalysisResult(name, files.map { it.relativeTo(output).path }, report, endpoints.toList())
     }
 
