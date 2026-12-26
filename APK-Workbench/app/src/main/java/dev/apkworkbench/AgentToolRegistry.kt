@@ -71,6 +71,23 @@ object AgentToolRegistry {
     }
 
     fun toolNames(): List<String> = tools.map { it.name }
+ 
+    /** Convenience adapter for an OpenAI-style tool_call object. */
+    fun handleToolCall(toolCallJson: String, context: Context): JSONObject {
+        return try {
+            val call = JSONObject(toolCallJson)
+            val function = call.optJSONObject("function")
+                ?: return error("INVALID_TOOL_CALL", "缺少 function 对象。")
+            val name = function.optString("name")
+            val arguments = function.optString("arguments", "{}")
+            JSONObject()
+                .put("tool_call_id", call.optString("id"))
+                .put("name", name)
+                .put("content", execute(name, arguments, context).toString())
+        } catch (e: Exception) {
+            error("INVALID_TOOL_CALL", e.message ?: "无法解析工具调用。")
+        }
+    }
 
     /**
      * Execute one model tool call. Invalid JSON, unknown names and invalid
@@ -144,7 +161,7 @@ object AgentToolRegistry {
         val lines = report.lines()
         val from = lines.indexOfFirst { it.contains(start) }
         if (from < 0) return emptyList()
-        val to = lines.indexOfFirst(from + 1) { it.contains(end) }.let { if (it < 0) lines.size else it }
+        val to = lines.drop(from + 1).indexOfFirst { it.contains(end) }.let { if (it < 0) lines.size else it + from + 1 }
         return lines.subList(from + 1, to).filter { it.isNotBlank() }
     }
 
