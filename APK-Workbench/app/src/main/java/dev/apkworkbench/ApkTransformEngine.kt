@@ -50,6 +50,7 @@ object ApkTransformEngine {
             "res_obfuscate" -> resourceMap(input, true)
             "res_deobfuscate" -> resourceMap(input, false)
             "res_shrink" -> resourceShrinkPlan(input)
+            "data_reuse" -> dataReusePlan(input)
             "signature_audit" -> signatureAudit(input)
             "signature_bypass" -> WorkbenchOperationResult("签名校验保护", "不会移除或绕过第三方应用的签名/完整性校验。可用替代功能：签名元数据审计、输出 APK 重新签名与签名验证。")
             "dex_strings" -> dexStringScan(input)
@@ -241,6 +242,34 @@ object ApkTransformEngine {
             "已使用所选本地密钥签名，并通过 apksig 密码学验证。签名别名：" + alias +
                 "；验证状态：通过。请妥善保管 keystore 和密码；修改后 APK 的签名身份通常与原开发者不同。",
             output, output.name
+        )
+    }
+
+    private fun dataReusePlan(input: File): WorkbenchOperationResult {
+        val groups = linkedMapOf<String, MutableList<Pair<String, Long>>>()
+        var scanned = 0
+        ZipFile(input).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory || entry.size !in 1..(16L * 1024 * 1024)) continue
+                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                    .joinToString("") { "%02x".format(it) }
+                groups.getOrPut(hash) { mutableListOf() }.add(entry.name to bytes.size.toLong())
+                scanned++
+            }
+        }
+        val duplicates = groups.values.filter { it.size > 1 }
+        val saved = duplicates.sumOf { group -> group.sumOf { it.second } - group.maxOf { it.second } }
+        val lines = duplicates.take(100).map { group ->
+            "重复内容 " + group.first().second + " bytes：" + group.joinToString(" / ") { it.first }
+        }
+        return WorkbenchOperationResult(
+            "数据复用优化分析",
+            "扫描条目：" + scanned + "；重复内容组：" + duplicates.size + "；理论去重上限：" + saved + " bytes。\n" +
+                (if (lines.isEmpty()) "未发现完全相同的文件内容。" else lines.joinToString("\n")) +
+                "\n\n这是一份重复数据审计，不会把资源/资产替换成共享引用。APK 的资源 ID、Asset 路径和二进制索引必须保持一致，不能靠 ZIP 层去重直接删除原条目。"
         )
     }
 
