@@ -125,7 +125,6 @@ object ApkAnalyzer {
                     }
                 }
             }
-            }
 
             val report = buildString {
                 appendLine("容器：$name")
