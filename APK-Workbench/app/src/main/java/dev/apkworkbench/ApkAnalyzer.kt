@@ -99,10 +99,10 @@ object ApkAnalyzer {
     private fun inspectDex(context: Context, name: String, file: File): AnalysisResult {
         val bytes = file.readBytes()
         val magic = bytes.take(8).toByteArray().toString(Charsets.US_ASCII)
-        if (!magic.startsWith("dex\\n") || bytes.size < 112) {
+        if (!magic.startsWith("dex\n") || bytes.size < 112) {
             return AnalysisResult(name, emptyList(), "未识别为有效 DEX 文件。")
         }
-        val version = magic.substringAfter("dex\\n").trimEnd('\\u0000')
+        val version = magic.substringAfter("dex\n").trimEnd('\u0000')
         val strings = u32(bytes, 56)
         val types = u32(bytes, 64)
         val methods = u32(bytes, 88)
