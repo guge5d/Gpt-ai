@@ -139,7 +139,6 @@ object ApkAnalyzer {
                 appendLine()
                 appendLine("【网络端点】")
                 appendLine("发现域名/IP：${endpoints.size} 个。下方清单仅显示地址；连接状态可由用户主动检测。")
-                endpoints.forEach { appendLine("• $it") }
             }
             val smaliFiles = output.walkTopDown().filter { it.isFile && it.extension == "smali" }
                 .map { "smali/${it.relativeTo(output).path}" }.toList()
