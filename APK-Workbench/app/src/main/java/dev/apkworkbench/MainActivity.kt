@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
                                             selectedName, report, entries, endpoints,
                                             operationExecutor = { operation, find, replace ->
                                                 val uri = activeUri ?: error("请先导入 APK/XML 文件")
-                                                val temp = File(cacheDir, "agent-operation-" + System.nanoTime() + ".bin")
+                                                val temp = File(cacheDir, "agent-operation-" + System.nanoTime() + "." + selectedName.substringAfterLast(".", "bin").replace(Regex("[^A-Za-z0-9]"), "").ifBlank { "bin" })
                                                 try {
                                                     val stream = contentResolver.openInputStream(uri) ?: error("无法读取当前输入文件")
                                                     stream.use { source -> temp.outputStream().use { source.copyTo(it) } }
@@ -265,7 +265,7 @@ class MainActivity : ComponentActivity() {
                                     val alias = signingAlias
                                     scope.launch {
                                         val result = withContext(Dispatchers.IO) {
-                                            val temp = File(cacheDir, "operation-input-" + System.nanoTime() + ".apk")
+                                            val temp = File(cacheDir, "operation-input-" + System.nanoTime() + "." + selectedName.substringAfterLast(".", "bin").replace(Regex("[^A-Za-z0-9]"), "").ifBlank { "bin" })
                                             var keyTemp: File? = null
                                             try {
                                                 val source = contentResolver.openInputStream(uri) ?: error("无法读取输入文件")
