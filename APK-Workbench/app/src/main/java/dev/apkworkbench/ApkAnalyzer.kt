@@ -2,6 +2,7 @@ package dev.apkworkbench
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import net.dongliu.apk.parser.ApkFile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -48,12 +49,21 @@ object ApkAnalyzer {
     )
 
     fun inspect(context: Context, uri: Uri): AnalysisResult {
-        val name = uri.lastPathSegment?.substringAfterLast('/') ?: "selected-file"
-        val input = context.contentResolver.openInputStream(uri)
-            ?: return AnalysisResult(name, emptyList(), "无法读取文件。")
+        val displayName = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (column >= 0) cursor.getString(column) else null
+                } else null
+            }
+        }.getOrNull()
+        val name = displayName?.takeIf { it.isNotBlank() }
+            ?: uri.lastPathSegment?.substringAfterLast("/") ?: "selected-file"
         val temp = File(context.cacheDir, "incoming-${System.nanoTime()}")
-        input.use { source -> temp.outputStream().use { out -> source.copyTo(out) } }
         return try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: return AnalysisResult(name, emptyList(), "无法读取文件。")
+            input.use { source -> temp.outputStream().use { out -> source.copyTo(out) } }
             when {
                 name.endsWith(".apk", true) || name.endsWith(".zip", true) -> inspectArchive(context, name, temp)
                 name.endsWith(".dex", true) -> inspectDex(context, name, temp)
@@ -226,13 +236,13 @@ object ApkAnalyzer {
     private fun inspectDex(context: Context, name: String, file: File): AnalysisResult {
         val bytes = file.readBytes()
         val magic = bytes.take(8).toByteArray().toString(Charsets.US_ASCII)
-        if (!magic.startsWith("dex\\n") || bytes.size < 112) return AnalysisResult(name, emptyList(), "未识别为有效 DEX 文件。")
+        if (!magic.startsWith("dex\n") || bytes.size < 112) return AnalysisResult(name, emptyList(), "未识别为有效 DEX 文件。")
         val output = newOutputDirectory(context, name)
         val result = disassemble(file, output)
         val files = output.walkTopDown().filter { it.isFile && it.extension == "smali" }.toList()
         val endpoints = linkedSetOf<String>()
         collectEndpoints(bytes.toString(Charsets.ISO_8859_1), endpoints)
-        val report = "DEX：$name\\n版本：${magic.substringAfter("dex\\n").trimEnd('\u0000')}\\n文件大小：${bytes.size} bytes\\nSmali：${if (result.success) "成功，${result.classes} 个类" else "失败：${result.error}"}"
+        val report = "DEX：$name\n版本：${magic.substringAfter("dex\n").trimEnd(0.toChar())}\n文件大小：${bytes.size} bytes\nSmali：${if (result.success) "成功，${result.classes} 个类" else "失败：${result.error}"}"
         return AnalysisResult(name, files.map { it.relativeTo(output).path }, report, endpoints.toList())
     }
 
