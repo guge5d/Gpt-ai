@@ -181,7 +181,7 @@ object ApkAnalyzer {
     }
 
     private fun parseDeclaredPermissions(manifest: String): List<String> {
-        val regex = Regex("""<permission\b[^>]*?android:name\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        val regex = Regex("""<permission\s+[^>]*?android:name\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
         return regex.findAll(manifest).map { it.groupValues[1] }.distinct().sorted().toList()
     }
 
