@@ -2,6 +2,8 @@ package dev.apkworkbench
 
 import android.content.Context
 import android.util.Xml
+import com.android.apksig.ApkSigner
+import com.android.apksig.ApkVerifier
 import net.dongliu.apk.parser.ApkFile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,6 +14,10 @@ import java.io.StringReader
 import java.io.StringWriter
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.cert.X509Certificate
+import java.io.FileInputStream
 import java.util.Base64
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
@@ -202,6 +208,39 @@ object ApkTransformEngine {
             "RES 资源精简分析",
             "资源文件：" + resourceFiles + "；可读 XML：" + xmlFiles + "；从文本 XML 提取到的引用：" + references.size + "\n" +
                 details + "\n\n本次只生成候选分析，不删除资源。二进制 XML、resources.arsc、DEX 的 R 引用、反射和动态资源名会造成漏报，自动删除可能破坏运行时功能。"
+        )
+    }
+
+    fun signApk(input: File, keyStoreFile: File, storePassword: String, keyPassword: String, alias: String): WorkbenchOperationResult {
+        require(alias.isNotBlank()) { "签名别名不能为空" }
+        val storeType = if (keyStoreFile.extension.equals("jks", true)) "JKS" else "PKCS12"
+        val keyStore = KeyStore.getInstance(storeType)
+        FileInputStream(keyStoreFile).use { keyStore.load(it, storePassword.toCharArray()) }
+        val privateKey = keyStore.getKey(alias, keyPassword.toCharArray()) as? PrivateKey
+            ?: error("别名不存在，或条目不是私钥")
+        val certificate = keyStore.getCertificate(alias) as? X509Certificate
+            ?: error("别名没有有效 X.509 证书")
+        val signerConfig = ApkSigner.SignerConfig.Builder("APK Workbench", privateKey, listOf(certificate)).build()
+        val output = File(input.parentFile, input.nameWithoutExtension + "-signed.apk")
+        ApkSigner.Builder(listOf(signerConfig))
+            .setInputApk(input)
+            .setOutputApk(output)
+            .setV1SigningEnabled(true)
+            .setV2SigningEnabled(true)
+            .setV3SigningEnabled(true)
+            .setDebuggableApkPermitted(true)
+            .build()
+            .sign()
+        val verified = ApkVerifier.Builder(output).build().verify()
+        if (!verified.isVerified) {
+            output.delete()
+            error("签名后验证失败：" + verified.errors.joinToString("; "))
+        }
+        return WorkbenchOperationResult(
+            "APK 签名",
+            "已使用所选本地密钥签名，并通过 apksig 密码学验证。签名别名：" + alias +
+                "；验证状态：通过。请妥善保管 keystore 和密码；修改后 APK 的签名身份通常与原开发者不同。",
+            output, output.name
         )
     }
 
