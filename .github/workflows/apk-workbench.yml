@@ -6,6 +6,11 @@ on:
       - 'APK-Workbench/**'
       - '.github/workflows/apk-workbench.yml'
   workflow_dispatch:
+
+concurrency:
+  group: apk-workbench-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
