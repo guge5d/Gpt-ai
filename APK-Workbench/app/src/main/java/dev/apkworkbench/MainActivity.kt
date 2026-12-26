@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        Scaffold(topBar = { TopAppBar(title = { Text("APK Workbench · 0.2") }) }) { padding ->
+        Scaffold(topBar = { TopAppBar(title = { Text("APK Workbench · 0.3") }) }) { padding ->
             Column(
                 Modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
