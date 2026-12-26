@@ -150,6 +150,14 @@ class MainActivity : ComponentActivity() {
                                         AgentToolRegistry.execute(agentTool.trim(), agentArgs, context).toString(2)
                                     }
                                     agentOutput = result
+                                    val outputPath = runCatching { JSONObject(result).optString("outputPath") }.getOrDefault("")
+                                    if (outputPath.isNotBlank() && outputPath != "null") {
+                                        val generated = File(outputPath)
+                                        if (generated.isFile) {
+                                            pendingOutput = generated
+                                            outputSaver.launch(generated.name)
+                                        }
+                                    }
                                 }
                             }) { Text("执行工具") }
                             OutlinedButton(onClick = {
