@@ -6,7 +6,6 @@ on:
       - livetrace-1.6.0-cloud-build
     paths:
       - "LiveTrace/**"
-      - ".github/workflows/livetrace-android.yml"
   workflow_dispatch:
 
 permissions:
