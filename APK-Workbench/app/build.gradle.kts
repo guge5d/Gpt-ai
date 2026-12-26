@@ -31,5 +31,6 @@ dependencies {
     implementation("org.smali:dexlib2:2.5.2")
     implementation("org.json:json:20240303")
     implementation("net.dongliu:apk-parser:2.6.10")
+    implementation("com.android.tools.build:apksig:8.7.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
