@@ -39,7 +39,7 @@ object ApkAnalyzer {
     private fun inspectArchive(context: Context, name: String, file: File): AnalysisResult {
         ZipFile(file).use { zip ->
             val all = zip.entries().asSequence().map { it.name }.toList().sorted()
-            val dexNames = all.filter { it.matches(Regex("classes(\\\\d*)?\\\\.dex")) }
+            val dexNames = all.filter { it.matches(Regex("classes(\\d*)?\\.dex")) }
             val manifests = all.filter { it.equals("AndroidManifest.xml", true) }
             val assets = all.filter { it.startsWith("assets/") }
             val native = all.filter { it.endsWith(".so") }
@@ -87,7 +87,7 @@ object ApkAnalyzer {
         return try {
             output.mkdirs()
             val dex = DexFileFactory.loadDexFile(input, Opcodes.getDefault())
-            val options = BaksmaliOptions()
+            val options = BaksmaliOptions().apply { apiLevel = 35 }
             val success = Baksmali.disassembleDexFile(dex, output, 2, options)
             val count = output.walkTopDown().count { it.isFile && it.extension == "smali" }
             DisassemblyResult(success, count, if (success) null else "Baksmali 返回失败状态")
