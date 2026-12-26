@@ -34,6 +34,12 @@ class MainActivity : ComponentActivity() {
         var endpoints by remember { mutableStateOf<List<String>>(emptyList()) }
         var busy by remember { mutableStateOf(false) }
         var testing by remember { mutableStateOf(false) }
+        var agentTool by remember { mutableStateOf("get_analysis_summary") }
+        var agentArgs by remember { mutableStateOf("{}") }
+        var agentOutput by remember { mutableStateOf("工具执行结果会显示在这里。") }
+        var dictionaryInput by remember { mutableStateOf("") }
+        var dictionaryOutput by remember { mutableStateOf("") }
+        var dictionaryDirection by remember { mutableStateOf("auto") }
         val endpointStatus = remember { mutableStateMapOf<String, String>() }
         val scope = rememberCoroutineScope()
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -60,6 +66,46 @@ class MainActivity : ComponentActivity() {
                 Text(selectedName, style = MaterialTheme.typography.titleSmall)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Card(Modifier.fillMaxWidth()) { Text(report, Modifier.padding(12.dp)) }
+
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("AI Agent · 本地工具执行器", style = MaterialTheme.typography.titleMedium)
+                        Text("已注册 \${AgentToolRegistry.toolNames().size} 个可调用工具；工具定义可导出为 OpenAI-compatible tools JSON。")
+                        OutlinedTextField(value = agentTool, onValueChange = { agentTool = it },
+                            label = { Text("工具名称") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = agentArgs, onValueChange = { agentArgs = it },
+                            label = { Text("JSON 参数") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                val context = AgentToolRegistry.Context(selectedName, report, entries, endpoints)
+                                agentOutput = AgentToolRegistry.execute(agentTool.trim(), agentArgs, context).toString(2)
+                            }) { Text("执行工具") }
+                            OutlinedButton(onClick = {
+                                agentOutput = AgentToolRegistry.openAiToolsJson().toString(2)
+                            }) { Text("查看工具 Schema") }
+                        }
+                        Text(agentOutput, style = MaterialTheme.typography.bodySmall)
+                        Text("可用工具：\${AgentToolRegistry.toolNames().joinToString(" · ")}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("离线中英词典 · \${LocalDictionary.termCount()} 个基础词条", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(value = dictionaryInput, onValueChange = { dictionaryInput = it },
+                            label = { Text("输入中文或英文术语") }, modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { dictionaryDirection = "auto" }) { Text("自动") }
+                            OutlinedButton(onClick = { dictionaryDirection = "zh-en" }) { Text("中 → 英") }
+                            OutlinedButton(onClick = { dictionaryDirection = "en-zh" }) { Text("英 → 中") }
+                            Button(onClick = {
+                                val translated = LocalDictionary.translate(dictionaryInput, dictionaryDirection)
+                                dictionaryOutput = translated.text + "\n\n方向：" + translated.direction + " · 匹配词条：" + translated.matchedTerms
+                            }) { Text("翻译") }
+                        }
+                        if (dictionaryOutput.isNotBlank()) Text(dictionaryOutput, style = MaterialTheme.typography.bodyMedium)
+                        Text("完全离线；适合术语、词汇和短语，不承诺完整长句的自然语言翻译。", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 if (endpoints.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("网络端点 · ${endpoints.size}", style = MaterialTheme.typography.titleMedium)
