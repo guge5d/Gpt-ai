@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,7 +49,12 @@ class MainActivity : ComponentActivity() {
         var operationOutput by remember { mutableStateOf("操作结果会显示在这里。") }
         var operationMenuOpen by remember { mutableStateOf(false) }
         var pendingOutput by remember { mutableStateOf<File?>(null) }
+        var keyStoreUri by remember { mutableStateOf<Uri?>(null) }
+        var keyStorePassword by remember { mutableStateOf("") }
+        var signingKeyPassword by remember { mutableStateOf("") }
+        var signingAlias by remember { mutableStateOf("") }
         val operationOptions = listOf(
+            "apk_sign" to "APK 签名（JKS / PKCS12）",
             "xml_decode" to "XML 翻译模式（解码 Manifest）",
             "xml_format" to "XML 格式化",
             "xml_batch_replace" to "XML 批量替换（文本 XML）",
@@ -76,6 +82,7 @@ class MainActivity : ComponentActivity() {
                     .onFailure { operationOutput += "\n\n导出失败：" + it.message }
             }
         }
+        val keyStorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> keyStoreUri = uri }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
                 importedUri = uri
@@ -159,6 +166,37 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+
+                        if (selectedOperation == "apk_sign") {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = { keyStorePicker.launch(arrayOf("*/*")) }) {
+                                    Text(if (keyStoreUri == null) "选择签名密钥库（.jks / .p12）" else "已选择密钥库")
+                                }
+                                OutlinedTextField(
+                                    value = signingAlias,
+                                    onValueChange = { signingAlias = it },
+                                    label = { Text("Key alias") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = keyStorePassword,
+                                    onValueChange = { keyStorePassword = it },
+                                    label = { Text("Keystore password") },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = signingKeyPassword,
+                                    onValueChange = { signingKeyPassword = it },
+                                    label = { Text("Key password") },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                            }
+                        }
                         OutlinedTextField(
                             value = operationFind,
                             onValueChange = { operationFind = it },
@@ -180,20 +218,43 @@ class MainActivity : ComponentActivity() {
                                     operationOutput = "请先通过顶部“打开文件”选择 APK 或 XML。"
                                 } else {
                                     busy = true
+                                    val operation = selectedOperation
+                                    val findValue = operationFind
+                                    val replaceValue = operationReplace
+                                    val storeUri = keyStoreUri
+                                    val storePassword = keyStorePassword
+                                    val keyPassword = signingKeyPassword
+                                    val alias = signingAlias
                                     scope.launch {
                                         val result = withContext(Dispatchers.IO) {
-                                            val temp = File(cacheDir, "operation-input-" + System.nanoTime())
+                                            val temp = File(cacheDir, "operation-input-" + System.nanoTime() + ".apk")
+                                            var keyTemp: File? = null
                                             try {
                                                 val source = contentResolver.openInputStream(uri) ?: error("无法读取输入文件")
                                                 source.use { stream -> temp.outputStream().use { stream.copyTo(it) } }
-                                                ApkTransformEngine.run(this@MainActivity, temp, selectedOperation, operationFind, operationReplace)
+                                                if (operation == "apk_sign") {
+                                                    val keyUri = storeUri ?: error("请先选择 JKS / PKCS12 密钥库")
+                                                    keyTemp = File(cacheDir, "signing-key-" + System.nanoTime())
+                                                    val keyInput = contentResolver.openInputStream(keyUri) ?: error("无法读取密钥库")
+                                                    keyInput.use { stream -> keyTemp!!.outputStream().use { stream.copyTo(it) } }
+                                                    ApkTransformEngine.signApk(temp, keyTemp!!, storePassword, keyPassword, alias)
+                                                } else {
+                                                    ApkTransformEngine.run(this@MainActivity, temp, operation, findValue, replaceValue)
+                                                }
+                                            } catch (e: Exception) {
+                                                WorkbenchOperationResult("操作失败", e.message ?: e.javaClass.simpleName)
                                             } finally {
                                                 temp.delete()
+                                                keyTemp?.delete()
                                             }
                                         }
                                         operationOutput = result.title + "\n" + result.report
                                         pendingOutput = result.outputFile
                                         busy = false
+                                        if (operation == "apk_sign") {
+                                            keyStorePassword = ""
+                                            signingKeyPassword = ""
+                                        }
                                         if (result.outputFile != null) {
                                             outputSaver.launch(result.outputName ?: "workbench-output.bin")
                                         }
