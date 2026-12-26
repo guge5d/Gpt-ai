@@ -84,9 +84,19 @@ class MainActivity : ComponentActivity() {
                     .onFailure { operationOutput += "\n\n导出失败：" + it.message }
             }
         }
-        val keyStorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> keyStoreUri = uri }
+        val keyStorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                runCatching {
+                    contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                keyStoreUri = uri
+            }
+        }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
+                runCatching {
+                    contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
                 importedUri = uri
                 busy = true
                 endpointStatus.clear()
