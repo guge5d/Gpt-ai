@@ -108,17 +108,23 @@ object ApkAnalyzer {
             val output = newOutputDirectory(context, name)
             val dexReports = mutableListOf<String>()
             dexNames.forEach { dexName ->
-                val dexFile = File(context.cacheDir, "dex-${System.nanoTime()}.dex")
-                try {
-                    zip.getInputStream(zip.getEntry(dexName)).use { source ->
-                        dexFile.outputStream().use { source.copyTo(it) }
+                val dexEntry = zip.getEntry(dexName)
+                if (dexEntry == null || dexEntry.size !in 1..(128L * 1024 * 1024)) {
+                    dexReports += "$dexName：跳过（DEX 缺失、为空或超过 128 MiB 安全上限）"
+                } else {
+                    val dexFile = File(context.cacheDir, "dex-${System.nanoTime()}.dex")
+                    try {
+                        zip.getInputStream(dexEntry).use { source ->
+                            dexFile.outputStream().use { source.copyTo(it) }
+                        }
+                        val target = File(output, dexName.substringBeforeLast('.').replace('/', '_'))
+                        val result = disassemble(dexFile, target)
+                        dexReports += "$dexName：${if (result.success) "反汇编成功" else "反汇编失败"}；类文件 ${result.classes}${result.error?.let { "；$it" } ?: ""}"
+                    } finally {
+                        dexFile.delete()
                     }
-                    val target = File(output, dexName.substringBeforeLast('.').replace('/', '_'))
-                    val result = disassemble(dexFile, target)
-                    dexReports += "$dexName：${if (result.success) "反汇编成功" else "反汇编失败"}；类文件 ${result.classes}${result.error?.let { "；$it" } ?: ""}"
-                } finally {
-                    dexFile.delete()
                 }
+            }
             }
 
             val report = buildString {
@@ -234,6 +240,9 @@ object ApkAnalyzer {
     }
 
     private fun inspectDex(context: Context, name: String, file: File): AnalysisResult {
+        if (file.length() !in 112..(128L * 1024 * 1024)) {
+            return AnalysisResult(name, emptyList(), "DEX 文件为空、头部不完整或超过 128 MiB 安全上限。")
+        }
         val bytes = file.readBytes()
         val magic = bytes.take(8).toByteArray().toString(Charsets.US_ASCII)
         if (!magic.startsWith("dex\n") || bytes.size < 112) return AnalysisResult(name, emptyList(), "未识别为有效 DEX 文件。")
