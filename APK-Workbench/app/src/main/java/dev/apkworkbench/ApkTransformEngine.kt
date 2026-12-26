@@ -60,7 +60,7 @@ object ApkTransformEngine {
             "dex_obfuscation" -> dexObfuscationScan(input)
             "dex_repartition" -> dexRepartitionPlan(input)
             "logging_template" -> exportTemplate(context, "workbench-debug-logging.kt", loggingTemplate(), "调试日志模板", "仅供自有应用 debug 源码集成；不会向第三方 APK 注入隐藏代码。")
-            "provider_template" -> exportTemplate(context, "workbench-file-provider.xml", providerTemplate(), "FileProvider 模板", "生成 exported=false、URI 授权和路径白名单模板；须在自有应用源码中审阅后集成。")
+            "provider_template" -> exportTemplate(context, "workbench-file-provider-template.md", providerTemplate(), "FileProvider 模板", "生成 exported=false、URI 授权和路径白名单模板；须在自有应用源码中审阅后集成。")
             else -> WorkbenchOperationResult("未知操作", "不支持的操作标识：" + operation)
         }
     }
@@ -449,7 +449,11 @@ object WorkbenchDebugLog {
 """.trimIndent()
 
     private fun providerTemplate() = """
-<!-- Add to your own application's manifest after reviewing the paths. -->
+# FileProvider 集成模板
+
+先将以下片段合并到自有应用的 AndroidManifest.xml 的 <application> 节点中，并将 `[applicationId]` 替换为真实应用 ID。
+
+```xml
 <provider
     android:name="androidx.core.content.FileProvider"
     android:authorities="[applicationId].workbench.files"
@@ -459,10 +463,16 @@ object WorkbenchDebugLog {
         android:name="android.support.FILE_PROVIDER_PATHS"
         android:resource="@xml/workbench_file_paths" />
 </provider>
+```
 
-<!-- res/xml/workbench_file_paths.xml -->
+另存为 `res/xml/workbench_file_paths.xml`：
+
+```xml
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="exports" path="exports/" />
 </paths>
-"""
+```
+
+仅向 FileProvider 暴露确实需要分享的最小目录；不要使用宽泛的根路径。
+""".trimIndent()
 }
