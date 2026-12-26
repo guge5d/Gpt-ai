@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,10 +41,44 @@ class MainActivity : ComponentActivity() {
         var dictionaryInput by remember { mutableStateOf("") }
         var dictionaryOutput by remember { mutableStateOf("") }
         var dictionaryDirection by remember { mutableStateOf("auto") }
+        var importedUri by remember { mutableStateOf<Uri?>(null) }
+        var selectedOperation by remember { mutableStateOf("xml_decode") }
+        var operationFind by remember { mutableStateOf("") }
+        var operationReplace by remember { mutableStateOf("") }
+        var operationOutput by remember { mutableStateOf("操作结果会显示在这里。") }
+        var operationMenuOpen by remember { mutableStateOf(false) }
+        var pendingOutput by remember { mutableStateOf<File?>(null) }
+        val operationOptions = listOf(
+            "xml_decode" to "XML 翻译模式（解码 Manifest）",
+            "xml_format" to "XML 格式化",
+            "xml_batch_replace" to "XML 批量替换（文本 XML）",
+            "apk_optimize" to "APK 优化（ZIP 重打包）",
+            "apk_coexist" to "APK 共存改包分析",
+            "res_obfuscate" to "RES 资源混淆映射",
+            "res_shrink" to "RES 资源精简分析",
+            "res_deobfuscate" to "RES 反资源混淆映射",
+            "signature_audit" to "APK 签名审计",
+            "signature_bypass" to "签名校验保护说明",
+            "dex_strings" to "DEX 字符串静态恢复",
+            "dex_obfuscation" to "DEX 混淆对抗审计",
+            "dex_repartition" to "DEX 重新划分分析",
+            "logging_template" to "注入日志记录（自有源码模板）",
+            "provider_template" to "注入 FileProvider（自有源码模板）"
+        )
         val endpointStatus = remember { mutableStateMapOf<String, String>() }
         val scope = rememberCoroutineScope()
+        val outputSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination: Uri? ->
+            val source = pendingOutput
+            if (destination != null && source != null) {
+                runCatching {
+                    contentResolver.openOutputStream(destination)?.use { output -> source.inputStream().use { it.copyTo(output) } }
+                }.onSuccess { operationOutput += "\n\n已导出到所选位置。" }
+                    .onFailure { operationOutput += "\n\n导出失败：" + it.message }
+            }
+        }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
+                importedUri = uri
                 busy = true
                 endpointStatus.clear()
                 scope.launch {
@@ -106,6 +141,75 @@ class MainActivity : ComponentActivity() {
                         Text("完全离线；适合术语、词汇和短语，不承诺完整长句的自然语言翻译。", style = MaterialTheme.typography.bodySmall)
                     }
                 }
+
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("APK 工程工具箱 · 本地处理", style = MaterialTheme.typography.titleMedium)
+                        Text("当前输入：" + selectedName, style = MaterialTheme.typography.bodySmall)
+                        Box {
+                            OutlinedButton(onClick = { operationMenuOpen = true }) {
+                                Text(operationOptions.firstOrNull { it.first == selectedOperation }?.second ?: selectedOperation)
+                            }
+                            DropdownMenu(expanded = operationMenuOpen, onDismissRequest = { operationMenuOpen = false }) {
+                                operationOptions.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option.second) },
+                                        onClick = { selectedOperation = option.first; operationMenuOpen = false }
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = operationFind,
+                            onValueChange = { operationFind = it },
+                            label = { Text("XML 查找内容（批量替换时使用）") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = operationReplace,
+                            onValueChange = { operationReplace = it },
+                            label = { Text("替换为") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        Button(
+                            onClick = {
+                                val uri = importedUri
+                                if (uri == null) {
+                                    operationOutput = "请先通过顶部“打开文件”选择 APK 或 XML。"
+                                } else {
+                                    busy = true
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            val temp = File(cacheDir, "operation-input-" + System.nanoTime())
+                                            try {
+                                                val source = contentResolver.openInputStream(uri) ?: error("无法读取输入文件")
+                                                source.use { stream -> temp.outputStream().use { stream.copyTo(it) } }
+                                                ApkTransformEngine.run(this@MainActivity, temp, selectedOperation, operationFind, operationReplace)
+                                            } finally {
+                                                temp.delete()
+                                            }
+                                        }
+                                        operationOutput = result.title + "\n" + result.report
+                                        pendingOutput = result.outputFile
+                                        busy = false
+                                        if (result.outputFile != null) {
+                                            outputSaver.launch(result.outputName ?: "workbench-output.bin")
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !busy
+                        ) { Text(if (busy) "处理中…" else "执行本地操作") }
+                        Text(operationOutput, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "说明：可执行项会导出处理结果；需要重建 resources.arsc、完整重写 DEX 或改变运行时保护逻辑的项目目前只提供审计/映射计划，不会伪装成已完成修改。",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
                 if (endpoints.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("网络端点 · ${endpoints.size}", style = MaterialTheme.typography.titleMedium)
