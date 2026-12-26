@@ -35,8 +35,11 @@ object ApkTransformEngine {
     private fun isDex(name: String) = name.matches(Regex("classes[0-9]*[.]dex"))
     private fun isSignature(name: String): Boolean {
         val upper = name.uppercase()
-        return upper.startsWith("META-INF/") &&
-            (upper.endsWith(".SF") || upper.endsWith(".RSA") || upper.endsWith(".DSA") || upper.endsWith(".EC"))
+        return upper == "META-INF/MANIFEST.MF" ||
+            (upper.startsWith("META-INF/") &&
+                (upper.endsWith(".SF") || upper.endsWith(".RSA") || upper.endsWith(".DSA") ||
+                    upper.endsWith(".EC") || upper.endsWith(".MF") ||
+                    upper.substringAfter("META-INF/").startsWith("SIG-")))
     }
 
     fun run(context: Context, input: File, operation: String, findText: String = "", replaceText: String = ""): WorkbenchOperationResult {
@@ -382,9 +385,20 @@ object ApkTransformEngine {
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
                 if (!isDex(entry.name)) continue
-                val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                val methods = if (bytes.size >= 96) ByteBuffer.wrap(bytes, 88, 4).order(ByteOrder.LITTLE_ENDIAN).int else -1
-                rows.add(entry.name + ": " + bytes.size + " bytes; method_ids_size=" + methods)
+                val methods = if (entry.size >= 112) {
+                    val header = ByteArray(112)
+                    val read = zip.getInputStream(entry).use { stream ->
+                        var offset = 0
+                        while (offset < header.size) {
+                            val count = stream.read(header, offset, header.size - offset)
+                            if (count < 0) break
+                            offset += count
+                        }
+                        offset
+                    }
+                    if (read >= 92) ByteBuffer.wrap(header, 88, 4).order(ByteOrder.LITTLE_ENDIAN).int else -1
+                } else -1
+                rows.add(entry.name + ": " + entry.size + " bytes; method_ids_size=" + methods)
             }
         }
         val info = if (rows.isEmpty()) "未找到 classes*.dex" else rows.joinToString("\n")
