@@ -229,7 +229,7 @@ object ApkTransformEngine {
             .setV1SigningEnabled(true)
             .setV2SigningEnabled(true)
             .setV3SigningEnabled(true)
-            .setDebuggableApkPermitted(true)
+            .setDebuggableApkPermitted(false)
             .build()
             .sign()
         val verified = ApkVerifier.Builder(output).build().verify()
