@@ -229,9 +229,22 @@ object ApkTransformEngine {
 
     fun signApk(input: File, keyStoreFile: File, storePassword: String, keyPassword: String, alias: String): WorkbenchOperationResult {
         require(alias.isNotBlank()) { "签名别名不能为空" }
-        val storeType = if (keyStoreFile.extension.lowercase() in setOf("p12", "pfx")) "PKCS12" else "JKS"
-        val keyStore = KeyStore.getInstance(storeType)
-        FileInputStream(keyStoreFile).use { keyStore.load(it, storePassword.toCharArray()) }
+        val preferredType = if (keyStoreFile.extension.lowercase() in setOf("p12", "pfx")) "PKCS12" else "JKS"
+        var loadedKeyStore: KeyStore? = null
+        var loadError: Exception? = null
+        for (type in listOf(preferredType, if (preferredType == "JKS") "PKCS12" else "JKS")) {
+            try {
+                val candidate = KeyStore.getInstance(type)
+                FileInputStream(keyStoreFile).use { candidate.load(it, storePassword.toCharArray()) }
+                loadedKeyStore = candidate
+                break
+            } catch (e: Exception) {
+                loadError = e
+            }
+        }
+        val keyStore = loadedKeyStore ?: throw IllegalArgumentException(
+            "无法按 JKS 或 PKCS12 读取密钥库，请检查文件和密码：" + (loadError?.message ?: "未知格式错误")
+        )
         val privateKey = keyStore.getKey(alias, keyPassword.toCharArray()) as? PrivateKey
             ?: error("别名不存在，或条目不是私钥")
         val certificate = keyStore.getCertificate(alias) as? X509Certificate
