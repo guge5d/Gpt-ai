@@ -388,7 +388,7 @@ import android.util.Log
 object WorkbenchDebugLog {
     private const val TAG = "Workbench"
     fun event(name: String, detail: String? = null) {
-        if (BuildConfig.DEBUG) Log.d(TAG, if (detail.isNullOrBlank()) name else "${')
+        if (BuildConfig.DEBUG) Log.d(TAG, if (detail.isNullOrBlank()) name else "${'$'}name: ${'$'}detail")
     }
 }
 """.trimIndent()
