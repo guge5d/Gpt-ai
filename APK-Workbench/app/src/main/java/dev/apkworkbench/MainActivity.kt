@@ -85,12 +85,18 @@ class MainActivity : ComponentActivity() {
                             enabled = !testing
                         ) { Text(if (testing) "检测中…" else "检测连接") }
                     }
-                    endpoints.forEach { host ->
-                        Text("$host    ${endpointStatus[host] ?: "未检测"}", style = MaterialTheme.typography.bodySmall)
-                    }
                 }
-                Text("文件目录 · ${entries.size}", style = MaterialTheme.typography.titleMedium)
-                LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LazyColumn(
+                    Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (endpoints.isNotEmpty()) {
+                        item { Text("网络端点 · ${endpoints.size}", style = MaterialTheme.typography.titleMedium) }
+                        items(endpoints) { host ->
+                            Text("$host    ${endpointStatus[host] ?: "未检测"}", Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    item { Text("文件目录 · ${entries.size}", style = MaterialTheme.typography.titleMedium) }
                     items(entries) { entry ->
                         Text("• $entry", Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall)
                     }
