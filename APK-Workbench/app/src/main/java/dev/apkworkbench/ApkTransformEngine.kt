@@ -110,6 +110,18 @@ object ApkTransformEngine {
 
     private fun batchReplace(input: File, find: String, replace: String): WorkbenchOperationResult {
         require(find.isNotEmpty()) { "查找内容不能为空" }
+        if (input.extension.equals("xml", true) && !input.readBytes().take(256).any { it == 0.toByte() }) {
+            val source = input.readText(Charsets.UTF_8)
+            val updated = source.replace(find, replace)
+            val output = File(input.parentFile, input.nameWithoutExtension + "-replaced.xml")
+            output.writeText(updated, Charsets.UTF_8)
+            val count = Regex(Regex.escape(find)).findAll(source).count()
+            return WorkbenchOperationResult(
+                "XML 批量替换",
+                "已处理独立文本 XML；命中次数：" + count + "；是否发生变化：" + (source != updated),
+                output, output.name
+            )
+        }
         val output = File(input.parentFile, input.nameWithoutExtension + "-xml-replaced.apk")
         var modified = 0
         var skippedBinary = 0
