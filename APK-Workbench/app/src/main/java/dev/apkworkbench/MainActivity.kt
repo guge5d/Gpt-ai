@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("AI Agent · 本地工具执行器", style = MaterialTheme.typography.titleMedium)
-                        Text("已注册 \${AgentToolRegistry.toolNames().size} 个可调用工具；工具定义可导出为 OpenAI-compatible tools JSON。")
+                        Text("已注册 ${AgentToolRegistry.toolNames().size} 个可调用工具；工具定义可导出为 OpenAI-compatible tools JSON。")
                         OutlinedTextField(value = agentTool, onValueChange = { agentTool = it },
                             label = { Text("工具名称") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(value = agentArgs, onValueChange = { agentArgs = it },
@@ -85,12 +85,12 @@ class MainActivity : ComponentActivity() {
                             }) { Text("查看工具 Schema") }
                         }
                         Text(agentOutput, style = MaterialTheme.typography.bodySmall)
-                        Text("可用工具：\${AgentToolRegistry.toolNames().joinToString(" · ")}", style = MaterialTheme.typography.bodySmall)
+                        Text("可用工具：${AgentToolRegistry.toolNames().joinToString(" · ")}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("离线中英词典 · \${LocalDictionary.termCount()} 个基础词条", style = MaterialTheme.typography.titleMedium)
+                        Text("离线中英词典 · ${LocalDictionary.termCount()} 个基础词条", style = MaterialTheme.typography.titleMedium)
                         OutlinedTextField(value = dictionaryInput, onValueChange = { dictionaryInput = it },
                             label = { Text("输入中文或英文术语") }, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
