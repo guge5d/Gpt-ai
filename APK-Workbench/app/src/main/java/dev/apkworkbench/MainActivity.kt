@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
             "apk_coexist" to "APK 共存改包分析",
             "res_obfuscate" to "RES 资源混淆映射",
             "res_shrink" to "RES 资源精简分析",
+            "data_reuse" to "数据复用优化分析",
             "res_deobfuscate" to "RES 反资源混淆映射",
             "signature_audit" to "APK 签名审计",
             "signature_bypass" to "签名校验保护说明",
