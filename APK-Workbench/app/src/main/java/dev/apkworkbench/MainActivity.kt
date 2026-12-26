@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
         setContent { MaterialTheme { WorkbenchScreen() } }
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun WorkbenchScreen() {
         var selectedName by remember { mutableStateOf("尚未打开 APK") }
@@ -49,9 +50,9 @@ class MainActivity : ComponentActivity() {
                 Text(selectedName, style = MaterialTheme.typography.titleSmall)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Card(Modifier.fillMaxWidth()) { Text(report, Modifier.padding(12.dp)) }
-                Text("文件目录 · ${'$'}{entries.size}", style = MaterialTheme.typography.titleMedium)
+                Text("文件目录 · ${entries.size}", style = MaterialTheme.typography.titleMedium)
                 LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(entries) { entry -> Text("• ${'$'}entry", Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
+                    items(entries) { entry -> Text("• $entry", Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }
