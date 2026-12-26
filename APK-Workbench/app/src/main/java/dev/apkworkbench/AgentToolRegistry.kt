@@ -15,7 +15,8 @@ object AgentToolRegistry {
         val fileName: String = "",
         val report: String = "",
         val entries: List<String> = emptyList(),
-        val endpoints: List<String> = emptyList()
+        val endpoints: List<String> = emptyList(),
+        val operationExecutor: ((String, String, String) -> JSONObject)? = null
     )
 
     private data class Tool(
@@ -51,6 +52,18 @@ object AgentToolRegistry {
                 JSONObject().put("text", JSONObject().put("type", "string").put("description", "待翻译文本"))
                     .put("direction", JSONObject().put("type", "string").put("enum", JSONArray(listOf("auto", "zh-en", "en-zh"))).put("description", "自动判断或指定方向"))
             , listOf("text"))),
+            Tool("run_apk_operation", "在当前导入的 APK/XML 文件上执行已实现的本地处理或审计。不会执行 APK 代码，也不提供签名校验绕过、第三方代码隐蔽注入或凭据操作。", schema(
+                JSONObject()
+                    .put("operation", JSONObject().put("type", "string").put("enum", JSONArray(listOf(
+                        "xml_decode", "xml_format", "xml_batch_replace", "apk_optimize", "apk_coexist",
+                        "res_obfuscate", "res_shrink", "res_deobfuscate", "signature_audit",
+                        "dex_strings", "data_reuse", "dex_obfuscation", "dex_repartition",
+                        "logging_template", "provider_template"
+                    ))))
+                    .put("find", JSONObject().put("type", "string"))
+                    .put("replace", JSONObject().put("type", "string")),
+                listOf("operation")
+            )),
             Tool("format_json", "格式化并校验 JSON 对象或数组。", schema(
                 JSONObject().put("json", JSONObject().put("type", "string").put("description", "原始 JSON 文本")),
                 listOf("json")
@@ -139,6 +152,19 @@ object AgentToolRegistry {
                         .put("direction", result.direction).put("translation", result.text)
                         .put("matchedTerms", result.matchedTerms)
                         .put("note", "离线词典匹配，不等同于神经机器翻译。")
+                }
+                "run_apk_operation" -> {
+                    val operation = args.optString("operation")
+                    val executor = context.operationExecutor
+                        ?: return error("NO_OPERATION_CONTEXT", "当前会话没有绑定可执行的输入文件操作器。")
+                    val allowed = setOf(
+                        "xml_decode", "xml_format", "xml_batch_replace", "apk_optimize", "apk_coexist",
+                        "res_obfuscate", "res_shrink", "res_deobfuscate", "signature_audit",
+                        "dex_strings", "data_reuse", "dex_obfuscation", "dex_repartition",
+                        "logging_template", "provider_template"
+                    )
+                    if (operation !in allowed) return error("UNSUPPORTED_OPERATION", "该操作不允许通过 Agent 执行。")
+                    executor(operation, args.optString("find"), args.optString("replace"))
                 }
                 "format_json" -> {
                     val raw = args.optString("json")
