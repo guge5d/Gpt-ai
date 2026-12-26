@@ -29,6 +29,7 @@ Every advertised tool has a local implementation:
 | `list_network_endpoints` | Static domain/IP list |
 | `translate_local` | Offline Chinese-English glossary translation |
 | `format_json` | Validate and pretty-print JSON |
+| `run_apk_operation` | Dispatch safe APK/XML local operations through the host-provided operation executor |
 
 A host application can pass the exported tool schemas to a custom model that supports function/tool calling, then dispatch each returned function name and JSON arguments to this registry. No model API key or network connection is needed by the registry itself. The app does not silently invent tools: unknown tool names and invalid arguments return structured errors.
 
