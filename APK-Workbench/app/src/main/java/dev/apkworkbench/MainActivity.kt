@@ -17,6 +17,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.io.File
@@ -120,8 +121,36 @@ class MainActivity : ComponentActivity() {
                             label = { Text("JSON 参数") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = {
-                                val context = AgentToolRegistry.Context(selectedName, report, entries, endpoints)
-                                agentOutput = AgentToolRegistry.execute(agentTool.trim(), agentArgs, context).toString(2)
+                                val activeUri = importedUri
+                                agentOutput = "工具执行中…"
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        val context = AgentToolRegistry.Context(
+                                            selectedName, report, entries, endpoints,
+                                            operationExecutor = { operation, find, replace ->
+                                                val uri = activeUri ?: error("请先导入 APK/XML 文件")
+                                                val temp = File(cacheDir, "agent-operation-" + System.nanoTime() + ".bin")
+                                                try {
+                                                    val stream = contentResolver.openInputStream(uri) ?: error("无法读取当前输入文件")
+                                                    stream.use { source -> temp.outputStream().use { source.copyTo(it) } }
+                                                    val operationResult = ApkTransformEngine.run(
+                                                        this@MainActivity, temp, operation, find, replace
+                                                    )
+                                                    JSONObject()
+                                                        .put("ok", true)
+                                                        .put("title", operationResult.title)
+                                                        .put("report", operationResult.report)
+                                                        .put("outputPath", operationResult.outputFile?.absolutePath ?: JSONObject.NULL)
+                                                        .put("outputName", operationResult.outputName ?: JSONObject.NULL)
+                                                } finally {
+                                                    temp.delete()
+                                                }
+                                            }
+                                        )
+                                        AgentToolRegistry.execute(agentTool.trim(), agentArgs, context).toString(2)
+                                    }
+                                    agentOutput = result
+                                }
                             }) { Text("执行工具") }
                             OutlinedButton(onClick = {
                                 agentOutput = AgentToolRegistry.openAiToolsJson().toString(2)
