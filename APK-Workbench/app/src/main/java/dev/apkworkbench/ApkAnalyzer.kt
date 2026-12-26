@@ -156,7 +156,7 @@ object ApkAnalyzer {
             val parts = match.value.split('.').mapNotNull { it.toIntOrNull() }
             if (parts.size == 4 && parts.all { it in 0..255 }) into.add(match.value)
         }
-        ipv6Regex.findAll(text).forEach { into.add(match.value.lowercase()) }
+        ipv6Regex.findAll(text).forEach { match -> into.add(match.value.lowercase()) }
     }
 
     private fun parsePermissions(manifest: String): List<String> {
