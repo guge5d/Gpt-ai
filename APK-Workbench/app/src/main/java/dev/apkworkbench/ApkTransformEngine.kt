@@ -226,7 +226,7 @@ object ApkTransformEngine {
 
     fun signApk(input: File, keyStoreFile: File, storePassword: String, keyPassword: String, alias: String): WorkbenchOperationResult {
         require(alias.isNotBlank()) { "签名别名不能为空" }
-        val storeType = if (keyStoreFile.extension.equals("jks", true)) "JKS" else "PKCS12"
+        val storeType = if (keyStoreFile.extension.lowercase() in setOf("p12", "pfx")) "PKCS12" else "JKS"
         val keyStore = KeyStore.getInstance(storeType)
         FileInputStream(keyStoreFile).use { keyStore.load(it, storePassword.toCharArray()) }
         val privateKey = keyStore.getKey(alias, keyPassword.toCharArray()) as? PrivateKey
