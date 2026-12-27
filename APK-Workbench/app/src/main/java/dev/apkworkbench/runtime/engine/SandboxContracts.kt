@@ -17,7 +17,9 @@ data class SandboxTarget(
     val apkSha256: String,
     val versionName: String?,
     val versionCode: Long?,
-    val supportedAbis: List<String> = emptyList()
+    val supportedAbis: List<String> = emptyList(),
+    /** App-private staged APK path. It is not an install destination. */
+    val privateApkPath: String? = null
 )
 
 data class SandboxSessionConfig(
