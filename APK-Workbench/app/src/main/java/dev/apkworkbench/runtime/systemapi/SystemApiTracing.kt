@@ -145,11 +145,12 @@ object ArgumentCapturePolicy {
             safeValue == null -> "null"
             else -> safeValue
         }
-        val truncated = raw.length > maxChars
+        val limit = maxChars.coerceAtLeast(0)
+        val truncated = raw.length > limit
         return CapturedArgument(
             index = index,
             declaredType = declaredType,
-            value = if (truncated) raw.take(maxChars) + "…<truncated>" else raw,
+            value = if (truncated) raw.take(limit) + "…<truncated>" else raw,
             redacted = redacted,
             truncated = truncated
         )
