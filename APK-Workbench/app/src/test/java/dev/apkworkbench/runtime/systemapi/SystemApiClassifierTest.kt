@@ -20,6 +20,11 @@ class SystemApiClassifierTest {
 
     @Test fun classifiesKnownNativePlatformLibraries() {
         assertEquals(ApiProviderKind.ANDROID_NATIVE_SYSTEM,
+            SystemApiClassifier.classifyNativeLibrary("/system/lib64/libc.so", true).kind)
+    }
+
+    @Test fun doesNotTrustSonameWithoutResolvedPath() {
+        assertEquals(ApiProviderKind.UNKNOWN,
             SystemApiClassifier.classifyNativeLibrary("libc.so").kind)
     }
 
