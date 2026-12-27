@@ -6,6 +6,7 @@ on:
       - livetrace-1.6.0-cloud-build
     paths:
       - "LiveTrace/**"
+      - "APKForge-LiveTrace-1.6.0-source.zip"
   workflow_dispatch:
 
 permissions:
@@ -17,6 +18,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Restore source project from archive when present
+        run: |
+          if [ -f APKForge-LiveTrace-1.6.0-source.zip ]; then
+            unzip -q APKForge-LiveTrace-1.6.0-source.zip
+          fi
+          test -f LiveTrace/settings.gradle.kts
+          test -f LiveTrace/app/build.gradle.kts
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
