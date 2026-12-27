@@ -94,4 +94,34 @@ class SandboxCoordinatorTest {
         assertTrue(coordinator.launch().isFailure)
         assertEquals(SandboxSessionState.FAILED, coordinator.currentState())
     }
+    @Test fun catchesAdapterAndCollectorExceptionsWithoutStickingInPreparing() {
+        val throwingAdapter = object : VirtualizationAdapter {
+            override val adapterId = "throws"
+            override fun capabilities() = emptyList<SandboxCapability>()
+            override fun prepare(config: SandboxSessionConfig, eventSink: RuntimeEventSink): Result<Unit> {
+                throw IllegalStateException("adapter exploded")
+            }
+            override fun launch() = Result.success(Unit)
+            override fun stop() = Result.success(Unit)
+            override fun currentState() = SandboxSessionState.FAILED
+        }
+        val adapterCoordinator = SandboxCoordinator(throwingAdapter, emptyList(), Sink())
+        assertTrue(adapterCoordinator.prepare(config()).isFailure)
+        assertEquals(SandboxSessionState.FAILED, adapterCoordinator.currentState())
+
+        val throwingCollector = object : RuntimeCollector {
+            override val collectorId = "throws"
+            override fun capabilities() = emptyList<SandboxCapability>()
+            override fun start(config: SandboxSessionConfig, eventSink: RuntimeEventSink): Result<Unit> {
+                throw IllegalStateException("collector exploded")
+            }
+            override fun stop() = Result.success(Unit)
+        }
+        val sink = Sink()
+        val coordinator = SandboxCoordinator(Adapter(), listOf(throwingCollector), sink)
+        assertTrue(coordinator.prepare(config()).isSuccess)
+        assertEquals(SandboxSessionState.READY, coordinator.currentState())
+        assertTrue(sink.events.any { it.action == "collector_start_failed" })
+    }
+
 }
