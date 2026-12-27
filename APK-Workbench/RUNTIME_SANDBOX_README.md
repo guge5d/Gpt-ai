@@ -17,6 +17,7 @@ This is the application-level virtualization and dynamic behavior analysis devel
 - Session summary now reports target/host ABI intersection and conservative compatibility warnings.
 - Android system API tracing contracts: classify platform/runtime/native providers, delegate platform calls to the device Android runtime rather than copying platform libraries, and record method signatures, argument metadata, return/exception, timing, stack, class-loader/code-source and native symbol/ABI/build-id fields.
 - Bounded argument capture with credential redaction, truncation and an event mapper into the existing session report pipeline.
+- Engine-facing `SystemApiInstrumentationBackend` contract and `SystemApiTracingCollector` bridge, with explicit capability checks and startup/stop lifecycle tests. A concrete ART/Native hook backend is still required before any real call interception occurs.
 - Basic UI for importing an APK and creating/listing a prepared analysis session.
 
 ## Current limitation — important
