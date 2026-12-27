@@ -15,11 +15,13 @@ This is the application-level virtualization and dynamic behavior analysis devel
 - Lifecycle coordinator with failure containment and unit tests.
 - Host runtime capability probe: actual SDK, device identity, ABI list, process bitness, RAM and app-private storage.
 - Session summary now reports target/host ABI intersection and conservative compatibility warnings.
+- Android system API tracing contracts: classify platform/runtime/native providers, delegate platform calls to the device Android runtime rather than copying platform libraries, and record method signatures, argument metadata, return/exception, timing, stack, class-loader/code-source and native symbol/ABI/build-id fields.
+- Bounded argument capture with credential redaction, truncation and an event mapper into the existing session report pipeline.
 - Basic UI for importing an APK and creating/listing a prepared analysis session.
 
 ## Current limitation — important
 
-The current app does **not** yet execute imported APK code inside a virtualized Android runtime. Creating a session only stages the APK and records its identity. The runtime adapter remains an integration boundary, not a functioning virtualization backend. The UI explicitly says the guest has not been launched.
+The current app does **not** yet execute imported APK code inside a virtualized Android runtime. Creating a session only stages the APK and records its identity. The runtime adapter remains an integration boundary, not a functioning virtualization backend. The system API tracing classes are contracts/data plumbing for future hooks; they do not yet intercept real calls. The UI explicitly says the guest has not been launched.
 
 Do not describe the current build as a working APK execution sandbox yet.
 
