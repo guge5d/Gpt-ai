@@ -124,4 +124,76 @@ class SandboxCoordinatorTest {
         assertTrue(sink.events.any { it.action == "collector_start_failed" })
     }
 
+    @Test fun stopFromCreatedAndStoppedIsIdempotent() {
+        val adapter = Adapter()
+        val coordinator = SandboxCoordinator(adapter, emptyList(), Sink())
+        assertTrue(coordinator.stop().isSuccess)
+        assertEquals(SandboxSessionState.STOPPED, coordinator.currentState())
+        assertEquals(0, adapter.stopped)
+        assertTrue(coordinator.stop().isSuccess)
+        assertEquals(0, adapter.stopped)
+    }
+
+    @Test fun launchExceptionIsConvertedToFailureState() {
+        val adapter = object : VirtualizationAdapter {
+            override val adapterId = "throw-launch"
+            override fun capabilities() = emptyList<SandboxCapability>()
+            override fun prepare(config: SandboxSessionConfig, eventSink: RuntimeEventSink) = Result.success(Unit)
+            override fun launch(): Result<Unit> { throw IllegalStateException("launch exploded") }
+            override fun stop() = Result.success(Unit)
+            override fun currentState() = SandboxSessionState.FAILED
+        }
+        val coordinator = SandboxCoordinator(adapter, emptyList(), Sink())
+        assertTrue(coordinator.prepare(config()).isSuccess)
+        assertTrue(coordinator.launch().isFailure)
+        assertEquals(SandboxSessionState.FAILED, coordinator.currentState())
+    }
+
+    @Test fun stopContinuesAfterCollectorStopFailure() {
+        var adapterStopped = false
+        val adapter = object : VirtualizationAdapter {
+            override val adapterId = "stop-check"
+            override fun capabilities() = emptyList<SandboxCapability>()
+            override fun prepare(config: SandboxSessionConfig, eventSink: RuntimeEventSink) = Result.success(Unit)
+            override fun launch() = Result.success(Unit)
+            override fun stop(): Result<Unit> { adapterStopped = true; return Result.success(Unit) }
+            override fun currentState() = SandboxSessionState.STOPPED
+        }
+        val collector = object : RuntimeCollector {
+            override val collectorId = "stop-failure"
+            override fun capabilities() = emptyList<SandboxCapability>()
+            override fun start(config: SandboxSessionConfig, eventSink: RuntimeEventSink) = Result.success(Unit)
+            override fun stop(): Result<Unit> = Result.failure(IllegalStateException("stop failed"))
+        }
+        val coordinator = SandboxCoordinator(adapter, listOf(collector), Sink())
+        assertTrue(coordinator.prepare(config()).isSuccess)
+        assertTrue(coordinator.stop().isFailure)
+        assertTrue(adapterStopped)
+        assertEquals(SandboxSessionState.FAILED, coordinator.currentState())
+    }
+
+    @Test fun stopExceptionFromAdapterIsContained() {
+        val adapter = object : VirtualizationAdapter {
+            override val adapterId = "throw-stop"
+            override fun capabilities() = emptyList<SandboxCapability>()
+            override fun prepare(config: SandboxSessionConfig, eventSink: RuntimeEventSink) = Result.success(Unit)
+            override fun launch() = Result.success(Unit)
+            override fun stop(): Result<Unit> { throw IllegalStateException("stop exploded") }
+            override fun currentState() = SandboxSessionState.FAILED
+        }
+        val coordinator = SandboxCoordinator(adapter, emptyList(), Sink())
+        assertTrue(coordinator.prepare(config()).isSuccess)
+        assertTrue(coordinator.stop().isFailure)
+        assertEquals(SandboxSessionState.FAILED, coordinator.currentState())
+    }
+
+    @Test fun diagnosticSinkFailureDoesNotBreakPreparation() {
+        val brokenSink = object : RuntimeEventSink {
+            override fun emit(event: RuntimeEvent) { throw IllegalStateException("sink failed") }
+        }
+        val failedCollector = Collector(Result.failure(IllegalStateException("collector failed")))
+        val coordinator = SandboxCoordinator(Adapter(), listOf(failedCollector), brokenSink)
+        assertTrue(coordinator.prepare(config()).isSuccess)
+        assertEquals(SandboxSessionState.READY, coordinator.currentState())
+    }
 }
