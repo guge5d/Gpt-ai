@@ -6,7 +6,6 @@ on:
       - 'APK-Workbench/**'
       - '.github/workflows/apk-runtime-sandbox.yml'
   pull_request:
-    branches: [ feature/apk-runtime-sandbox ]
     paths:
       - 'APK-Workbench/**'
       - '.github/workflows/apk-runtime-sandbox.yml'
