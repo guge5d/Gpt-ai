@@ -23,6 +23,13 @@ object SystemApiEventMapper {
             )
         }
         val attributes = linkedMapOf(
+            "sequenceId" to (record.sequenceId ?: ""),
+            "classLoaderId" to (record.classLoaderId ?: ""),
+            "codeSource" to (record.codeSource ?: ""),
+            "nativeSymbol" to (record.nativeSymbol ?: ""),
+            "nativeAbi" to (record.nativeAbi ?: ""),
+            "elfBuildId" to (record.elfBuildId ?: ""),
+            "nativeErrno" to (record.nativeErrno?.toString() ?: ""),
             "providerKind" to record.provider.kind.name,
             "providerName" to record.provider.providerName,
             "className" to record.className,
