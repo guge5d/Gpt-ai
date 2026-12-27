@@ -21,6 +21,8 @@ import org.json.JSONObject
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.io.File
+import dev.apkworkbench.runtime.engine.RuntimeHostProfile
+import dev.apkworkbench.runtime.engine.RuntimeCompatibility
 import dev.apkworkbench.runtime.importer.ApkImportInspector
 import dev.apkworkbench.runtime.session.SandboxSessionManager
 import dev.apkworkbench.runtime.store.StoredSandboxSession
@@ -150,7 +152,11 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                         sandboxStatus = result.fold(
-                                            onSuccess = { "会话已创建：${it.config.sessionId}\n目标包：${it.config.target.packageName}\nSHA-256：${it.config.target.apkSha256}\n网络：默认关闭。尚未启动虚拟化引擎。" },
+                                            onSuccess = {
+                                                val host = RuntimeHostProfile.capture(this@MainActivity)
+                                                val abi = RuntimeCompatibility.assess(host, it.config.target.supportedAbis)
+                                                "会话已创建：${it.config.sessionId}\n目标包：${it.config.target.packageName}\nSHA-256：${it.config.target.apkSha256}\n主机：${host.manufacturer} ${host.model} · API ${host.sdkInt}\n进程：${if (host.is64BitProcess) "64-bit" else "32-bit"} · ABI：${host.supportedAbis.joinToString()}\n目标 ABI 匹配：${abi.abiCompatibility}\n${abi.warnings.joinToString("\n")}\n网络：默认关闭。尚未启动虚拟化引擎。"
+                                            },
                                             onFailure = { "创建失败：${it.message ?: it.javaClass.simpleName}" }
                                         )
                                         sandboxSessions = withContext(Dispatchers.IO) {
