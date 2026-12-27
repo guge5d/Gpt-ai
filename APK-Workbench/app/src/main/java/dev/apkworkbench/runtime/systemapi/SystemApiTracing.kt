@@ -25,8 +25,7 @@ data class ApiProvider(
 
 object SystemApiClassifier {
     private val frameworkPrefixes = listOf(
-        "android.", "java.", "javax.", "jdk.", "sun.", "dalvik.", "libcore.",
-        "org.xml.", "org.w3c.", "org.json."
+        "android.", "java.", "jdk.", "sun.", "dalvik.", "libcore."
     )
     private val nativeSystemNames = setOf(
         "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so",
@@ -35,18 +34,35 @@ object SystemApiClassifier {
         "libOpenSLES.so", "libmediandk.so", "libjnigraphics.so"
     )
 
-    fun classifyJavaClass(className: String, bootClassPath: Set<String> = emptySet()): ApiProvider {
+    fun classifyJavaClass(
+        className: String,
+        bootClassPath: Set<String> = emptySet(),
+        codeSource: String? = null
+    ): ApiProvider {
         val normalized = className.removeSuffix(";").replace('/', '.')
         if (normalized in bootClassPath) {
             return ApiProvider(ApiProviderKind.ANDROID_RUNTIME, "Android Boot Class Path",
+                libraryPath = codeSource,
                 note = "Class is present in the runtime boot class path supplied by the active engine.")
+        }
+        val source = codeSource?.lowercase().orEmpty()
+        val systemCodeSource = listOf(
+            "/system/framework/", "/system_ext/framework/", "/apex/",
+            "/product/framework/", "/vendor/framework/"
+        ).any { source.contains(it) }
+        if (systemCodeSource) {
+            return ApiProvider(ApiProviderKind.ANDROID_FRAMEWORK, "Android platform / runtime",
+                libraryPath = codeSource,
+                note = "Defining code source resolves to an Android platform location.")
         }
         val prefix = frameworkPrefixes.firstOrNull { normalized.startsWith(it) }
         return if (prefix != null) {
             ApiProvider(ApiProviderKind.ANDROID_FRAMEWORK, "Android platform / runtime",
-                note = "Namespace heuristic only; runtime class-loader origin should be recorded to confirm.")
+                libraryPath = codeSource,
+                note = "Platform-reserved namespace heuristic; capture defining class loader and code source.")
         } else {
             ApiProvider(ApiProviderKind.UNKNOWN, "Unresolved class provider",
+                libraryPath = codeSource,
                 note = "Do not assume this class is part of Android; resolve its defining class loader and code source.")
         }
     }
