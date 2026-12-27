@@ -21,6 +21,9 @@ import org.json.JSONObject
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.io.File
+import dev.apkworkbench.runtime.importer.ApkImportInspector
+import dev.apkworkbench.runtime.session.SandboxSessionManager
+import dev.apkworkbench.runtime.store.StoredSandboxSession
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,6 +35,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun WorkbenchScreen() {
         var selectedName by remember { mutableStateOf("尚未打开 APK") }
+        var sandboxStatus by remember { mutableStateOf("尚未创建分析会话。") }
+        var sandboxSessions by remember { mutableStateOf<List<StoredSandboxSession>>(emptyList()) }
         var entries by remember { mutableStateOf<List<String>>(emptyList()) }
         var report by remember { mutableStateOf("选择一个 APK、DEX、JSON 或 XML 文件开始分析。") }
         var endpoints by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -118,6 +123,53 @@ class MainActivity : ComponentActivity() {
                 Text("离线 Android 应用与游戏资源分析器", style = MaterialTheme.typography.titleMedium)
                 Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("打开文件") }
                 Text(selectedName, style = MaterialTheme.typography.titleSmall)
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("动态分析沙箱 · 会话准备", style = MaterialTheme.typography.titleMedium)
+                        Text("将选中的 APK 复制到应用私有会话目录，校验 SHA-256 并建立事件数据库记录。当前阶段不会执行目标 APK。", style = MaterialTheme.typography.bodySmall)
+                        Button(
+                            onClick = {
+                                val uri = importedUri
+                                if (uri == null) {
+                                    sandboxStatus = "请先选择一个 APK 文件。"
+                                } else {
+                                    busy = true
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val imported = ApkImportInspector(this@MainActivity).import(uri).getOrThrow()
+                                                SandboxSessionManager(this@MainActivity).create(
+                                                    imported.localApk,
+                                                    imported.target,
+                                                    networkEnabled = false
+                                                ).getOrThrow()
+                                            }
+                                        }
+                                        sandboxStatus = result.fold(
+                                            onSuccess = { "会话已创建：${it.config.sessionId}\n目标包：${it.config.target.packageName}\nSHA-256：${it.config.target.apkSha256}\n网络：默认关闭。尚未启动虚拟化引擎。" },
+                                            onFailure = { "创建失败：${it.message ?: it.javaClass.simpleName}" }
+                                        )
+                                        sandboxSessions = withContext(Dispatchers.IO) {
+                                            SandboxSessionManager(this@MainActivity).listSessions()
+                                        }
+                                        busy = false
+                                    }
+                                }
+                            },
+                            enabled = !busy && importedUri != null
+                        ) { Text("导入并创建虚拟会话") }
+                        Text(sandboxStatus, style = MaterialTheme.typography.bodySmall)
+                        if (sandboxSessions.isNotEmpty()) {
+                            Text("历史会话 · ${sandboxSessions.size}", style = MaterialTheme.typography.titleSmall)
+                            sandboxSessions.take(5).forEach { session ->
+                                Text(
+                                    "${session.packageName} · ${session.state.name}\n${session.sessionId}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Card(Modifier.fillMaxWidth()) { Text(report, Modifier.padding(12.dp)) }
 
