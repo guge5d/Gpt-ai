@@ -9,6 +9,7 @@ import dev.apkworkbench.runtime.engine.SandboxTarget
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 data class ApkImportResult(
     val target: SandboxTarget,
@@ -56,7 +57,7 @@ class ApkImportInspector(private val context: Context) {
                 apkSha256 = sha256(destination),
                 versionName = info.versionName,
                 versionCode = versionCode,
-                supportedAbis = emptyList(),
+                supportedAbis = readSupportedAbis(destination),
                 privateApkPath = destination.absolutePath
             )
             ApkImportResult(target, destination, destination.length(), signerDigests(info))
@@ -86,6 +87,21 @@ class ApkImportInspector(private val context: Context) {
             MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
                 .joinToString("") { "%02x".format(it) }
         } ?: emptyList()
+    }
+
+    private fun readSupportedAbis(apk: File): List<String> {
+        val abis = linkedSetOf<String>()
+        ZipFile(apk).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val name = entries.nextElement().name
+                if (name.startsWith("lib/")) {
+                    val parts = name.split('/')
+                    if (parts.size >= 3 && parts[2].endsWith(".so")) abis += parts[1]
+                }
+            }
+        }
+        return abis.toList()
     }
 
     private fun sha256(file: File): String {
