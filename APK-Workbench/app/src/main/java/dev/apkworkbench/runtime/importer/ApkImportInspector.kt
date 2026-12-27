@@ -20,6 +20,7 @@ data class ApkImportResult(
 /** Copies a user-selected APK into app-private staging and inspects identity. Never executes it. */
 class ApkImportInspector(private val context: Context) {
     fun import(uri: Uri, maxBytes: Long = 512L * 1024L * 1024L): Result<ApkImportResult> = runCatching {
+        require(maxBytes in 1L..(2L * 1024L * 1024L * 1024L)) { "Invalid APK import limit" }
         require(uri.scheme == "content" || uri.scheme == "file") { "Unsupported APK URI scheme" }
         val staging = File(context.noBackupFilesDir, "apk-staging").apply { mkdirs() }
         val destination = File.createTempFile("import-", ".apk", staging)
@@ -43,8 +44,11 @@ class ApkImportInspector(private val context: Context) {
             val info = readPackageInfo(destination) ?: error("Selected file is not a readable APK")
             val packageName = info.packageName ?: error("APK package name is missing")
             val appInfo = info.applicationInfo ?: error("APK application info is missing")
-            val versionCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else {
-                @Suppress("DEPRECATION") info.versionCode.toLong()
+            val versionCode = if (Build.VERSION.SDK_INT >= 28) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
             }
             val target = SandboxTarget(
                 sourceUri = uri.toString(),
@@ -64,11 +68,14 @@ class ApkImportInspector(private val context: Context) {
 
     @Suppress("DEPRECATION")
     private fun readPackageInfo(apk: File): PackageInfo? {
+        val signingFlag = if (Build.VERSION.SDK_INT >= 28) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
         val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
             PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS or
-            PackageManager.GET_META_DATA or
-            if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
-            else PackageManager.GET_SIGNATURES
+            PackageManager.GET_META_DATA or signingFlag
         return context.packageManager.getPackageArchiveInfo(apk.absolutePath, flags)
     }
 
