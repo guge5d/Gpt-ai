@@ -21,7 +21,7 @@ For each observed call, preserve as much of the following as the hook layer can 
 
 1. Do not copy Android platform libraries into the guest APK or private app directory merely to satisfy a platform dependency.
 2. Use the Android runtime/framework on the device through the virtualization engine's guest process and compatibility layer.
-3. Keep guest-bundled and third-party libraries distinct from platform libraries. A library name alone is insufficient proof: record the actual class loader/code source or mapped path. A guest can bundle a library with a familiar SONAME.
+3. Keep guest-bundled and third-party libraries distinct from platform libraries. A library name or SONAME alone is insufficient proof: record the actual class loader/code source or mapped path. Unknown origin remains unresolved rather than being guessed. A guest can bundle a library with a familiar SONAME.
 4. If the platform API is unavailable on the current Android version, record the failed resolution / exception. Do not silently substitute a random library.
 5. Do not claim that every framework/native call is observable. Binder calls, hidden APIs, inlined methods, direct syscalls, ART internals and unsupported ABIs may bypass particular hook points.
 
@@ -35,4 +35,4 @@ For each observed call, preserve as much of the following as the hook layer can 
 
 ## Implementation status
 
-The current branch adds the provider classifier, a bounded argument-capture policy, a structured system API call record, and unit tests. These are the data and policy contracts for the future Java/Native hook adapters. They do not themselves intercept runtime calls. Actual interception and delegation become active only after a compatible virtualization engine and its instrumentation hooks are integrated and validated on-device.
+The current branch adds the provider classifier, a bounded argument-capture policy, a structured Java/Native call record (including class-loader/code-source and symbol/ABI/build-id slots), an event mapper into the session event stream, and unit tests. Native libraries are only labeled as platform libraries when the resolved mapping path confirms a system partition; a familiar SONAME alone remains unresolved. These are the data and policy contracts for the future Java/Native hook adapters. They do not themselves intercept runtime calls. Actual interception and delegation become active only after a compatible virtualization engine and its instrumentation hooks are integrated and validated on-device.
