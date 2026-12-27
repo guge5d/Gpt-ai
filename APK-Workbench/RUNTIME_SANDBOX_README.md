@@ -13,6 +13,8 @@ This is the application-level virtualization and dynamic behavior analysis devel
 - SQLite session/event persistence and a normalized event sink.
 - JSONL and Markdown evidence exporters.
 - Lifecycle coordinator with failure containment and unit tests.
+- Host runtime capability probe: actual SDK, device identity, ABI list, process bitness, RAM and app-private storage.
+- Session summary now reports target/host ABI intersection and conservative compatibility warnings.
 - Basic UI for importing an APK and creating/listing a prepared analysis session.
 
 ## Current limitation — important
@@ -29,7 +31,7 @@ Unit tests cover preflight validation branches and coordinator lifecycle/failure
 
 ## Next engineering gate
 
-Evaluate virtualization candidates for license compatibility, Android 17 support, guest component lifecycle, file isolation, Java/native behavior, and crash recovery. Only after a self-owned test APK passes the proof-of-concept matrix should a concrete adapter be integrated.
+VirtuAndroid is the leading proof-of-concept candidate, but its repository is GPL-3.0, includes LSPlant and xz-embedded submodules, and its README repeats a VirtualApp commercial-use restriction. Do not import or link it until project licensing and every submodule are reviewed. Then build a pinned, isolated proof-of-concept and test a self-owned APK on Android 17 / Honor firmware before implementing the concrete adapter.
 
 ## Explicit non-goals
 
