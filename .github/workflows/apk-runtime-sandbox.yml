@@ -5,6 +5,11 @@ on:
     paths:
       - 'APK-Workbench/**'
       - '.github/workflows/apk-runtime-sandbox.yml'
+  pull_request:
+    branches: [ feature/apk-runtime-sandbox ]
+    paths:
+      - 'APK-Workbench/**'
+      - '.github/workflows/apk-runtime-sandbox.yml'
   workflow_dispatch:
 
 concurrency:
@@ -12,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  verify-and-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,9 +28,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
+      - name: Run unit tests and assemble debug APK
         working-directory: APK-Workbench
-        run: gradle :app:assembleDebug
+        run: gradle :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: apk-runtime-sandbox-debug
