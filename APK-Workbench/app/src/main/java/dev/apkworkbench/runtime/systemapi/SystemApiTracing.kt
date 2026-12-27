@@ -56,23 +56,31 @@ object SystemApiClassifier {
         mappedFromSystemPartition: Boolean? = null
     ): ApiProvider {
         val name = soname.substringAfterLast('/')
-        if (mappedFromSystemPartition == true || name in nativeSystemNames) {
+        if (mappedFromSystemPartition == true) {
             return ApiProvider(
                 ApiProviderKind.ANDROID_NATIVE_SYSTEM,
                 "Android native system library",
                 libraryPath = soname,
-                note = if (mappedFromSystemPartition == true) {
-                    "Mapping path was reported as a system partition path."
-                } else {
-                    "Known platform SONAME; confirm actual mapped path to exclude a guest-bundled shadow copy."
-                }
+                note = "The resolved mapping path was reported as an Android system partition path."
+            )
+        }
+        if (mappedFromSystemPartition == false) {
+            return ApiProvider(
+                ApiProviderKind.GUEST_BUNDLED,
+                "Guest/private native library",
+                libraryPath = soname,
+                note = "The resolved mapping is outside Android system partitions."
             )
         }
         return ApiProvider(
-            if (mappedFromSystemPartition == false) ApiProviderKind.GUEST_BUNDLED else ApiProviderKind.UNKNOWN,
-            if (mappedFromSystemPartition == false) "Guest/private native library" else "Unresolved native library",
+            ApiProviderKind.UNKNOWN,
+            "Unresolved native library",
             libraryPath = soname,
-            note = "Record the resolved canonical/mapped path and ELF build-id when available."
+            note = if (name in nativeSystemNames) {
+                "Known platform SONAME only; do not classify as system until the resolved mapping path confirms it."
+            } else {
+                "Record the resolved canonical/mapped path and ELF build-id when available."
+            }
         )
     }
 }
@@ -91,6 +99,13 @@ data class SystemApiCallRecord(
     val methodName: String,
     val methodDescriptor: String?,
     val provider: ApiProvider,
+    val sequenceId: String? = null,
+    val classLoaderId: String? = null,
+    val codeSource: String? = null,
+    val nativeSymbol: String? = null,
+    val nativeAbi: String? = null,
+    val elfBuildId: String? = null,
+    val nativeErrno: Int? = null,
     val arguments: List<CapturedArgument>,
     val returnType: String?,
     val returnValue: String?,
