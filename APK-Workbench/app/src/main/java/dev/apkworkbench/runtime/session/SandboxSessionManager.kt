@@ -1,11 +1,13 @@
 package dev.apkworkbench.runtime.session
 
 import android.content.Context
+import dev.apkworkbench.runtime.engine.SandboxPreflight
 import dev.apkworkbench.runtime.engine.SandboxSessionConfig
 import dev.apkworkbench.runtime.engine.SandboxSessionState
 import dev.apkworkbench.runtime.engine.SandboxTarget
 import dev.apkworkbench.runtime.store.RuntimeEventDatabase
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 
 data class CreatedSandboxSession(val config: SandboxSessionConfig, val workspace: File)
@@ -29,6 +31,7 @@ class SandboxSessionManager(context: Context) {
         require(maxStorageBytes in 1L..(2L * 1024L * 1024L * 1024L)) { "Invalid storage quota" }
         require(maxRuntimeMs in 1_000L..86_400_000L) { "Invalid runtime limit" }
         require(target.privateApkPath == importedApk.absolutePath) { "APK path does not match import result" }
+        require(sha256(importedApk).equals(target.apkSha256, ignoreCase = true)) { "APK digest mismatch" }
 
         check(root.exists() || root.mkdirs()) { "Unable to create session root" }
         val id = UUID.randomUUID().toString()
@@ -42,6 +45,8 @@ class SandboxSessionManager(context: Context) {
                 staged.outputStream().buffered().use { output -> input.copyTo(output) }
             }
             check(staged.length() == importedApk.length()) { "APK staging copy was incomplete" }
+            check(sha256(staged).equals(target.apkSha256, ignoreCase = true)) { "Staged APK digest mismatch" }
+
             val config = SandboxSessionConfig(
                 sessionId = id,
                 target = target.copy(privateApkPath = staged.absolutePath),
@@ -49,6 +54,8 @@ class SandboxSessionManager(context: Context) {
                 maxStorageBytes = maxStorageBytes,
                 maxRuntimeMs = maxRuntimeMs
             )
+            val preflight = SandboxPreflight.validate(config, workspace)
+            check(preflight.accepted) { "Sandbox preflight rejected: ${preflight.issues.joinToString()}" }
             database.createSession(config)
             CreatedSandboxSession(config, workspace)
         } catch (error: Throwable) {
@@ -66,5 +73,18 @@ class SandboxSessionManager(context: Context) {
         require(runCatching { UUID.fromString(sessionId) }.isSuccess) { "Invalid session ID" }
         database.deleteSession(sessionId)
         File(root, sessionId).deleteRecursively()
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }
