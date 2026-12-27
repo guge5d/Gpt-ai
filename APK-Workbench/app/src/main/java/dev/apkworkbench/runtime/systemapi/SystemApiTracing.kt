@@ -1,0 +1,142 @@
+package dev.apkworkbench.runtime.systemapi
+
+/**
+ * Identifies APIs that are supplied by the Android platform rather than
+ * copied from the target APK. Classification is intentionally evidence-based:
+ * package prefixes alone are not enough to claim that a library is a system
+ * component.
+ */
+enum class ApiProviderKind {
+    ANDROID_FRAMEWORK,
+    ANDROID_RUNTIME,
+    ANDROID_NATIVE_SYSTEM,
+    GUEST_BUNDLED,
+    THIRD_PARTY,
+    UNKNOWN
+}
+
+data class ApiProvider(
+    val kind: ApiProviderKind,
+    val providerName: String,
+    val platformVersion: String? = null,
+    val libraryPath: String? = null,
+    val note: String? = null
+)
+
+object SystemApiClassifier {
+    private val frameworkPrefixes = listOf(
+        "android.", "java.", "javax.", "jdk.", "sun.", "dalvik.", "libcore.",
+        "org.xml.", "org.w3c.", "org.json."
+    )
+    private val nativeSystemNames = setOf(
+        "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so",
+        "libbinder.so", "libutils.so", "libbase.so", "libc++.so",
+        "libEGL.so", "libGLESv1_CM.so", "libGLESv2.so", "libvulkan.so",
+        "libOpenSLES.so", "libmediandk.so", "libjnigraphics.so"
+    )
+
+    fun classifyJavaClass(className: String, bootClassPath: Set<String> = emptySet()): ApiProvider {
+        val normalized = className.removeSuffix(";").replace('/', '.')
+        if (normalized in bootClassPath) {
+            return ApiProvider(ApiProviderKind.ANDROID_RUNTIME, "Android Boot Class Path",
+                note = "Class is present in the runtime boot class path supplied by the active engine.")
+        }
+        val prefix = frameworkPrefixes.firstOrNull { normalized.startsWith(it) }
+        return if (prefix != null) {
+            ApiProvider(ApiProviderKind.ANDROID_FRAMEWORK, "Android platform / runtime",
+                note = "Namespace heuristic only; runtime class-loader origin should be recorded to confirm.")
+        } else {
+            ApiProvider(ApiProviderKind.UNKNOWN, "Unresolved class provider",
+                note = "Do not assume this class is part of Android; resolve its defining class loader and code source.")
+        }
+    }
+
+    fun classifyNativeLibrary(
+        soname: String,
+        mappedFromSystemPartition: Boolean? = null
+    ): ApiProvider {
+        val name = soname.substringAfterLast('/')
+        if (mappedFromSystemPartition == true || name in nativeSystemNames) {
+            return ApiProvider(
+                ApiProviderKind.ANDROID_NATIVE_SYSTEM,
+                "Android native system library",
+                libraryPath = soname,
+                note = if (mappedFromSystemPartition == true) {
+                    "Mapping path was reported as a system partition path."
+                } else {
+                    "Known platform SONAME; confirm actual mapped path to exclude a guest-bundled shadow copy."
+                }
+            )
+        }
+        return ApiProvider(
+            if (mappedFromSystemPartition == false) ApiProviderKind.GUEST_BUNDLED else ApiProviderKind.UNKNOWN,
+            if (mappedFromSystemPartition == false) "Guest/private native library" else "Unresolved native library",
+            libraryPath = soname,
+            note = "Record the resolved canonical/mapped path and ELF build-id when available."
+        )
+    }
+}
+
+/** Values are bounded and redacted before they enter the persistent event store. */
+data class CapturedArgument(
+    val index: Int,
+    val declaredType: String,
+    val value: String,
+    val redacted: Boolean,
+    val truncated: Boolean
+)
+
+data class SystemApiCallRecord(
+    val className: String,
+    val methodName: String,
+    val methodDescriptor: String?,
+    val provider: ApiProvider,
+    val arguments: List<CapturedArgument>,
+    val returnType: String?,
+    val returnValue: String?,
+    val durationNanos: Long?,
+    val thrownType: String?,
+    val thrownMessage: String?,
+    val stackTrace: String?,
+    val processId: Int?,
+    val threadId: Long?,
+    val timestampEpochMs: Long,
+    val captureMode: String
+)
+
+/**
+ * Generic serializer used by hook adapters. Hook adapters should pass safe
+ * textual representations, never invoke arbitrary toString() on guest objects.
+ */
+object ArgumentCapturePolicy {
+    private val sensitiveName = Regex(
+        "(?i).*(password|passwd|token|secret|authorization|cookie|credential|private.?key|api.?key).*"
+    )
+    private val sensitiveType = setOf(
+        "char[]", "byte[]:credential", "android.accounts.Account", "java.security.Key"
+    )
+
+    fun capture(
+        index: Int,
+        declaredType: String,
+        parameterName: String?,
+        safeValue: String?,
+        maxChars: Int = 512
+    ): CapturedArgument {
+        val redacted = parameterName?.let(sensitiveName::matches) == true ||
+            declaredType in sensitiveType
+        val raw = when {
+            redacted -> "<redacted>"
+            safeValue == null -> "null"
+            else -> safeValue
+        }
+        val truncated = raw.length > maxChars
+        return CapturedArgument(
+            index = index,
+            declaredType = declaredType,
+            value = if (truncated) raw.take(maxChars) + "…<truncated>" else raw,
+            redacted = redacted,
+            truncated = truncated
+        )
+    }
+}
