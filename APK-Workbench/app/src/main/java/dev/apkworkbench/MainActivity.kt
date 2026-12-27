@@ -138,11 +138,15 @@ class MainActivity : ComponentActivity() {
                                         val result = withContext(Dispatchers.IO) {
                                             runCatching {
                                                 val imported = ApkImportInspector(this@MainActivity).import(uri).getOrThrow()
-                                                SandboxSessionManager(this@MainActivity).create(
-                                                    imported.localApk,
-                                                    imported.target,
-                                                    networkEnabled = false
-                                                ).getOrThrow()
+                                                try {
+                                                    SandboxSessionManager(this@MainActivity).create(
+                                                        imported.localApk,
+                                                        imported.target,
+                                                        networkEnabled = false
+                                                    ).getOrThrow()
+                                                } finally {
+                                                    imported.localApk.delete()
+                                                }
                                             }
                                         }
                                         sandboxStatus = result.fold(
