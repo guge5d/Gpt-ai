@@ -63,10 +63,12 @@ class SystemApiTracingCollector(
         activePackageName = config.target.packageName
         val installed = try {
             backend.install(config, SystemApiObservationListener { record ->
-                val sessionId = activeSessionId ?: return@SystemApiObservationListener
-                val packageName = activePackageName ?: return@SystemApiObservationListener
-                runCatching {
-                    eventSink.emit(SystemApiEventMapper.toRuntimeEvent(sessionId, packageName, record))
+                val sessionId = activeSessionId
+                val packageName = activePackageName
+                if (sessionId != null && packageName != null) {
+                    runCatching {
+                        eventSink.emit(SystemApiEventMapper.toRuntimeEvent(sessionId, packageName, record))
+                    }
                 }
             })
         } catch (error: Throwable) {
