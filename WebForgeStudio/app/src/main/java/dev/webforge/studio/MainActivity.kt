@@ -233,7 +233,7 @@ class MainActivity : ComponentActivity() {
                     if (queuedTaskId != null && view === browser) {
                         val queuedId = queuedTaskId
                         queuedTaskId = null
-                        view?.postDelayed({ if (!archiveTaskRunning && queuedId != null) startArchive(queuedId) }, 500)
+                        view?.postDelayed({ if (!archiveTaskRunning && queuedId != null) startArchive(queuedId, browser) }, 500)
                     }
                 }
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
@@ -649,10 +649,10 @@ class MainActivity : ComponentActivity() {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { exportCurrentHtmlSnapshot() }, enabled = sourceLines.isNotEmpty()) { Text("导出 HTML 快照") }
-                        OutlinedButton(onClick = { exportCurrentMhtml() }, enabled = offlinePreviewUrl == null && browser.url?.startsWith("http") == true) { Text("导出 MHTML") }
+                        OutlinedButton(onClick = { exportCurrentMhtml() }, enabled = offlinePreviewUrl == null && activeWebView()?.url?.startsWith("http") == true) { Text("导出 MHTML") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { enqueueCurrentPage() }, enabled = !archiveTaskRunning && browser.url?.startsWith("http") == true) { Text("加入队列") }
+                        OutlinedButton(onClick = { enqueueCurrentPage() }, enabled = !archiveTaskRunning && activeWebView()?.url?.startsWith("http") == true) { Text("加入队列") }
                         OutlinedButton(onClick = { runNextQueuedTask() }, enabled = !archiveTaskRunning && taskStore.nextQueued() != null) { Text("运行队列") }
                     }
                     if (taskLines.isNotEmpty()) {
@@ -683,9 +683,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startArchive(existingTaskId: String? = null) {
+    private fun startArchive(existingTaskId: String? = null, sourceView: WebView? = null) {
         if (archiveTaskRunning) return
-        val targetView = activeWebView() ?: browser
+        val targetView = sourceView ?: activeWebView() ?: browser
         val url = targetView.url?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return
         val collector = WebArchiveCollector(this@MainActivity)
         val control = ArchiveTaskControl()
@@ -752,7 +752,7 @@ class MainActivity : ComponentActivity() {
             browser.loadUrl(task.pageUrl)
             archiveProgress = "正在加载队列任务：${task.pageUrl}"
         } else {
-            startArchive(task.id)
+            startArchive(task.id, browser)
         }
     }
 
@@ -762,7 +762,7 @@ class MainActivity : ComponentActivity() {
         offlinePreviewUrl = null
         archiveProgress = "正在重试原任务：$target"
         if (browser.url == target) {
-            startArchive(retryable.id)
+            startArchive(retryable.id, browser)
         } else {
             queuedTaskId = retryable.id
             browser.loadUrl(target)
