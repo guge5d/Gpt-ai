@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.5
+- Scope diagnostics and inspection actions to the active popup WebView when one is open.
+- Capture popup native request observations without collecting Cookie or Authorization values.
+- Keep queued and retried archive tasks bound to the intended main-page URL.
+
 ## 1.5.4
 - Keep `window.open` / `target=_blank` pages in real, attached child WebViews instead of redirecting the first popup URL into the parent tab and destroying the child.
 - Preserve parent and nested popup WebViews (up to four levels), support popup close/back navigation, and keep each child page's own navigation history.
