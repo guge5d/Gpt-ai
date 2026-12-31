@@ -223,7 +223,10 @@ class MainActivity : ComponentActivity() {
                     val uri = request?.url ?: return false
                     return handleExternalNavigation(uri)
                 }
-                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) { pageUrl = url ?: pageUrl }
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    if (routeGoogleOAuthFromPageStart(view, url)) return
+                    pageUrl = url ?: pageUrl
+                }
                 override fun onPageFinished(view: WebView?, url: String?) {
                     pageUrl = url ?: pageUrl
                     if (panel == "Network" || panel == "Elements") installPageInstrumentation(view)
@@ -949,10 +952,11 @@ class MainActivity : ComponentActivity() {
                 return handleExternalNavigation(uri)
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                popupUrl = url.orEmpty()
+                if (routeGoogleOAuthFromPageStart(view, url)) return
+                if (popupWindows.lastOrNull() === view) popupUrl = url.orEmpty()
             }
             override fun onPageFinished(view: WebView?, url: String?) {
-                popupUrl = url ?: popupUrl
+                if (popupWindows.lastOrNull() === view) popupUrl = url ?: popupUrl
             }
         }
         popup.webChromeClient = object : WebChromeClient() {
@@ -962,7 +966,7 @@ class MainActivity : ComponentActivity() {
                 window?.let(::closePopupWindow)
             }
             override fun onReceivedTitle(view: WebView?, title: String?) {
-                popupTitle = title?.take(160) ?: "新窗口"
+                if (popupWindows.lastOrNull() === view) popupTitle = title?.take(160) ?: "新窗口"
             }
             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                 appendBounded(consoleLines, message.messageLevel().toString() + ": " + message.message() + " (" + message.sourceId() + ":" + message.lineNumber() + ")", 500)
@@ -993,6 +997,15 @@ class MainActivity : ComponentActivity() {
         val parent = popupWindows.lastOrNull()
         popupUrl = parent?.url ?: browser.url ?: pageUrl
         popupTitle = parent?.title ?: pageTitle
+    }
+
+    private fun routeGoogleOAuthFromPageStart(view: WebView?, rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
+        if (!GoogleOAuthUrlPolicy.isGoogleAuthorizationUrl(uri.toString())) return false
+        view?.stopLoading()
+        openGoogleOAuthInBrowser(uri)
+        return true
     }
 
     private fun handleExternalNavigation(uri: Uri): Boolean {
