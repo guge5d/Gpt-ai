@@ -37,6 +37,7 @@ android {
 
 dependencies {
     compileOnly("org.lsposed.libcxx:libcxx-full:30.0.16248370")
+    testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

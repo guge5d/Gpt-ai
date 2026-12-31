@@ -29,7 +29,15 @@
 | 依赖改为脚本按固定 commit 拉取 | 原 `.gitmodules` 路径绑定完整仓库 |
 | 宿主类型用占位实现（`*Stubs.kt`） | 源码包未包含它们，无法独立编译 |
 
-`*Stubs.kt` 不要合并回正式项目。`SystemApiTracingCollector` 及其测试未纳入本工程，沿用 Stage 3 版本。
+`*Stubs.kt` / `*Stub.kt` 不要合并回正式项目。`SystemApiTracingCollector` 及其单测已纳入（代码同 Stage 3）。
+
+## 行为追踪（实验性）
+
+`BehaviorCatalog.kt` 列出少量 Java 入口：文件打开/删除/改名/建目录、Socket 连接、URL.openConnection、DNS 解析、进程启动、三种 DexClassLoader。
+后端为此支持构造函数 Hook，以及 `bestEffort` 安装（装不上的列在 `skipped`）。记录时 URL 去掉查询串和账号信息。
+界面上单独一个按钮，设备测试单独一个用例。
+
+看不到的：native 调用、SO 加载、NIO/`android.system.Os` 直接调用、被 AOT 内联的调用点、其他进程。没有记录不代表没有发生。
 
 ## 验证状态
 
@@ -39,11 +47,12 @@
 - `xdl.c` 包装层通过语法检查（使用占位 Android 头）
 - 记录器、后端、SelfTest 用 Kotlin JVM 编译；递归防护和异常透传冒烟测试通过
 - workflow YAML 可解析
+- JVM：清单解析、构造函数记录、URL 脱敏、不触发 DNS、不执行子类代码；采集器 2 个单测通过
+- `MainActivity` 和设备测试代码对 android.jar (API 23) 加 AndroidX 占位通过编译
 - Dobby `c82d31d` 在 Linux x86_64 与 arm64(qemu,4KB/16KB 页)实际执行 200 次 Hook/还原,结果全部正确。这是 glibc 环境,不等于 Android
 
 未做：
 - NDK 编译与链接、Gradle 构建
-- `MainActivity` 和 androidTest 的编译（本环境没有 android.jar）
 - 任何模拟器或真机运行
 
 首次 CI 很可能暴露构建错误，属预期，把失败日志发回即可。风险最高处：NDK 30 能否经 sdkmanager 安装、libcxx Prefab 与 LSPlant 源码构建的配合、Dobby 在 Android NDK 下的编译。

@@ -1,11 +1,18 @@
 package dev.apkworkbench.runtime.systemapi
 
+import java.io.File
+import java.lang.reflect.Executable
 import java.lang.reflect.Method
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.URL
 import java.util.UUID
 
 /** Metadata resolved by the ART hook installer before the target method is hooked. */
 data class ArtMethodMetadata(
-    val method: Method,
+    val method: Executable,
     val provider: ApiProvider,
     val classLoaderId: String?,
     val codeSource: String?
@@ -53,7 +60,9 @@ class ArtMethodInvocationRecorder(
     fun invoke(
         metadata: ArtMethodMetadata,
         arguments: Array<Any?>,
-        original: OriginalMethodInvoker
+        original: OriginalMethodInvoker,
+        /** `this` of an instance method. Never pass the object a constructor is still building. */
+        receiver: Any? = null
     ): Any? {
         val method = metadata.method
         val started = System.nanoTime()
@@ -86,6 +95,11 @@ class ArtMethodInvocationRecorder(
                         maxChars = maxValueChars
                     )
                 }
+                val self = receiver?.let { describeKnown(it) }?.let {
+                    ArgumentCapturePolicy.capture(-1, receiver.javaClass.typeName, "this", it, maxValueChars)
+                }
+                val returnClass = (method as? Method)?.returnType ?: Void.TYPE
+                val name = if (method is Method) method.name else "<init>"
                 val stack = Throwable().stackTrace
                     .asSequence()
                     .filterNot { it.className == ArtMethodInvocationRecorder::class.java.name }
@@ -95,14 +109,14 @@ class ArtMethodInvocationRecorder(
                 val thrown = failure
                 val record = SystemApiCallRecord(
                     className = method.declaringClass.name,
-                    methodName = method.name,
+                    methodName = name,
                     methodDescriptor = method.toJvmDescriptor(),
                     provider = metadata.provider,
                     sequenceId = UUID.randomUUID().toString(),
                     classLoaderId = metadata.classLoaderId,
                     codeSource = metadata.codeSource,
-                    arguments = captured,
-                    returnType = method.returnType.typeName,
+                    arguments = listOfNotNull(self) + captured,
+                    returnType = returnClass.typeName,
                     returnValue = if (thrown == null) {
                         if (sensitiveMethod) "<redacted>" else safeValue(result)
                     } else null,
@@ -124,6 +138,25 @@ class ArtMethodInvocationRecorder(
         "(?i).*(password|passwd|token|secret|authorization|cookie|credential|private.?key|api.?key).*"
     )
 
+    /**
+     * Readable form for a few JDK types. Exact class checks only, so a guest subclass can
+     * never get its own code run from inside the recorder. No call here resolves DNS.
+     */
+    private fun describeKnown(value: Any): String? = when {
+        value.javaClass == File::class.java -> (value as File).path
+        // Query and user-info are dropped: they routinely carry credentials.
+        value.javaClass == URL::class.java -> (value as URL).let {
+            "${it.protocol}://${it.host}${if (it.port >= 0) ":${it.port}" else ""}${it.path}"
+        }
+        value.javaClass == InetSocketAddress::class.java ->
+            (value as InetSocketAddress).let { "${it.hostString}:${it.port}" }
+        value.javaClass == Inet4Address::class.java || value.javaClass == Inet6Address::class.java ->
+            (value as InetAddress).hostAddress
+        value.javaClass == ProcessBuilder::class.java ->
+            (value as ProcessBuilder).command().take(16).joinToString(" ")
+        else -> null
+    }
+
     private fun safeValue(value: Any?): String = when (value) {
         null -> "null"
         is String -> value
@@ -131,7 +164,7 @@ class ArtMethodInvocationRecorder(
         is Boolean, is Byte, is Short, is Int, is Long, is Float, is Double -> value.toString()
         is Enum<*> -> "${value.javaClass.name}.${value.name}"
         is Class<*> -> "Class<${value.name}>"
-        else -> {
+        else -> describeKnown(value) ?: run {
             val type = value.javaClass
             if (type.isArray) {
                 val length = java.lang.reflect.Array.getLength(value)
@@ -143,11 +176,11 @@ class ArtMethodInvocationRecorder(
     }
 }
 
-private fun Method.toJvmDescriptor(): String = buildString {
+private fun Executable.toJvmDescriptor(): String = buildString {
     append('(')
     parameterTypes.forEach { append(it.toJvmTypeDescriptor()) }
     append(')')
-    append(returnType.toJvmTypeDescriptor())
+    append((this@toJvmDescriptor as? Method)?.returnType?.toJvmTypeDescriptor() ?: "V")
 }
 
 private fun Class<*>.toJvmTypeDescriptor(): String = when {

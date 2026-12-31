@@ -31,8 +31,10 @@ class MainActivity : Activity() {
                     .setPrimaryClip(ClipData.newPlainText("selftest", output.text))
             }
         }
-        run.setOnClickListener {
+        val behaviour = Button(this).apply { text = "运行行为追踪演示（实验性）" }
+        fun start(test: ((String) -> Unit) -> Unit) {
             run.isEnabled = false
+            behaviour.isEnabled = false
             output.text = ""
             file.delete()
             thread {
@@ -45,15 +47,21 @@ class MainActivity : Activity() {
                 }
                 log("${Build.MANUFACTURER} ${Build.MODEL} API ${Build.VERSION.SDK_INT} " +
                     "${Build.SUPPORTED_ABIS.first()} page=${Os.sysconf(OsConstants._SC_PAGESIZE)}")
-                SelfTest.run(::log)
-                runOnUiThread { run.isEnabled = true }
+                test(::log)
+                runOnUiThread {
+                    run.isEnabled = true
+                    behaviour.isEnabled = true
+                }
             }
         }
+        run.setOnClickListener { start { log -> SelfTest.run(log) } }
+        behaviour.setOnClickListener { start { log -> SelfTest.runBehavior(cacheDir, log) } }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
             setPadding(32, 32, 32, 32)
             addView(run)
+            addView(behaviour)
             addView(copy)
             addView(ScrollView(context).apply { addView(output) })
         })

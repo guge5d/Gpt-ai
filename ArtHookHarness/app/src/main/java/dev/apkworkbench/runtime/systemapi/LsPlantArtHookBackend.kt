@@ -6,6 +6,7 @@ import dev.apkworkbench.runtime.engine.SandboxSessionConfig
 import dev.apkworkbench.runtime.systemapi.ApiProvider
 import dev.apkworkbench.runtime.systemapi.ApiProviderKind
 import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Executable
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -19,7 +20,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Native capability is advertised only after JNI_OnLoad successfully initialized LSPlant.
  */
 class LsPlantArtHookBackend(
-    private val methodPlan: (SandboxSessionConfig) -> List<Method>
+    /** true: keep the hooks that install and list the rest in [skipped]; false: all or nothing. */
+    private val bestEffort: Boolean = false,
+    private val methodPlan: (SandboxSessionConfig) -> List<Executable>
 ) : SystemApiInstrumentationBackend {
     override val backendId: String = "lsplant-art-in-process"
 
@@ -27,7 +30,11 @@ class LsPlantArtHookBackend(
     override fun hasActiveHooks(): Boolean = active.isNotEmpty()
 
     private val initialized = AtomicBoolean(false)
-    private val active = ConcurrentHashMap<Method, HookBinding>()
+    private val active = ConcurrentHashMap<Executable, HookBinding>()
+    /** Targets the last best-effort install could not hook, with the reason. */
+    @Volatile var skipped: List<String> = emptyList()
+        private set
+
     private val libraryLoaded: Boolean = runCatching {
         System.loadLibrary("arttrace")
         true
@@ -62,8 +69,9 @@ class LsPlantArtHookBackend(
             }
         }
         require(methods.isNotEmpty()) { "No methods were selected for the ART hook proof of concept" }
+        val failed = mutableListOf<String>()
         try {
-            methods.forEach { method ->
+            methods.forEach { method -> try {
                 val hooker = RecordingHooker(method, callback)
                 val callbackMethod = RecordingHooker::class.java
                     .getDeclaredMethod("dispatch", Array<Any?>::class.java)
@@ -73,7 +81,12 @@ class LsPlantArtHookBackend(
                 backup.isAccessible = true
                 hooker.setBackup(backup)
                 active[method] = HookBinding(method, hooker)
-            }
+            } catch (failure: Throwable) {
+                if (!bestEffort) throw failure
+                failed += "${method.declaringClass.name}#${method.name}: ${failure.message}"
+            } }
+            skipped = failed
+            check(active.isNotEmpty()) { "No hook could be installed: ${failed.joinToString()}" }
         } catch (failure: Throwable) {
             val rollbackFailures = uninstallAll()
             if (rollbackFailures.isNotEmpty()) {
@@ -106,10 +119,10 @@ class LsPlantArtHookBackend(
         return failures
     }
 
-    private data class HookBinding(val method: Method, val hooker: RecordingHooker)
+    private data class HookBinding(val method: Executable, val hooker: RecordingHooker)
 
     private inner class RecordingHooker(
-        private val target: Method,
+        private val target: Executable,
         private val onRecord: (SystemApiCallRecord) -> Unit
     ) {
         @Volatile private var backup: Method? = null
@@ -144,9 +157,11 @@ class LsPlantArtHookBackend(
                     resolveMetadata()
                 )
             }
-            return ArtMethodInvocationRecorder(onRecord).invoke(metadata, parameters) { safeArgs ->
+            // A constructor's receiver is not initialised yet, so it is never inspected.
+            val observed = if (target is Method) receiver else null
+            return ArtMethodInvocationRecorder(onRecord).invoke(metadata, parameters, { safeArgs ->
                 invokeUnwrapped(original, receiver, safeArgs)
-            }
+            }, observed)
         }
 
         private fun callOriginal(original: Method, args: Array<Any?>): Any? =
@@ -188,7 +203,7 @@ class LsPlantArtHookBackend(
     }
 
     private external fun nativeIsInitialized(): Boolean
-    private external fun nativeHook(target: Method, hooker: Any, callback: Method): Method?
-    private external fun nativeUnhook(target: Method): Boolean
+    private external fun nativeHook(target: Executable, hooker: Any, callback: Method): Method?
+    private external fun nativeUnhook(target: Executable): Boolean
 
 }

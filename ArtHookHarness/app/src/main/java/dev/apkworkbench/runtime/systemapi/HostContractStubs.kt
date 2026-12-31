@@ -22,3 +22,8 @@ object SystemApiClassifier {
             ApiProvider(ApiProviderKind.ANDROID_FRAMEWORK, "Android", codeSource)
         else ApiProvider(ApiProviderKind.GUEST_BUNDLED, "App")
 }
+
+object SystemApiEventMapper {
+    fun toRuntimeEvent(sessionId: String, packageName: String, record: SystemApiCallRecord) =
+        dev.apkworkbench.runtime.model.RuntimeEvent(sessionId, packageName, "${record.className}#${record.methodName}")
+}

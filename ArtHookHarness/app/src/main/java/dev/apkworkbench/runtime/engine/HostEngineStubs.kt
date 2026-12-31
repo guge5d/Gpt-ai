@@ -20,3 +20,14 @@ data class SandboxTarget(
 )
 
 data class SandboxSessionConfig(val sessionId: String, val target: SandboxTarget)
+
+interface RuntimeEventSink {
+    fun emit(event: dev.apkworkbench.runtime.model.RuntimeEvent)
+}
+
+interface RuntimeCollector {
+    val collectorId: String
+    fun capabilities(): List<SandboxCapability>
+    fun start(config: SandboxSessionConfig, eventSink: RuntimeEventSink): Result<Unit>
+    fun stop(): Result<Unit>
+}

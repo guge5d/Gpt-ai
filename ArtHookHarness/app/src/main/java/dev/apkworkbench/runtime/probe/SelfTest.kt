@@ -3,6 +3,7 @@ package dev.apkworkbench.runtime.probe
 import dev.apkworkbench.runtime.engine.Availability
 import dev.apkworkbench.runtime.engine.SandboxSessionConfig
 import dev.apkworkbench.runtime.engine.SandboxTarget
+import dev.apkworkbench.runtime.systemapi.BehaviorCatalog
 import dev.apkworkbench.runtime.systemapi.LsPlantArtHookBackend
 import dev.apkworkbench.runtime.systemapi.SystemApiCallRecord
 import dev.apkworkbench.runtime.systemapi.SystemApiObservationListener
@@ -19,6 +20,45 @@ object SelfTest {
     private val config = SandboxSessionConfig(
         "selftest", SandboxTarget("probe://self", "dev.apkworkbench", "0".repeat(64), "probe", 1L)
     )
+
+    /** Separate from [run] so a crash here cannot hide the core result. */
+    fun runBehavior(workDir: File, log: (String) -> Unit): Boolean {
+        return try {
+            log("STEP behaviour hooks: install")
+            val targets = BehaviorCatalog.resolve()
+            val backend = LsPlantArtHookBackend(bestEffort = true) { targets.map { it.member } }
+            val events = CopyOnWriteArrayList<SystemApiCallRecord>()
+            val installed = backend.install(config, SystemApiObservationListener { events.add(it) })
+            if (installed.isFailure) {
+                log("FAIL behaviour install: ${installed.exceptionOrNull()}")
+                return false
+            }
+            log("INFO hooked ${targets.size - backend.skipped.size}/${targets.size}")
+            backend.skipped.forEach { log("INFO skipped $it") }
+            var restored = false
+            try {
+                log("STEP behaviour: file, DNS, process")
+                val probe = File(workDir, "behaviour-probe.txt")
+                java.io.FileOutputStream(probe, false).use { it.write(1) }
+                java.io.FileInputStream(probe).use { check(it.read() == 1) { "file content changed" } }
+                check(probe.delete()) { "delete failed" }
+                java.net.InetAddress.getAllByName("localhost")
+                ProcessBuilder("/system/bin/true").start().waitFor()
+            } finally {
+                restored = backend.uninstall().isSuccess
+            }
+            events.map { event ->
+                "${event.className.substringAfterLast('.')}#${event.methodName} " +
+                    event.arguments.joinToString { it.value }
+            }.distinct().take(30).forEach { log("EVENT $it") }
+            // Which callers are interceptable depends on AOT inlining, so counts are informational.
+            log(if (restored) "RESULT: BEHAVIOR OK (${events.size} events)" else "RESULT: unhook FAILED")
+            restored
+        } catch (error: Throwable) {
+            log("FAIL behaviour crashed: ${error.stackTraceToString()}")
+            false
+        }
+    }
 
     fun run(log: (String) -> Unit): Boolean {
         var failures = 0
