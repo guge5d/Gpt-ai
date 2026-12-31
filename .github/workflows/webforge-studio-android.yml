@@ -3,35 +3,18 @@ on:
   push:
     paths:
       - "WebForgeStudio/**"
-      - "WebForgeStudio-1.5.0-source(1).zip"
-      - "WebForgeStudio-1.5.0-dns-fix.patch"
       - ".github/workflows/webforge-studio-android.yml"
   pull_request:
     paths:
       - "WebForgeStudio/**"
 permissions:
-  contents: write
+  contents: read
 jobs:
   validate-and-build:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-      - name: Unpack WebForge Studio source archive
-        run: |
-          mkdir -p /tmp/webforge-source
-          unzip -q "WebForgeStudio-1.5.0-source(1).zip" -d /tmp/webforge-source
-          mv /tmp/webforge-source/WebForgeStudio ./WebForgeStudio
-          patch --batch -p1 < WebForgeStudio-1.5.0-dns-fix.patch
-      - name: Publish extracted source tree
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add WebForgeStudio
-          if ! git diff --cached --quiet; then
-            git commit -m "Extract WebForge Studio 1.5.0 source tree"
-            git push
-          fi
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -64,7 +47,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: WebForgeStudio-1.5.0-debug-apk
+          name: WebForgeStudio-1.5.1-debug-apk
           path: WebForgeStudio/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
