@@ -2,6 +2,12 @@ package dev.webforge.studio
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import android.content.pm.ApplicationInfo
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
@@ -303,48 +309,88 @@ class MainActivity : ComponentActivity() {
         var address by remember { mutableStateOf(pageUrl) }
         LaunchedEffect(pageUrl) { address = pageUrl }
         val dark = Color(0xFF11131A)
+        val tabs = listOf("Browser", "Elements", "Console", "Network", "Sources", "Archives")
+        val submitAddress = {
+            val target = normalizeUrl(address)
+            offlinePreviewUrl = null
+            browser.loadUrl(target)
+            address = target
+        }
         MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9BB8FF), background = dark, surface = Color(0xFF1B1E28))) {
-            Column(Modifier.fillMaxSize().background(dark)) {
-                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("WEBFORGE", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.width(10.dp))
-                    OutlinedTextField(address, { address = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Enter URL") })
-                    IconButton(onClick = { val target = normalizeUrl(address); browser.loadUrl(target); address = target }) { Icon(Icons.Default.ArrowForward, "Go") }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ToolTab("Browser", panel) { panel = it }
-                    ToolTab("Elements", panel) { panel = it }
-                    ToolTab("Console", panel) { panel = it }
-                    ToolTab("Network", panel) { panel = it }
-                    ToolTab("Sources", panel) { panel = it }
-                    ToolTab("Archives", panel) { panel = it }
-                }
-                if (panel == "Browser") {
-                    if (offlinePreviewUrl == null) {
-                        AndroidView(factory = { browser }, modifier = Modifier.weight(1f).fillMaxWidth())
-                    } else {
-                        Column(Modifier.weight(1f).fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("离线预览", color = Color(0xFF9FE3B1), modifier = Modifier.weight(1f))
-                                TextButton(onClick = { offlinePreviewUrl = null }) { Text("返回在线浏览") }
+            BoxWithConstraints(Modifier.fillMaxSize().background(dark)) {
+                val wideLayout = maxWidth >= 720.dp
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("WEBFORGE", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.width(10.dp))
+                        OutlinedTextField(
+                            value = address,
+                            onValueChange = { address = it },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            placeholder = { Text("输入网址或搜索内容") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { submitAddress() })
+                        )
+                        IconButton(onClick = submitAddress) { Icon(Icons.Default.ArrowForward, "Go") }
+                    }
+                    if (wideLayout) {
+                        Row(Modifier.weight(1f).fillMaxWidth()) {
+                            Column(
+                                Modifier.width(148.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                tabs.forEach { tab -> ToolTab(tab, panel) { panel = it } }
                             }
-                            AndroidView(factory = { getPreviewWebView() }, update = { view ->
-                                val target = offlinePreviewUrl
-                                if (target != null && view.url != target) view.loadUrl(target)
-                            }, modifier = Modifier.fillMaxSize())
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                BrowserOrPanel(dark, Modifier.fillMaxSize())
+                            }
+                        }
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            tabs.forEach { tab -> ToolTab(tab, panel) { panel = it } }
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            BrowserOrPanel(dark, Modifier.fillMaxSize())
                         }
                     }
-                } else {
-                    DevPanel(panel, dark, Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    IconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoBack() == true) active.goBack() }) { Icon(Icons.Default.ArrowBack, "Back") }
-                    IconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoForward() == true) active.goForward() }) { Icon(Icons.Default.ArrowForward, "Forward") }
-                    IconButton(onClick = { (if (offlinePreviewUrl != null) previewWebView else browser)?.reload() }) { Icon(Icons.Default.Refresh, "Reload") }
-                    IconButton(onClick = { panel = "Console" }) { Icon(Icons.Default.Terminal, "Console") }
-                    IconButton(onClick = { startArchive() }) { Icon(Icons.Default.Archive, "Archive") }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        IconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoBack() == true) active.goBack() }) { Icon(Icons.Default.ArrowBack, "Back") }
+                        IconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoForward() == true) active.goForward() }) { Icon(Icons.Default.ArrowForward, "Forward") }
+                        IconButton(onClick = { (if (offlinePreviewUrl != null) previewWebView else browser)?.reload() }) { Icon(Icons.Default.Refresh, "Reload") }
+                        IconButton(onClick = { panel = "Console" }) { Icon(Icons.Default.Terminal, "Console") }
+                        IconButton(onClick = { startArchive() }) { Icon(Icons.Default.Archive, "Archive") }
+                    }
                 }
             }
+        }
+    }
+
+    @Composable private fun BrowserOrPanel(dark: Color, modifier: Modifier = Modifier) {
+        if (panel == "Browser") {
+            if (offlinePreviewUrl == null) {
+                AndroidView(factory = { browser }, modifier = modifier)
+            } else {
+                Column(modifier) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("离线预览", color = Color(0xFF9FE3B1), modifier = Modifier.weight(1f))
+                        TextButton(onClick = { offlinePreviewUrl = null }) { Text("返回在线浏览") }
+                    }
+                    AndroidView(
+                        factory = { getPreviewWebView() },
+                        update = { view ->
+                            val target = offlinePreviewUrl
+                            if (target != null && view.url != target) view.loadUrl(target)
+                        },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                }
+            }
+        } else {
+            DevPanel(panel, dark, modifier)
         }
     }
 
@@ -709,9 +755,15 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun normalizeUrl(value: String): String = when {
-        value.startsWith("http://") || value.startsWith("https://") -> value
-        value.contains(".") && !value.contains(" ") -> "https://$value"
-        else -> "https://www.google.com/search?q=" + java.net.URLEncoder.encode(value, "UTF-8")
+    private fun normalizeUrl(value: String): String {
+        val input = value.trim()
+        if (input.isEmpty()) return pageUrl
+        val lower = input.lowercase(java.util.Locale.ROOT)
+        return when {
+            lower.startsWith("http://") || lower.startsWith("https://") -> input
+            input.contains(" ") || !input.contains(".") ->
+                "https://www.bing.com/search?q=" + java.net.URLEncoder.encode(input, "UTF-8")
+            else -> "https://$input"
+        }
     }
 }
