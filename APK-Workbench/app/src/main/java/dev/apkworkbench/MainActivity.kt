@@ -22,6 +22,11 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.io.File
 import dev.apkworkbench.runtime.engine.RuntimeHostProfile
+import dev.apkworkbench.runtime.engine.SandboxSessionConfig
+import dev.apkworkbench.runtime.collectors.UsageAccess
+import dev.apkworkbench.runtime.collectors.UsageStatsUsageCollector
+import dev.apkworkbench.runtime.store.DatabaseRuntimeEventSink
+import dev.apkworkbench.runtime.store.RuntimeEventDatabase
 import dev.apkworkbench.runtime.engine.RuntimeCompatibility
 import dev.apkworkbench.runtime.importer.ApkImportInspector
 import dev.apkworkbench.runtime.session.SandboxSessionManager
@@ -39,6 +44,9 @@ class MainActivity : ComponentActivity() {
         var selectedName by remember { mutableStateOf("尚未打开 APK") }
         var sandboxStatus by remember { mutableStateOf("尚未创建分析会话。") }
         var sandboxSessions by remember { mutableStateOf<List<StoredSandboxSession>>(emptyList()) }
+        var activeSandboxConfig by remember { mutableStateOf<SandboxSessionConfig?>(null) }
+        var usageCollectionStatus by remember { mutableStateOf("UsageStats 尚未启动。") }
+        var usageEvents by remember { mutableStateOf(emptyList<dev.apkworkbench.runtime.model.RuntimeEvent>()) }
         var entries by remember { mutableStateOf<List<String>>(emptyList()) }
         var report by remember { mutableStateOf("选择一个 APK、DEX、JSON 或 XML 文件开始分析。") }
         var endpoints by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -82,6 +90,12 @@ class MainActivity : ComponentActivity() {
         )
         val endpointStatus = remember { mutableStateMapOf<String, String>() }
         val scope = rememberCoroutineScope()
+        val usageCollector = remember { UsageStatsUsageCollector(applicationContext) }
+        val runtimeEventDatabase = remember { RuntimeEventDatabase(applicationContext) }
+        val usageEventSink = remember { DatabaseRuntimeEventSink(runtimeEventDatabase) }
+        DisposableEffect(usageCollector) {
+            onDispose { usageCollector.stop() }
+        }
         val outputSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination: Uri? ->
             val source = pendingOutput
             if (destination != null && source != null) {
@@ -153,6 +167,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         sandboxStatus = result.fold(
                                             onSuccess = {
+                                                activeSandboxConfig = it.config
                                                 val host = RuntimeHostProfile.capture(this@MainActivity)
                                                 val abi = RuntimeCompatibility.assess(host, it.config.target.supportedAbis)
                                                 "会话已创建：${it.config.sessionId}\n目标包：${it.config.target.packageName}\nSHA-256：${it.config.target.apkSha256}\n主机：${host.manufacturer} ${host.model} · API ${host.sdkInt}\n进程：${if (host.is64BitProcess) "64-bit" else "32-bit"} · ABI：${host.supportedAbis.joinToString()}\n目标 ABI 匹配：${abi.abiCompatibility}\n${abi.warnings.joinToString("\n")}\n网络：默认关闭。尚未启动虚拟化引擎。"
@@ -169,6 +184,58 @@ class MainActivity : ComponentActivity() {
                             enabled = !busy && importedUri != null
                         ) { Text("导入并创建虚拟会话") }
                         Text(sandboxStatus, style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                startActivity(UsageAccess.settingsIntent())
+                                usageCollectionStatus = "已打开系统 Usage Access 设置；授权后返回并再次点击开始采集。"
+                            }) { Text("授权 Usage Access") }
+                            Button(
+                                onClick = {
+                                    val config = activeSandboxConfig
+                                    if (config == null) {
+                                        usageCollectionStatus = "请先导入 APK 并创建会话。"
+                                    } else if (!UsageAccess.hasAccess(this@MainActivity)) {
+                                        startActivity(UsageAccess.settingsIntent())
+                                        usageCollectionStatus = "尚未授权 Usage Access；请在系统设置中授权后再次点击。"
+                                    } else {
+                                        val result = usageCollector.start(config, usageEventSink)
+                                        usageCollectionStatus = result.fold(
+                                            onSuccess = { "UsageStats 采集已启动：仅观察系统报告的目标包活动可见性事件。" },
+                                            onFailure = { "启动失败：${it.message ?: it.javaClass.simpleName}" }
+                                        )
+                                    }
+                                },
+                                enabled = activeSandboxConfig != null
+                            ) { Text("开始采集") }
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) { usageCollector.stop() }
+                                    usageCollectionStatus = result.fold(
+                                        onSuccess = { "UsageStats 采集已停止。" },
+                                        onFailure = { "停止失败：${it.message ?: it.javaClass.simpleName}" }
+                                    )
+                                }
+                            }) { Text("停止") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                val config = activeSandboxConfig
+                                if (config != null) scope.launch {
+                                    usageEvents = withContext(Dispatchers.IO) {
+                                        SandboxSessionManager(this@MainActivity).listEvents(config.sessionId, 500)
+                                            .filter { it.collector == "android-usage-stats" }
+                                    }
+                                }
+                            }, enabled = activeSandboxConfig != null) { Text("刷新采集事件") }
+                        }
+                        Text(usageCollectionStatus, style = MaterialTheme.typography.bodySmall)
+                        Text("说明：UsageStats 只记录系统可见的已安装目标包前后台活动事件，不提供 PID、网络载荷或方法调用，也不证明 APK 已在虚拟机中执行。", style = MaterialTheme.typography.bodySmall)
+                        usageEvents.takeLast(10).reversed().forEach { event ->
+                            Text(
+                                "${event.action} · ${event.subject ?: event.packageName ?: "未知目标"}\n${event.timestampEpochMs} · ${event.collector}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                         if (sandboxSessions.isNotEmpty()) {
                             Text("历史会话 · ${sandboxSessions.size}", style = MaterialTheme.typography.titleSmall)
                             sandboxSessions.take(5).forEach { session ->
