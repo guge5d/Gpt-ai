@@ -461,11 +461,11 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        IconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoBack() == true) active.goBack() }) { Icon(Icons.Default.ArrowBack, "Back") }
-                        IconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoForward() == true) active.goForward() }) { Icon(Icons.Default.ArrowForward, "Forward") }
-                        IconButton(onClick = { (if (offlinePreviewUrl != null) previewWebView else browser)?.reload() }) { Icon(Icons.Default.Refresh, "Reload") }
-                        IconButton(onClick = { panel = "Console" }) { Icon(Icons.Default.Terminal, "Console") }
-                        IconButton(onClick = { startArchive() }) { Icon(Icons.Default.Archive, "Archive") }
+                        FilledTonalIconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoBack() == true) active.goBack() }) { Icon(Icons.Default.ArrowBack, "Back") }
+                        FilledTonalIconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoForward() == true) active.goForward() }) { Icon(Icons.Default.ArrowForward, "Forward") }
+                        FilledTonalIconButton(onClick = { (if (offlinePreviewUrl != null) previewWebView else browser)?.reload() }) { Icon(Icons.Default.Refresh, "Reload") }
+                        FilledTonalIconButton(onClick = { panel = "Console" }) { Icon(Icons.Default.Terminal, "Console") }
+                        FilledTonalIconButton(onClick = { startArchive() }) { Icon(Icons.Default.Archive, "Archive") }
                     }
                 }
             }
@@ -499,7 +499,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable private fun ToolTab(label: String, selected: String, onSelect: (String) -> Unit) {
         FilterChip(
-            selected = selected,
+            selected = selected == label,
             onClick = { onSelect(label) },
             label = { Text(label) },
             colors = FilterChipDefaults.filterChipColors(
@@ -508,7 +508,7 @@ class MainActivity : ComponentActivity() {
                 iconColor = Color(0xFFD5DDED), selectedLeadingIconColor = Color(0xFF14213B)
             ),
             border = FilterChipDefaults.filterChipBorder(
-                enabled = true, selected = selected,
+                enabled = true, selected = selected == label,
                 borderColor = Color(0xFF657187), selectedBorderColor = Color(0xFFB8CCFF)
             )
         )
