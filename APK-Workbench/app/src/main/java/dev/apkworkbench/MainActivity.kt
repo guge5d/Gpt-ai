@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                UnifiedEvidencePanel(context = this@MainActivity, selectedApkName = selectedName, staticReport = report, endpoints = endpoints)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Card(Modifier.fillMaxWidth()) { Text(report, Modifier.padding(12.dp)) }
 

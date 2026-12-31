@@ -69,6 +69,9 @@ class SandboxSessionManager(context: Context) {
 
     fun listSessions() = database.listSessions()
 
+    /** Returns persisted runtime evidence for a session. */
+    fun listEvents(sessionId: String, limit: Int = 500) = database.listEvents(sessionId, limit)
+
     fun deleteSession(sessionId: String) {
         require(runCatching { UUID.fromString(sessionId) }.isSuccess) { "Invalid session ID" }
         database.deleteSession(sessionId)
