@@ -2,6 +2,8 @@ package dev.webforge.studio
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +45,8 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class NetworkEntry(
     val kind: String,
@@ -61,6 +65,10 @@ class MainActivity : ComponentActivity() {
     private val elementLines = mutableStateListOf<String>()
     private val sourceLines = mutableStateListOf<String>()
     private val networkEntries = mutableStateListOf<NetworkEntry>()
+    private val pendingNetworkEntries = ConcurrentLinkedQueue<NetworkEntry>()
+    private val networkFlushScheduled = AtomicBoolean(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val requestUrlSeen = LinkedHashSet<String>()
     private var networkSearch by mutableStateOf("")
     private var networkFilter by mutableStateOf("ALL")
     private var selectedNetworkEntry by mutableStateOf<NetworkEntry?>(null)
@@ -171,7 +179,7 @@ class MainActivity : ComponentActivity() {
             settings.setSupportMultipleWindows(false)
             addJavascriptInterface(ConsoleBridge(
                 logSink = { line -> runOnUiThread { appendBounded(consoleLines, line, 500) } },
-                networkSink = { entry -> runOnUiThread { appendBounded(networkEntries, entry, 500) } },
+                networkSink = { entry -> enqueueNetworkEntry(entry) },
                 elementSink = { selector, summary -> runOnUiThread {
                     selectedElementSelector = selector
                     selectedElementLines.clear()
@@ -204,7 +212,7 @@ class MainActivity : ComponentActivity() {
                             const discover=(raw,source)=>{try{if(!raw)return;const u=new URL(String(raw).trim(),document.baseURI);if(u.protocol!=='http:'&&u.protocol!=='https:')return;u.hash='';const value=u.href;if(window.__wfSeen.has(value))return;while(window.__wfRequests.length>=2500){const removed=window.__wfRequests.shift();window.__wfSeen.delete(removed)}window.__wfSeen.add(value);window.__wfRequests.push(value);try{WebForgeBridge.resource(JSON.stringify({url:value,source:String(source||'runtime').slice(0,40)}))}catch(e){}}catch(e){}};
                             const scanCss=(value,source)=>{const re=/url\(\s*(['\"]?)(.*?)\1\s*\)/ig;let m;while((m=re.exec(String(value||''))))discover(m[2],source)};
                             const scanNode=(node)=>{if(!node||node.nodeType!==1)return;const tag=(node.tagName||'').toLowerCase();const resourceTags=['img','script','iframe','frame','source','video','audio','track','embed','object','input'];if(resourceTags.includes(tag)){['src','poster','data'].forEach(a=>discover(node.getAttribute(a),'dom:'+tag));const ss=node.getAttribute('srcset');if(ss&&!/^\s*data:/i.test(ss))ss.split(',').forEach(part=>discover(part.trim().split(/\s+/)[0],'dom:srcset'))}if(tag==='link'){const rel=(node.getAttribute('rel')||'').toLowerCase();if(/stylesheet|preload|modulepreload|icon|manifest/.test(rel))discover(node.getAttribute('href'),'dom:link')}if(node.hasAttribute('style'))scanCss(node.getAttribute('style'),'dom:style');if(tag==='style')scanCss(node.textContent,'dom:style-block');};
-                            const scanTree=(root)=>{if(!root)return;scanNode(root);if(root.querySelectorAll)root.querySelectorAll('[src],[srcset],[poster],[data],[style],link[href],style').forEach(scanNode);if(root.querySelectorAll)root.querySelectorAll('*').forEach(el=>{if(el.shadowRoot)scanTree(el.shadowRoot)})};
+                            const scanTree=(root)=>{if(!root)return;scanNode(root);if(root.querySelectorAll)root.querySelectorAll('img,script,iframe,frame,source,video,audio,track,embed,object,input[src],link[href],[srcset],[poster],[data],[style],style').forEach(scanNode)};
                             const observeRoot=(root)=>{try{const observer=new MutationObserver(records=>records.forEach(r=>{if(r.type==='attributes')scanNode(r.target);else r.addedNodes.forEach(scanTree)}));observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['src','href','srcset','poster','data','style']});(window.__wfMutationObservers=window.__wfMutationObservers||[]).push(observer);scanTree(root)}catch(e){}};
                             try{const originalAttachShadow=Element.prototype.attachShadow;Element.prototype.attachShadow=function(init){const root=originalAttachShadow.call(this,init);if(init&&init.mode==='open')observeRoot(root);return root}}catch(e){};
                             const initialResources=()=>{try{performance.getEntriesByType('resource').slice(-2000).forEach(e=>discover(e.name,'performance:resource'))}catch(e){};try{document.querySelectorAll('img,script,iframe,frame,source,video,audio,track,embed,object,input[src],link[href],[style],style').forEach(scanNode)}catch(e){}};
@@ -231,7 +239,7 @@ class MainActivity : ComponentActivity() {
                     return null // Observe only; let WebView perform the actual request.
                 }
                 override fun onLoadResource(view: WebView?, url: String?) {
-                    if (url != null && requestLines.none { it.contains(url) }) appendBounded(requestLines, "LOAD $url", 500)
+                    if (url != null && requestUrlSeen.add(url)) {\n                        if (requestUrlSeen.size > 1000) requestUrlSeen.remove(requestUrlSeen.first())\n                        appendBounded(requestLines, "LOAD $url", 500)\n                    }
                 }
             }
         }
@@ -279,16 +287,42 @@ class MainActivity : ComponentActivity() {
         target.add(value)
     }
 
+    private fun enqueueNetworkEntry(entry: NetworkEntry) {
+        pendingNetworkEntries.offer(entry)
+        scheduleNetworkFlush()
+    }
+
+    private fun scheduleNetworkFlush() {
+        if (!networkFlushScheduled.compareAndSet(false, true)) return
+        mainHandler.postDelayed({
+            var drained = 0
+            while (drained < 80) {
+                val next = pendingNetworkEntries.poll() ?: break
+                appendBounded(networkEntries, next, 500)
+                drained++
+            }
+            networkFlushScheduled.set(false)
+            if (pendingNetworkEntries.isNotEmpty()) scheduleNetworkFlush()
+        }, 120L)
+    }
+
     private fun refreshPageDiagnostics(view: WebView?) {
         view?.evaluateJavascript("""
             (function(){
-              const nodes=Array.from(document.querySelectorAll('*'));
-              const elements=nodes.slice(0,180).map(e=>{
-                const id=e.id?'#'+e.id:'';const cls=typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,3).join('.'):'';
-                const attrs=['src','href','alt','role'].map(k=>e.getAttribute(k)?k+'='+e.getAttribute(k).slice(0,120):'').filter(Boolean).join(' ');
-                return e.tagName.toLowerCase()+id+cls+(attrs?'  '+attrs:'');
-              });
-              return JSON.stringify({html:'<!doctype html>\n'+document.documentElement.outerHTML.slice(0,60000),elements:elements,total:nodes.length});
+              const elements=[];
+              const root=document.body||document.documentElement;
+              const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT);
+              let total=0;
+              while(walker.nextNode()){
+                const e=walker.currentNode; total++;
+                if(elements.length<120){
+                  const id=e.id?'#'+e.id:'';
+                  const cls=typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\\s+/).slice(0,3).join('.'):'';
+                  const attrs=['src','href','alt','role'].map(k=>e.getAttribute(k)?k+'='+e.getAttribute(k).slice(0,120):'').filter(Boolean).join(' ');
+                  elements.push(e.tagName.toLowerCase()+id+cls+(attrs?'  '+attrs:''));
+                }
+              }
+              return JSON.stringify({html:'<!doctype html>\\n'+document.documentElement.outerHTML.slice(0,30000),elements:elements,total:total});
             })();
         """.trimIndent()) { raw ->
             runCatching {
