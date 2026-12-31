@@ -20,6 +20,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -67,6 +69,8 @@ class MainActivity : ComponentActivity() {
     private val networkEntries = mutableStateListOf<NetworkEntry>()
     private val pendingNetworkEntries = ConcurrentLinkedQueue<NetworkEntry>()
     private val networkFlushScheduled = AtomicBoolean(false)
+    private val pendingRequestLines = ConcurrentLinkedQueue<String>()
+    private val requestFlushScheduled = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val requestUrlSeen = LinkedHashSet<String>()
     private var networkSearch by mutableStateOf("")
@@ -102,6 +106,13 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
         exportArchiveLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destination ->
             val source = lastArchiveFile
             if (destination == null || source == null || !source.isFile) return@registerForActivityResult
@@ -198,30 +209,7 @@ class MainActivity : ComponentActivity() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) { pageUrl = url ?: pageUrl }
                 override fun onPageFinished(view: WebView?, url: String?) {
                     pageUrl = url ?: pageUrl
-                    view?.evaluateJavascript("""
-                        (function(){
-                          if(!window.__wfInstalled){
-                            window.__wfInstalled=true; window.__wfRequests=window.__wfRequests||[];
-                            const safe=(v)=>String(v||'').replace(/[\r\n]/g,' ').slice(0,500);
-                            const report=(kind,url,status,duration,headers,preview)=>{try{WebForgeBridge.network(JSON.stringify({kind,url:safe(url),status:Number(status)||0,duration:Math.max(0,Math.round(duration)),headers:safe(headers),preview:safe(preview)}))}catch(e){}};
-                            const originalFetch=window.fetch;window.fetch=function(input,init){const raw=typeof input==='string'?input:(input&&input.url);let url='';try{url=new URL(raw,document.baseURI).href}catch(e){}if(url)discover(url,'fetch');const started=performance.now();return originalFetch.apply(this,arguments).then(response=>{let h='';try{['content-type','content-length','cache-control','last-modified'].forEach(k=>{const v=response.headers.get(k);if(v)h+=k+': '+v+'; '})}catch(e){}report('FETCH',url,response.status,performance.now()-started,h,'');return response},error=>{report('FETCH',url,0,performance.now()-started,'',error&&error.message);throw error})};
-                            const originalOpen=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url){this.__wfMeta={method:method||'GET',url:(()=>{try{return new URL(url,document.baseURI).href}catch(e){return String(url)}})(),started:0};if(this.__wfMeta.url)discover(this.__wfMeta.url,'xhr');return originalOpen.apply(this,arguments)};
-                            const originalSend=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.send=function(){const x=this;if(x.__wfMeta){x.__wfMeta.started=performance.now();x.addEventListener('loadend',function(){let h='';try{['content-type','content-length','cache-control','last-modified'].forEach(k=>{const v=x.getResponseHeader(k);if(v)h+=k+': '+v+'; '})}catch(e){}let preview='';try{if(typeof x.responseText==='string')preview=x.responseText.slice(0,240)}catch(e){}report('XHR '+x.__wfMeta.method,x.__wfMeta.url,x.status,performance.now()-x.__wfMeta.started,h,preview)},{once:true})}return originalSend.apply(this,arguments)};
-                            // Runtime resource discovery: PerformanceObserver catches actual loads; DOM mutation scanning catches URLs before/while they load.
-                            window.__wfRequests=window.__wfRequests||[];window.__wfSeen=window.__wfSeen||new Set(window.__wfRequests);
-                            const discover=(raw,source)=>{try{if(!raw)return;const u=new URL(String(raw).trim(),document.baseURI);if(u.protocol!=='http:'&&u.protocol!=='https:')return;u.hash='';const value=u.href;if(window.__wfSeen.has(value))return;while(window.__wfRequests.length>=2500){const removed=window.__wfRequests.shift();window.__wfSeen.delete(removed)}window.__wfSeen.add(value);window.__wfRequests.push(value);try{WebForgeBridge.resource(JSON.stringify({url:value,source:String(source||'runtime').slice(0,40)}))}catch(e){}}catch(e){}};
-                            const scanCss=(value,source)=>{const re=/url\(\s*(['\"]?)(.*?)\1\s*\)/ig;let m;while((m=re.exec(String(value||''))))discover(m[2],source)};
-                            const scanNode=(node)=>{if(!node||node.nodeType!==1)return;const tag=(node.tagName||'').toLowerCase();const resourceTags=['img','script','iframe','frame','source','video','audio','track','embed','object','input'];if(resourceTags.includes(tag)){['src','poster','data'].forEach(a=>discover(node.getAttribute(a),'dom:'+tag));const ss=node.getAttribute('srcset');if(ss&&!/^\s*data:/i.test(ss))ss.split(',').forEach(part=>discover(part.trim().split(/\s+/)[0],'dom:srcset'))}if(tag==='link'){const rel=(node.getAttribute('rel')||'').toLowerCase();if(/stylesheet|preload|modulepreload|icon|manifest/.test(rel))discover(node.getAttribute('href'),'dom:link')}if(node.hasAttribute('style'))scanCss(node.getAttribute('style'),'dom:style');if(tag==='style')scanCss(node.textContent,'dom:style-block');};
-                            const scanTree=(root)=>{if(!root)return;scanNode(root);if(root.querySelectorAll)Array.from(root.querySelectorAll('img,script,iframe,frame,source,video,audio,track,embed,object,input[src],link[href],[srcset],[poster],[data],[style],style')).slice(0,300).forEach(scanNode)};
-                            const observeRoot=(root)=>{try{const observer=new MutationObserver(records=>records.slice(0,100).forEach(r=>{if(r.type==='attributes')scanNode(r.target);else Array.from(r.addedNodes).slice(0,20).forEach(scanTree)}));observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['src','href','srcset','poster','data','style']});(window.__wfMutationObservers=window.__wfMutationObservers||[]).push(observer);scanTree(root)}catch(e){}};
-                            try{const originalAttachShadow=Element.prototype.attachShadow;Element.prototype.attachShadow=function(init){const root=originalAttachShadow.call(this,init);if(init&&init.mode==='open')observeRoot(root);return root}}catch(e){};
-                            const initialResources=()=>{try{performance.getEntriesByType('resource').slice(-2000).forEach(e=>discover(e.name,'performance:resource'))}catch(e){};try{Array.from(document.querySelectorAll('img,script,iframe,frame,source,video,audio,track,embed,object,input[src],link[href],[style],style')).slice(0,1200).forEach(scanNode)}catch(e){}};
-                            initialResources();try{const po=new PerformanceObserver(list=>list.getEntries().forEach(e=>discover(e.name,'performance:resource')));po.observe({type:'resource',buffered:true});window.__wfPerformanceObserver=po}catch(e){};
-                            if(document.documentElement)observeRoot(document.documentElement);
-                            document.addEventListener('click',function(ev){const e=ev.target&&ev.target.closest?ev.target.closest('*'):ev.target;if(!e)return;const parts=[];if(e.id)parts.push('#'+CSS.escape(e.id));else{let n=e;while(n&&n.nodeType===1&&parts.length<5){let part=n.tagName.toLowerCase();if(n.classList&&n.classList.length)part+='.'+Array.from(n.classList).slice(0,2).map(CSS.escape).join('.');const parent=n.parentElement;if(parent){const same=Array.from(parent.children).filter(x=>x.tagName===n.tagName);if(same.length>1)part+=':nth-of-type('+(same.indexOf(n)+1)+')'}parts.unshift(part);n=parent}}const selector=parts.join(' > ');try{WebForgeBridge.element(selector,(e.outerHTML||'').slice(0,3000)+'\n文本：'+(e.innerText||'').slice(0,500))}catch(err){}},true);
-                          }
-                        })();
-                    """.trimIndent(), null)
+                    if (panel == "Network" || panel == "Elements") installPageInstrumentation(view)
                     if (queuedTaskId != null) {
                         val queuedId = queuedTaskId
                         queuedTaskId = null
@@ -233,7 +221,7 @@ class MainActivity : ComponentActivity() {
                         val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
                             .take(12).joinToString(",")
                         val line = "${it.method} ${it.url} ${if (it.isForMainFrame) "[document]" else "[resource]"} headers=$safeHeaders"
-                        runOnUiThread { appendBounded(requestLines, line, 500) }
+                        enqueueRequestLine(line)
                     }
                     return null // Observe only; let WebView perform the actual request.
                 }
@@ -294,6 +282,23 @@ class MainActivity : ComponentActivity() {
         scheduleNetworkFlush()
     }
 
+    private fun enqueueRequestLine(line: String) {
+        pendingRequestLines.offer(line)
+        if (!requestFlushScheduled.compareAndSet(false, true)) return
+        mainHandler.postDelayed({
+            var drained = 0
+            while (drained < 100) {
+                val next = pendingRequestLines.poll() ?: break
+                appendBounded(requestLines, next, 500)
+                drained++
+            }
+            requestFlushScheduled.set(false)
+            if (pendingRequestLines.isNotEmpty()) {
+                val next = pendingRequestLines.poll()
+                if (next != null) enqueueRequestLine(next)
+            }
+        }, 250L)
+    }
     private fun scheduleNetworkFlush() {
         if (!networkFlushScheduled.compareAndSet(false, true)) return
         mainHandler.postDelayed({
@@ -308,6 +313,33 @@ class MainActivity : ComponentActivity() {
         }, 120L)
     }
 
+    private fun installPageInstrumentation(view: WebView?) {
+        view?.evaluateJavascript("""
+                        (function(){
+                          if(!window.__wfInstalled){
+                            window.__wfInstalled=true; window.__wfRequests=window.__wfRequests||[];
+                            const safe=(v)=>String(v||'').replace(/[\r\n]/g,' ').slice(0,500);
+                            const report=(kind,url,status,duration,headers,preview)=>{try{WebForgeBridge.network(JSON.stringify({kind,url:safe(url),status:Number(status)||0,duration:Math.max(0,Math.round(duration)),headers:safe(headers),preview:safe(preview)}))}catch(e){}};
+                            const originalFetch=window.fetch;window.fetch=function(input,init){const raw=typeof input==='string'?input:(input&&input.url);let url='';try{url=new URL(raw,document.baseURI).href}catch(e){}if(url)discover(url,'fetch');const started=performance.now();return originalFetch.apply(this,arguments).then(response=>{let h='';try{['content-type','content-length','cache-control','last-modified'].forEach(k=>{const v=response.headers.get(k);if(v)h+=k+': '+v+'; '})}catch(e){}report('FETCH',url,response.status,performance.now()-started,h,'');return response},error=>{report('FETCH',url,0,performance.now()-started,'',error&&error.message);throw error})};
+                            const originalOpen=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url){this.__wfMeta={method:method||'GET',url:(()=>{try{return new URL(url,document.baseURI).href}catch(e){return String(url)}})(),started:0};if(this.__wfMeta.url)discover(this.__wfMeta.url,'xhr');return originalOpen.apply(this,arguments)};
+                            const originalSend=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.send=function(){const x=this;if(x.__wfMeta){x.__wfMeta.started=performance.now();x.addEventListener('loadend',function(){let h='';try{['content-type','content-length','cache-control','last-modified'].forEach(k=>{const v=x.getResponseHeader(k);if(v)h+=k+': '+v+'; '})}catch(e){}let preview='';try{if(typeof x.responseText==='string')preview=x.responseText.slice(0,240)}catch(e){}report('XHR '+x.__wfMeta.method,x.__wfMeta.url,x.status,performance.now()-x.__wfMeta.started,h,preview)},{once:true})}return originalSend.apply(this,arguments)};
+                            // Runtime resource discovery: PerformanceObserver catches actual loads; DOM mutation scanning catches URLs before/while they load.
+                            window.__wfRequests=window.__wfRequests||[];window.__wfSeen=window.__wfSeen||new Set(window.__wfRequests);
+                            const discover=(raw,source)=>{try{if(!raw)return;const u=new URL(String(raw).trim(),document.baseURI);if(u.protocol!=='http:'&&u.protocol!=='https:')return;u.hash='';const value=u.href;if(window.__wfSeen.has(value))return;while(window.__wfRequests.length>=2500){const removed=window.__wfRequests.shift();window.__wfSeen.delete(removed)}window.__wfSeen.add(value);window.__wfRequests.push(value);try{WebForgeBridge.resource(JSON.stringify({url:value,source:String(source||'runtime').slice(0,40)}))}catch(e){}}catch(e){}};
+                            const scanCss=(value,source)=>{const re=/url\(\s*(['\"]?)(.*?)\1\s*\)/ig;let m;while((m=re.exec(String(value||''))))discover(m[2],source)};
+                            const scanNode=(node)=>{if(!node||node.nodeType!==1)return;const tag=(node.tagName||'').toLowerCase();const resourceTags=['img','script','iframe','frame','source','video','audio','track','embed','object','input'];if(resourceTags.includes(tag)){['src','poster','data'].forEach(a=>discover(node.getAttribute(a),'dom:'+tag));const ss=node.getAttribute('srcset');if(ss&&!/^\s*data:/i.test(ss))ss.split(',').forEach(part=>discover(part.trim().split(/\s+/)[0],'dom:srcset'))}if(tag==='link'){const rel=(node.getAttribute('rel')||'').toLowerCase();if(/stylesheet|preload|modulepreload|icon|manifest/.test(rel))discover(node.getAttribute('href'),'dom:link')}if(node.hasAttribute('style'))scanCss(node.getAttribute('style'),'dom:style');if(tag==='style')scanCss(node.textContent,'dom:style-block');};
+                            const scanTree=(root)=>{if(!root)return;scanNode(root);if(root.querySelectorAll)Array.from(root.querySelectorAll('img,script,iframe,frame,source,video,audio,track,embed,object,input[src],link[href],[srcset],[poster],[data],[style],style')).slice(0,60).forEach(scanNode)};
+                            const observeRoot=(root)=>{try{const observer=new MutationObserver(records=>records.slice(0,20).forEach(r=>{if(r.type==='attributes')scanNode(r.target);else Array.from(r.addedNodes).slice(0,5).forEach(scanTree)}));observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['src','href','srcset','poster','data','style']});(window.__wfMutationObservers=window.__wfMutationObservers||[]).push(observer);scanTree(root)}catch(e){}};
+                            try{const originalAttachShadow=Element.prototype.attachShadow;Element.prototype.attachShadow=function(init){const root=originalAttachShadow.call(this,init);if(init&&init.mode==='open')observeRoot(root);return root}}catch(e){};
+                            const initialResources=()=>{try{performance.getEntriesByType('resource').slice(-300).forEach(e=>discover(e.name,'performance:resource'))}catch(e){};try{Array.from(document.querySelectorAll('img,script,iframe,frame,source,video,audio,track,embed,object,input[src],link[href],[style],style')).slice(0,200).forEach(scanNode)}catch(e){}};
+                            initialResources();try{const po=new PerformanceObserver(list=>list.getEntries().forEach(e=>discover(e.name,'performance:resource')));po.observe({type:'resource',buffered:true});window.__wfPerformanceObserver=po}catch(e){};
+                            if(document.documentElement)observeRoot(document.documentElement);
+                            document.addEventListener('click',function(ev){const e=ev.target&&ev.target.closest?ev.target.closest('*'):ev.target;if(!e)return;const parts=[];if(e.id)parts.push('#'+CSS.escape(e.id));else{let n=e;while(n&&n.nodeType===1&&parts.length<5){let part=n.tagName.toLowerCase();if(n.classList&&n.classList.length)part+='.'+Array.from(n.classList).slice(0,2).map(CSS.escape).join('.');const parent=n.parentElement;if(parent){const same=Array.from(parent.children).filter(x=>x.tagName===n.tagName);if(same.length>1)part+=':nth-of-type('+(same.indexOf(n)+1)+')'}parts.unshift(part);n=parent}}const selector=parts.join(' > ');try{WebForgeBridge.element(selector,(e.outerHTML||'').slice(0,3000)+'\n文本：'+(e.innerText||'').slice(0,500))}catch(err){}},true);
+                          }
+                        })();
+
+        """.trimIndent(), null)
+    }
     private fun refreshPageDiagnostics(view: WebView?) {
         view?.evaluateJavascript("""
             (function(){
@@ -345,6 +377,9 @@ class MainActivity : ComponentActivity() {
         var address by remember { mutableStateOf(pageUrl) }
         LaunchedEffect(pageUrl) { address = pageUrl }
         LaunchedEffect(panel, pageUrl) {
+            if (panel == "Network" || panel == "Elements") {
+                browser.post { installPageInstrumentation(browser) }
+            }
             if (panel == "Sources" || panel == "Elements") {
                 browser.post { refreshPageDiagnostics(browser) }
             }
@@ -357,8 +392,23 @@ class MainActivity : ComponentActivity() {
             browser.loadUrl(target)
             address = target
         }
-        MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9BB8FF), background = dark, surface = Color(0xFF1B1E28))) {
-            BoxWithConstraints(Modifier.fillMaxSize().background(dark)) {
+        val colors = darkColorScheme(
+            primary = Color(0xFFB8CCFF), onPrimary = Color(0xFF14213B),
+            primaryContainer = Color(0xFF30466F), onPrimaryContainer = Color(0xFFE0E9FF),
+            secondary = Color(0xFFB8C7E8), onSecondary = Color(0xFF1D2A42),
+            secondaryContainer = Color(0xFF34445F), onSecondaryContainer = Color(0xFFE0E8FA),
+            background = dark, onBackground = Color(0xFFF0F2F8),
+            surface = Color(0xFF1B1E28), onSurface = Color(0xFFF0F2F8),
+            surfaceVariant = Color(0xFF303543), onSurfaceVariant = Color(0xFFD0D6E4),
+            outline = Color(0xFF8994A8), outlineVariant = Color(0xFF596274),
+            error = Color(0xFFFFB4AB), onError = Color(0xFF690005)
+        )
+        MaterialTheme(colorScheme = colors) {
+            BoxWithConstraints(
+                Modifier.fillMaxSize()
+                    .background(dark)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+            ) {
                 val wideLayout = maxWidth >= 720.dp
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -371,9 +421,21 @@ class MainActivity : ComponentActivity() {
                             singleLine = true,
                             placeholder = { Text("输入网址或搜索内容") },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { submitAddress() })
+                            keyboardActions = KeyboardActions(onGo = { submitAddress() }),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color(0xFFF4F6FC), unfocusedTextColor = Color(0xFFE0E5F0),
+                                focusedContainerColor = Color(0xFF202633), unfocusedContainerColor = Color(0xFF1A202B),
+                                focusedBorderColor = Color(0xFFB8CCFF), unfocusedBorderColor = Color(0xFF657187),
+                                focusedLabelColor = Color(0xFFB8CCFF), unfocusedLabelColor = Color(0xFFB9C2D3),
+                                cursorColor = Color(0xFFB8CCFF)
+                            )
                         )
-                        IconButton(onClick = submitAddress) { Icon(Icons.Default.ArrowForward, "Go") }
+                        FilledIconButton(
+                            onClick = submitAddress,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = Color(0xFFB8CCFF), contentColor = Color(0xFF14213B)
+                            )
+                        ) { Icon(Icons.Default.ArrowForward, "Go") }
                     }
                     if (wideLayout) {
                         Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -436,7 +498,20 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable private fun ToolTab(label: String, selected: String, onSelect: (String) -> Unit) {
-        FilterChip(selected == label, onClick = { onSelect(label) }, label = { Text(label) })
+        FilterChip(
+            selected = selected,
+            onClick = { onSelect(label) },
+            label = { Text(label) },
+            colors = FilterChipDefaults.filterChipColors(
+                containerColor = Color(0xFF252B38), labelColor = Color(0xFFE0E5F0),
+                selectedContainerColor = Color(0xFFB8CCFF), selectedLabelColor = Color(0xFF14213B),
+                iconColor = Color(0xFFD5DDED), selectedLeadingIconColor = Color(0xFF14213B)
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true, selected = selected,
+                borderColor = Color(0xFF657187), selectedBorderColor = Color(0xFFB8CCFF)
+            )
+        )
     }
 
     @Composable private fun DevPanel(panel: String, dark: Color, modifier: Modifier = Modifier) {
