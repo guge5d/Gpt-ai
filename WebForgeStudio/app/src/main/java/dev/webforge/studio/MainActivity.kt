@@ -972,6 +972,21 @@ class MainActivity : ComponentActivity() {
                 if (popupWindows.lastOrNull() === view) popupUrl = url ?: popupUrl
                 if (panel == "Network" || panel == "Elements") installPageInstrumentation(view)
             }
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                if (captureNativeRequests) request?.let {
+                    val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
+                        .take(12).joinToString(",")
+                    val line = "${it.method} ${it.url} ${if (it.isForMainFrame) "[document]" else "[resource]"} headers=$safeHeaders"
+                    enqueueRequestLine(line)
+                }
+                return null
+            }
+            override fun onLoadResource(view: WebView?, url: String?) {
+                if (captureNativeRequests && url != null && requestUrlSeen.add(url)) {
+                    if (requestUrlSeen.size > 1000) requestUrlSeen.remove(requestUrlSeen.first())
+                    enqueueRequestLine("LOAD $url")
+                }
+            }
         }
         popup.webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean =
