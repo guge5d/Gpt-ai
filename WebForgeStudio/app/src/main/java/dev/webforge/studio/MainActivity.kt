@@ -935,7 +935,7 @@ class MainActivity : ComponentActivity() {
         popupWindows.lastOrNull() ?: if (offlinePreviewUrl != null) previewWebView else if (::browser.isInitialized) browser else null
 
     private fun createPopupWindow(isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
-        if (!isUserGesture || popupWindows.size >= 4) return false
+        if (popupWindows.size >= 4) return false
         val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
         val popup = WebView(this).apply {
             settings.javaScriptEnabled = true
