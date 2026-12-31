@@ -239,7 +239,10 @@ class MainActivity : ComponentActivity() {
                     return null // Observe only; let WebView perform the actual request.
                 }
                 override fun onLoadResource(view: WebView?, url: String?) {
-                    if (url != null && requestUrlSeen.add(url)) {\n                        if (requestUrlSeen.size > 1000) requestUrlSeen.remove(requestUrlSeen.first())\n                        appendBounded(requestLines, "LOAD $url", 500)\n                    }
+                    if (url != null && requestUrlSeen.add(url)) {
+                        if (requestUrlSeen.size > 1000) requestUrlSeen.remove(requestUrlSeen.first())
+                        appendBounded(requestLines, "LOAD $url", 500)
+                    }
                 }
             }
         }
