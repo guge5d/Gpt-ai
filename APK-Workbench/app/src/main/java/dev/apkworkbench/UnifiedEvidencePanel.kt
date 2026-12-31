@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.apkworkbench.runtime.model.RuntimeEvent
 import dev.apkworkbench.runtime.session.SandboxSessionManager
+import dev.apkworkbench.runtime.report.StaticRuntimeCorrelator
 import dev.apkworkbench.runtime.store.StoredSandboxSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,7 +73,18 @@ internal fun UnifiedEvidencePanel(context: Context, selectedApkName: String, sta
                     }
                 }
             }
+            val correlations = remember(endpoints, events) { StaticRuntimeCorrelator.correlate(endpoints, events) }
             if (events.isNotEmpty()) {
+                HorizontalDivider()
+                Text("静态 / 动态交叉证据 · ${correlations.size} 项", style = MaterialTheme.typography.titleSmall)
+                if (correlations.isEmpty()) Text("当前会话没有观察到与静态指标匹配的运行时证据；这不代表目标未使用这些指标。", style = MaterialTheme.typography.bodySmall)
+                correlations.take(20).forEach { match ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Text("${match.kind} · ${match.indicator}", style = MaterialTheme.typography.labelMedium)
+                        Text("事件 ${match.event.id} · ${match.event.collector} · ${match.event.timestampEpochMs}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
                 Text("事件时间线 · ${events.size} 条（最多显示最近 30 条）", style = MaterialTheme.typography.titleSmall)
                 events.takeLast(30).asReversed().forEach { event ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
