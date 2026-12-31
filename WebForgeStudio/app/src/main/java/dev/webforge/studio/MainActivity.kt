@@ -10,6 +10,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.ApplicationInfo
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
@@ -49,6 +51,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 data class NetworkEntry(
     val kind: String,
@@ -70,6 +73,9 @@ class MainActivity : ComponentActivity() {
     private val pendingNetworkEntries = ConcurrentLinkedQueue<NetworkEntry>()
     private val networkFlushScheduled = AtomicBoolean(false)
     private val pendingRequestLines = ConcurrentLinkedQueue<String>()
+    private val pendingRequestLineCount = AtomicInteger(0)
+    private val pendingNetworkEntryCount = AtomicInteger(0)
+    @Volatile private var captureNativeRequests = false
     private val requestFlushScheduled = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val requestUrlSeen = LinkedHashSet<String>()
@@ -184,10 +190,10 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
-            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.javaScriptCanOpenWindowsAutomatically = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            settings.setSupportMultipleWindows(false)
+            settings.setSupportMultipleWindows(true)
             addJavascriptInterface(ConsoleBridge(
                 logSink = { line -> runOnUiThread { appendBounded(consoleLines, line, 500) } },
                 networkSink = { entry -> enqueueNetworkEntry(entry) },
@@ -203,9 +209,47 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
                 override fun onReceivedTitle(view: WebView?, title: String?) { pageTitle = title ?: "Untitled" }
+                override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
+                    val popup = WebView(this@MainActivity)
+                    popup.settings.javaScriptEnabled = true
+                    popup.settings.domStorageEnabled = true
+                    var routed = false
+                    fun routePopup(uri: Uri) {
+                        if (routed) return
+                        val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT)
+                        if (scheme != "http" && scheme != "https") return
+                        routed = true
+                        if (isGoogleOAuthUrl(uri)) openGoogleOAuthInBrowser(uri) else browser.loadUrl(uri.toString())
+                        popup.stopLoading()
+                        popup.post { popup.destroy() }
+                    }
+                    popup.webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            val target = request?.url ?: return false
+                            val scheme = target.scheme?.lowercase(java.util.Locale.ROOT)
+                            if (scheme != "http" && scheme != "https") return false
+                            routePopup(target)
+                            return true
+                        }
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                            if (!url.isNullOrBlank()) runCatching { Uri.parse(url) }.getOrNull()?.let(::routePopup)
+                        }
+                    }
+                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: run { popup.destroy(); return false }
+                    transport.webView = popup
+                    resultMsg?.sendToTarget()
+                    return true
+                }
             }
             webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val uri = request?.url ?: return false
+                    if (isGoogleOAuthUrl(uri)) {
+                        openGoogleOAuthInBrowser(uri)
+                        return true
+                    }
+                    return false
+                }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) { pageUrl = url ?: pageUrl }
                 override fun onPageFinished(view: WebView?, url: String?) {
                     pageUrl = url ?: pageUrl
@@ -217,7 +261,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                    request?.let {
+                    if (captureNativeRequests) request?.let {
                         val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
                             .take(12).joinToString(",")
                         val line = "${it.method} ${it.url} ${if (it.isForMainFrame) "[document]" else "[resource]"} headers=$safeHeaders"
@@ -226,7 +270,7 @@ class MainActivity : ComponentActivity() {
                     return null // Observe only; let WebView perform the actual request.
                 }
                 override fun onLoadResource(view: WebView?, url: String?) {
-                    if (url != null && requestUrlSeen.add(url)) {
+                    if (captureNativeRequests && url != null && requestUrlSeen.add(url)) {
                         if (requestUrlSeen.size > 1000) requestUrlSeen.remove(requestUrlSeen.first())
                         enqueueRequestLine("LOAD $url")
                     }
@@ -279,11 +323,17 @@ class MainActivity : ComponentActivity() {
 
     private fun enqueueNetworkEntry(entry: NetworkEntry) {
         pendingNetworkEntries.offer(entry)
+        if (pendingNetworkEntryCount.incrementAndGet() > 1000 && pendingNetworkEntries.poll() != null) {
+            pendingNetworkEntryCount.decrementAndGet()
+        }
         scheduleNetworkFlush()
     }
 
     private fun enqueueRequestLine(line: String) {
         pendingRequestLines.offer(line)
+        if (pendingRequestLineCount.incrementAndGet() > 500 && pendingRequestLines.poll() != null) {
+            pendingRequestLineCount.decrementAndGet()
+        }
         scheduleRequestFlush()
     }
 
@@ -293,6 +343,7 @@ class MainActivity : ComponentActivity() {
             var drained = 0
             while (drained < 100) {
                 val next = pendingRequestLines.poll() ?: break
+                pendingRequestLineCount.decrementAndGet()
                 appendBounded(requestLines, next, 500)
                 drained++
             }
@@ -306,6 +357,7 @@ class MainActivity : ComponentActivity() {
             var drained = 0
             while (drained < 80) {
                 val next = pendingNetworkEntries.poll() ?: break
+                pendingNetworkEntryCount.decrementAndGet()
                 appendBounded(networkEntries, next, 500)
                 drained++
             }
@@ -378,6 +430,7 @@ class MainActivity : ComponentActivity() {
         var address by remember { mutableStateOf(pageUrl) }
         LaunchedEffect(pageUrl) { address = pageUrl }
         LaunchedEffect(panel, pageUrl) {
+            captureNativeRequests = panel == "Network"
             if (panel == "Network" || panel == "Elements") {
                 browser.post { installPageInstrumentation(browser) }
             }
@@ -870,6 +923,21 @@ class MainActivity : ComponentActivity() {
         pendingHtmlSnapshot = null
         pendingSingleFileHtml = null
         super.onDestroy()
+    }
+
+    private fun isGoogleOAuthUrl(uri: Uri): Boolean {
+        val host = uri.host?.lowercase(java.util.Locale.ROOT) ?: return false
+        val path = uri.path.orEmpty().lowercase(java.util.Locale.ROOT)
+        return host == "accounts.google.com" ||
+            ((host == "google.com" || host.endsWith(".google.com")) &&
+                (path.startsWith("/o/oauth2") || path.startsWith("/signin/oauth") || path.startsWith("/servicelogin")))
+    }
+
+    private fun openGoogleOAuthInBrowser(uri: Uri) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            .onFailure {
+                android.widget.Toast.makeText(this, "无法打开系统浏览器：${it.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
     }
 
     private fun normalizeUrl(value: String): String {

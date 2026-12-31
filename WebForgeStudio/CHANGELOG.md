@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.3
+- Route Google OAuth authorization pages to the system browser instead of the embedded WebView, including sign-in popups; ordinary browsing remains in-app.
+- Collect native WebView request logs only while the Network panel is active, avoiding per-resource queue churn during normal browsing.
+- Bound pending request and page-network event queues to prevent memory growth on high-traffic pages.
+
 ## 1.5.2
 - Apply Android edge-to-edge system bars with safe-drawing insets so browser controls avoid status/navigation bars and display cutouts.
 - Define explicit dark-scheme foreground, container, outline and error colors; improve contrast for the address field, navigation actions and tool tabs.
