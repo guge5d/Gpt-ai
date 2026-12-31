@@ -222,7 +222,6 @@ class MainActivity : ComponentActivity() {
                           }
                         })();
                     """.trimIndent(), null)
-                    refreshPageDiagnostics(view)
                     if (queuedTaskId != null) {
                         val queuedId = queuedTaskId
                         queuedTaskId = null
@@ -345,6 +344,11 @@ class MainActivity : ComponentActivity() {
     @Composable private fun WebForgeApp() {
         var address by remember { mutableStateOf(pageUrl) }
         LaunchedEffect(pageUrl) { address = pageUrl }
+        LaunchedEffect(panel, pageUrl) {
+            if (panel == "Sources" || panel == "Elements") {
+                browser.post { refreshPageDiagnostics(browser) }
+            }
+        }
         val dark = Color(0xFF11131A)
         val tabs = listOf("Browser", "Elements", "Console", "Network", "Sources", "Archives")
         val submitAddress = {
