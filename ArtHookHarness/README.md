@@ -43,19 +43,13 @@
 
 ## 验证状态
 
-已做：
-- 五个依赖按锁定 commit 拉取成功
-- `native-lib.cpp` 对照上游真实头文件通过语法检查（宿主 clang + JDK jni.h）
-- `xdl.c` 包装层通过语法检查（使用占位 Android 头）
-- 记录器、后端、SelfTest 用 Kotlin JVM 编译；递归防护和异常透传冒烟测试通过
-- workflow YAML 可解析
-- JVM：清单解析、构造函数记录、URL 脱敏、不触发 DNS、不执行子类代码；采集器 2 个单测通过
-- `MainActivity` 和设备测试代码对 android.jar (API 23) 加 AndroidX 占位通过编译
-- Dobby `c82d31d` 在 Linux x86_64 与 arm64(qemu,4KB/16KB 页)实际执行 200 次 Hook/还原,结果全部正确。这是 glibc 环境,不等于 Android
+CI 运行 52960730031（提交 d536ecf，2026-12-31）：
+- arm64-v8a 与 x86_64 编译链接通过
+- API 30 / 34 / 36 x86_64 模拟器上两个设备测试均通过
+- API 34、36 日志：静态/实例方法、异常透传、4 线程 800 次调用、20 次装卸循环、框架方法 File.exists、13/13 个行为入口安装并卸载（API 30 的部分日志行缺失，以 JUnit 结果为准）
+- 行为演示只触发了文件写/读/删、DNS、进程启动；Socket、URL、DexClassLoader 等入口只验证了能安装
+- 采集器单测通过
 
-未做：
-- NDK 编译与链接、Gradle 构建
-- 任何模拟器或真机运行
+首次 CI 之后修掉的问题：Dobby 头文件循环包含、arm64 汇编链接重定位、`RecordingHooker` 为 private 导致调用时 `IllegalAccessError`。
 
-首次 CI 很可能暴露构建错误，属预期，把失败日志发回即可。风险最高处：NDK 30 能否经 sdkmanager 安装、libcxx Prefab 与 LSPlant 源码构建的配合、Dobby 在 Android NDK 下的编译。
-API 37（Android 17）未放入模拟器矩阵，只能靠真机自检。
+未验证：arm64 产物在任何 Android 设备上运行；Android 17；16KB 内存页真机。
