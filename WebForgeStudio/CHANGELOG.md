@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.2
+- Apply Android edge-to-edge system bars with safe-drawing insets so browser controls avoid status/navigation bars and display cutouts.
+- Define explicit dark-scheme foreground, container, outline and error colors; improve contrast for the address field, navigation actions and tool tabs.
+- Start page instrumentation only when Network or Elements diagnostics are requested instead of instrumenting every ordinary page load.
+- Reduce initial resource and mutation scans, and batch native WebView request/resource log updates to avoid per-request UI-thread churn.
+
 ## 1.5.1
 - Fix address-bar submission from both the Go button and the keyboard Go action; route plain-text queries to Bing search instead of treating them as failed URLs.
 - Use a width-adaptive navigation layout: horizontally scrollable tabs on phones and a persistent side rail on wider screens/tablets.
