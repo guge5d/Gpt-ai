@@ -126,10 +126,12 @@ class MainActivity : ComponentActivity() {
                 } else {
                     pcapImportStatus = "正在解析 PCAP…"
                     scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            contentResolver.openInputStream(uri)?.use { input ->
-                                PcapFileImporter.import(input, config, usageEventSink)
-                            } ?: error("无法打开所选 PCAP 文件。")
+                        val result = runCatching {
+                            withContext(Dispatchers.IO) {
+                                contentResolver.openInputStream(uri)?.use { input ->
+                                    PcapFileImporter.import(input, config, usageEventSink)
+                                } ?: error("无法打开所选 PCAP 文件。")
+                            }
                         }
                         pcapImportStatus = result.fold(
                             onSuccess = { summary -> "导入完成：读取 ${summary.packetsRead} 个包；网络事件 ${summary.networkEvents}；DNS 查询 ${summary.dnsEvents}；不支持/跳过 ${summary.unsupportedPackets}。" },
