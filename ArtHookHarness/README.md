@@ -52,4 +52,7 @@ CI 运行 52960730031（提交 d536ecf，2026-12-31）：
 
 首次 CI 之后修掉的问题：Dobby 头文件循环包含、arm64 汇编链接重定位、`RecordingHooker` 为 private 导致调用时 `IllegalAccessError`。
 
-未验证：arm64 产物在任何 Android 设备上运行；Android 17；16KB 内存页真机。
+真机（2026-12-31，HONOR ROD2-W09，Android 17 / API 37，arm64-v8a，4KB 页）：
+自检全部通过；行为演示 13/13 安装成功，记录 7 个事件（含演示自身写 selftest.log 的噪声），卸载成功。
+
+未验证：16KB 内存页真机；32 位进程；Socket / URL / DexClassLoader 等入口的实际触发。
