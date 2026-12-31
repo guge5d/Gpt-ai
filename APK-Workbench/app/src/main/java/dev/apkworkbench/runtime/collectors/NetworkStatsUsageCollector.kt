@@ -6,7 +6,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Handler
 import android.os.HandlerThread
-import android.os.Process
 import dev.apkworkbench.runtime.engine.Availability
 import dev.apkworkbench.runtime.engine.RuntimeCollector
 import dev.apkworkbench.runtime.engine.RuntimeEventSink
@@ -19,8 +18,8 @@ import dev.apkworkbench.runtime.model.RuntimeEventCategory
 import java.util.UUID
 
 /**
- * Samples OS aggregate network counters for the installed target application's UID.
- * It cannot identify hosts, sockets, packet contents, or traffic from an uninstalled APK.
+ * Samples OS-reported per-UID network history for an installed target package.
+ * Android returns coarse time buckets (typically hours), not live socket counters.
  */
 class NetworkStatsUsageCollector(context: Context) : RuntimeCollector {
     private val appContext = context.applicationContext
@@ -32,15 +31,17 @@ class NetworkStatsUsageCollector(context: Context) : RuntimeCollector {
     private var config: SandboxSessionConfig? = null
     private var sink: RuntimeEventSink? = null
     private var targetUid: Int? = null
-    private var previousTotals = mutableMapOf<Int, Totals>()
-    private val pollIntervalMs = 15_000L
+    private val previousBuckets = LinkedHashMap<String, Totals>()
+    private val diagnosticNetworks = mutableSetOf<Int>()
+    private val pollIntervalMs = 5L * 60L * 1000L
+    private val historyWindowMs = 24L * 60L * 60L * 1000L
 
     override fun capabilities(): List<SandboxCapability> = listOf(
         SandboxCapability(
             id = "network-stats-per-uid",
-            title = "系统按 UID 网络流量统计",
+            title = "系统按 UID 网络流量历史",
             availability = if (UsageAccess.hasAccess(appContext)) Availability.PARTIAL else Availability.UNAVAILABLE,
-            limitation = "需要 Usage Access；目标包必须已安装。系统只提供 UID 级聚合字节/包计数，不提供域名、连接明细或载荷。"
+            limitation = "需要 Usage Access；目标包必须已安装。系统按小时级时间桶提供 UID 聚合流量，不提供实时连接、域名或载荷。共享 UID 可能混入同 UID 其他应用的流量。"
         )
     )
 
@@ -52,7 +53,8 @@ class NetworkStatsUsageCollector(context: Context) : RuntimeCollector {
         this.config = config
         this.sink = eventSink
         targetUid = uid
-        previousTotals.clear()
+        previousBuckets.clear()
+        diagnosticNetworks.clear()
         worker = HandlerThread("apk-workbench-network-stats").also { it.start() }
         handler = Handler(worker!!.looper)
         active = true
@@ -69,7 +71,8 @@ class NetworkStatsUsageCollector(context: Context) : RuntimeCollector {
         config = null
         sink = null
         targetUid = null
-        previousTotals.clear()
+        previousBuckets.clear()
+        diagnosticNetworks.clear()
     }
 
     private val pollRunnable = object : Runnable {
@@ -88,63 +91,85 @@ class NetworkStatsUsageCollector(context: Context) : RuntimeCollector {
         listOf(ConnectivityManager.TYPE_WIFI, ConnectivityManager.TYPE_MOBILE).forEach { networkType ->
             runCatching {
                 val now = System.currentTimeMillis()
-                val start = (now - 60L * 60L * 1000L).coerceAtLeast(0L)
-                val totals = queryTotals(manager, networkType, start, now, uid)
-                val previous = previousTotals[networkType]
-                previousTotals[networkType] = totals
-                if (previous != null) {
-                    val delta = totals - previous
-                    if (delta.rxBytes > 0 || delta.txBytes > 0 || delta.rxPackets > 0 || delta.txPackets > 0) {
-                        eventSink.emit(
-                            RuntimeEvent(
-                                id = UUID.randomUUID().toString(),
-                                sessionId = session.sessionId,
-                                timestampEpochMs = now,
-                                category = RuntimeEventCategory.NETWORK,
-                                action = "uid_network_counters_delta",
-                                packageName = session.target.packageName,
-                                processId = null,
-                                threadId = null,
-                                subject = "uid:$uid",
-                                attributes = mapOf(
-                                    "networkType" to if (networkType == ConnectivityManager.TYPE_WIFI) "WIFI" else "MOBILE",
-                                    "rxBytes" to delta.rxBytes.toString(),
-                                    "txBytes" to delta.txBytes.toString(),
-                                    "rxPackets" to delta.rxPackets.toString(),
-                                    "txPackets" to delta.txPackets.toString(),
-                                    "uid" to uid.toString(),
-                                    "counterWindow" to "rolling_1h"
-                                ),
-                                collector = collectorId,
-                                coverage = ObservationCoverage.PARTIAL,
-                                confidence = ObservationConfidence.MEDIUM,
-                                note = "OS UID aggregate counter delta; does not identify remote hosts, individual sockets, packet payloads, or prove traffic originated from a sandbox guest."
+                val start = (now - historyWindowMs).coerceAtLeast(0L)
+                queryBuckets(manager, networkType, start, now, uid).forEach { (key, bucket) ->
+                    val current = Totals(bucket.rxBytes, bucket.txBytes, bucket.rxPackets, bucket.txPackets)
+                    val previous = previousBuckets.put(key, current)
+                    if (previous != null) {
+                        val delta = current - previous
+                        if (delta.hasTraffic()) {
+                            eventSink.emit(
+                                RuntimeEvent(
+                                    id = UUID.randomUUID().toString(),
+                                    sessionId = session.sessionId,
+                                    timestampEpochMs = now,
+                                    category = RuntimeEventCategory.NETWORK,
+                                    action = "uid_network_bucket_delta_observed",
+                                    packageName = session.target.packageName,
+                                    processId = null,
+                                    threadId = null,
+                                    subject = "uid:$uid",
+                                    attributes = mapOf(
+                                        "networkType" to if (networkType == ConnectivityManager.TYPE_WIFI) "WIFI" else "MOBILE",
+                                        "rxBytes" to delta.rxBytes.toString(),
+                                        "txBytes" to delta.txBytes.toString(),
+                                        "rxPackets" to delta.rxPackets.toString(),
+                                        "txPackets" to delta.txPackets.toString(),
+                                        "uid" to uid.toString(),
+                                        "bucketStartEpochMs" to bucket.startTimeStamp.toString(),
+                                        "bucketEndEpochMs" to bucket.endTimeStamp.toString(),
+                                        "samplingCadenceMs" to pollIntervalMs.toString(),
+                                        "granularity" to "os_time_bucket_not_realtime"
+                                    ),
+                                    collector = collectorId,
+                                    coverage = ObservationCoverage.PARTIAL,
+                                    confidence = ObservationConfidence.MEDIUM,
+                                    note = "Delta in an OS-reported per-UID time bucket. Bucket granularity is coarse (typically hours); this is not a five-minute traffic measurement and does not identify hosts, sockets, payloads, or guest-originated traffic."
+                                )
                             )
-                        )
+                        }
                     }
                 }
-            }.onFailure { error -> emitDiagnostic(networkType, error) }
+                diagnosticNetworks.remove(networkType)
+            }.onFailure { error ->
+                if (diagnosticNetworks.add(networkType)) emitDiagnostic(networkType, error)
+            }
+        }
+        while (previousBuckets.size > 512) {
+            previousBuckets.remove(previousBuckets.keys.first())
         }
     }
 
-    private fun queryTotals(
+    private fun queryBuckets(
         manager: NetworkStatsManager,
         networkType: Int,
         start: Long,
         end: Long,
         uid: Int
-    ): Totals {
-        var totals = Totals()
+    ): List<Pair<String, NetworkStats.Bucket>> {
+        val result = mutableListOf<Pair<String, NetworkStats.Bucket>>()
         @Suppress("DEPRECATION")
         val stats = manager.queryDetailsForUid(networkType, null, start, end, uid)
         stats.use {
             val bucket = NetworkStats.Bucket()
             while (it.hasNextBucket()) {
                 it.getNextBucket(bucket)
-                totals += Totals(bucket.rxBytes, bucket.txBytes, bucket.rxPackets, bucket.txPackets)
+                val copy = NetworkStats.Bucket().apply {
+                    setUid(bucket.uid)
+                    setTag(bucket.tag)
+                    setState(bucket.state)
+                    setStartTimeStamp(bucket.startTimeStamp)
+                    setEndTimeStamp(bucket.endTimeStamp)
+                    setRxBytes(bucket.rxBytes)
+                    setTxBytes(bucket.txBytes)
+                    setRxPackets(bucket.rxPackets)
+                    setTxPackets(bucket.txPackets)
+                }
+                val key = "$networkType:${bucket.startTimeStamp}:${bucket.endTimeStamp}:${bucket.tag}:${bucket.state}"
+                result += key to copy
             }
         }
-        return totals
+        return result
     }
 
     private fun emitDiagnostic(networkType: Int, error: Throwable) {
@@ -166,27 +191,24 @@ class NetworkStatsUsageCollector(context: Context) : RuntimeCollector {
                     collector = collectorId,
                     coverage = ObservationCoverage.DIRECT,
                     confidence = ObservationConfidence.HIGH,
-                    note = "The OS denied or failed this counter query; no network behavior is inferred."
+                    note = "The OS denied or failed this history query; no network behavior is inferred."
                 )
             )
         }
     }
 
     private data class Totals(
-        val rxBytes: Long = 0,
-        val txBytes: Long = 0,
-        val rxPackets: Long = 0,
-        val txPackets: Long = 0
+        val rxBytes: Long,
+        val txBytes: Long,
+        val rxPackets: Long,
+        val txPackets: Long
     ) {
-        operator fun plus(other: Totals) = Totals(
-            rxBytes + other.rxBytes, txBytes + other.txBytes,
-            rxPackets + other.rxPackets, txPackets + other.txPackets
-        )
         operator fun minus(other: Totals) = Totals(
             (rxBytes - other.rxBytes).coerceAtLeast(0),
             (txBytes - other.txBytes).coerceAtLeast(0),
             (rxPackets - other.rxPackets).coerceAtLeast(0),
             (txPackets - other.txPackets).coerceAtLeast(0)
         )
+        fun hasTraffic() = rxBytes > 0 || txBytes > 0 || rxPackets > 0 || txPackets > 0
     }
 }
