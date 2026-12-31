@@ -82,6 +82,9 @@ class MainActivity : ComponentActivity() {
     private var networkSearch by mutableStateOf("")
     private var networkFilter by mutableStateOf("ALL")
     private var selectedNetworkEntry by mutableStateOf<NetworkEntry?>(null)
+    private val popupWindows = mutableStateListOf<WebView>()
+    private var popupUrl by mutableStateOf("")
+    private var popupTitle by mutableStateOf("新窗口")
     private val selectedElementLines = mutableStateListOf<String>()
     private var sourceQuery by mutableStateOf("")
     private var selectedElementSelector by mutableStateOf("")
@@ -209,46 +212,16 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
                 override fun onReceivedTitle(view: WebView?, title: String?) { pageTitle = title ?: "Untitled" }
-                override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
-                    val popup = WebView(this@MainActivity)
-                    popup.settings.javaScriptEnabled = true
-                    popup.settings.domStorageEnabled = true
-                    var routed = false
-                    fun routePopup(uri: Uri) {
-                        if (routed) return
-                        val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT)
-                        if (scheme != "http" && scheme != "https") return
-                        routed = true
-                        if (isGoogleOAuthUrl(uri)) openGoogleOAuthInBrowser(uri) else browser.loadUrl(uri.toString())
-                        popup.stopLoading()
-                        popup.post { popup.destroy() }
-                    }
-                    popup.webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                            val target = request?.url ?: return false
-                            val scheme = target.scheme?.lowercase(java.util.Locale.ROOT)
-                            if (scheme != "http" && scheme != "https") return false
-                            routePopup(target)
-                            return true
-                        }
-                        override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                            if (!url.isNullOrBlank()) runCatching { Uri.parse(url) }.getOrNull()?.let(::routePopup)
-                        }
-                    }
-                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: run { popup.destroy(); return false }
-                    transport.webView = popup
-                    resultMsg?.sendToTarget()
-                    return true
+                override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean =
+                    createPopupWindow(isUserGesture, resultMsg)
+                override fun onCloseWindow(window: WebView?) {
+                    window?.let(::closePopupWindow)
                 }
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
-                    if (isGoogleOAuthUrl(uri)) {
-                        openGoogleOAuthInBrowser(uri)
-                        return true
-                    }
-                    return false
+                    return handleExternalNavigation(uri)
                 }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) { pageUrl = url ?: pageUrl }
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -428,7 +401,10 @@ class MainActivity : ComponentActivity() {
 
     @Composable private fun WebForgeApp() {
         var address by remember { mutableStateOf(pageUrl) }
-        LaunchedEffect(pageUrl) { address = pageUrl }
+        LaunchedEffect(pageUrl) { if (popupWindows.isEmpty()) address = pageUrl }
+        LaunchedEffect(popupUrl, popupWindows.size) {
+            address = if (popupWindows.isNotEmpty()) popupUrl.ifBlank { "about:blank" } else pageUrl
+        }
         LaunchedEffect(panel, pageUrl) {
             captureNativeRequests = panel == "Network"
             if (panel == "Network" || panel == "Elements") {
@@ -515,9 +491,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        FilledTonalIconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoBack() == true) active.goBack() }) { Icon(Icons.Default.ArrowBack, "Back") }
-                        FilledTonalIconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoForward() == true) active.goForward() }) { Icon(Icons.Default.ArrowForward, "Forward") }
-                        FilledTonalIconButton(onClick = { (if (offlinePreviewUrl != null) previewWebView else browser)?.reload() }) { Icon(Icons.Default.Refresh, "Reload") }
+                        FilledTonalIconButton(onClick = {
+                            val active = activeWebView()
+                            if (active?.canGoBack() == true) active.goBack()
+                            else if (popupWindows.isNotEmpty()) closePopupWindow(popupWindows.last())
+                        }) { Icon(Icons.Default.ArrowBack, "Back / Close popup") }
+                        FilledTonalIconButton(onClick = { activeWebView()?.takeIf { it.canGoForward() }?.goForward() }) { Icon(Icons.Default.ArrowForward, "Forward") }
+                        FilledTonalIconButton(onClick = { activeWebView()?.reload() }) { Icon(Icons.Default.Refresh, "Reload") }
                         FilledTonalIconButton(onClick = { panel = "Console" }) { Icon(Icons.Default.Terminal, "Console") }
                         FilledTonalIconButton(onClick = { startArchive() }) { Icon(Icons.Default.Archive, "Archive") }
                     }
@@ -529,7 +509,29 @@ class MainActivity : ComponentActivity() {
     @Composable private fun BrowserOrPanel(dark: Color, modifier: Modifier = Modifier) {
         if (panel == "Browser") {
             if (offlinePreviewUrl == null) {
-                AndroidView(factory = { browser }, modifier = modifier)
+                Box(modifier) {
+                    AndroidView(factory = { browser }, modifier = Modifier.fillMaxSize())
+                    if (popupWindows.isNotEmpty()) {
+                        Column(Modifier.fillMaxSize().background(dark)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(popupTitle, color = Color(0xFFF0F2F8), maxLines = 1)
+                                    Text(popupUrl, color = Color(0xFFB9C2D3), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                }
+                                TextButton(onClick = { closePopupWindow(popupWindows.last()) }) { Text("关闭窗口") }
+                            }
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                popupWindows.forEachIndexed { index, popup ->
+                                    AndroidView(
+                                        factory = { popup },
+                                        update = { it.visibility = if (index == popupWindows.lastIndex) android.view.View.VISIBLE else android.view.View.INVISIBLE },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             } else {
                 Column(modifier) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -918,6 +920,7 @@ class MainActivity : ComponentActivity() {
         archiveTaskControl?.cancel()
         if (::browser.isInitialized) { browser.stopLoading(); browser.webChromeClient = null; browser.webViewClient = WebViewClient(); browser.destroy() }
         previewWebView?.let { it.stopLoading(); it.destroy() }
+        while (popupWindows.isNotEmpty()) closePopupWindow(popupWindows.last())
         pendingMhtmlFile?.delete()
         pendingMhtmlFile = null
         pendingHtmlSnapshot = null
@@ -925,18 +928,105 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun isGoogleOAuthUrl(uri: Uri): Boolean {
-        val host = uri.host?.lowercase(java.util.Locale.ROOT) ?: return false
-        val path = uri.path.orEmpty().lowercase(java.util.Locale.ROOT)
-        return host == "accounts.google.com" ||
-            ((host == "google.com" || host.endsWith(".google.com")) &&
-                (path.startsWith("/o/oauth2") || path.startsWith("/signin/oauth") || path.startsWith("/servicelogin")))
+    private fun activeWebView(): WebView? =
+        popupWindows.lastOrNull() ?: if (offlinePreviewUrl != null) previewWebView else if (::browser.isInitialized) browser else null
+
+    private fun createPopupWindow(isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
+        if (!isUserGesture || popupWindows.size >= 4) return false
+        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+        val popup = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
+            settings.javaScriptCanOpenWindowsAutomatically = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.setSupportMultipleWindows(true)
+        }
+        popup.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                return handleExternalNavigation(uri)
+            }
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                popupUrl = url.orEmpty()
+            }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                popupUrl = url ?: popupUrl
+            }
+        }
+        popup.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean =
+                createPopupWindow(isUserGesture, resultMsg)
+            override fun onCloseWindow(window: WebView?) {
+                window?.let(::closePopupWindow)
+            }
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                popupTitle = title?.take(160) ?: "新窗口"
+            }
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                appendBounded(consoleLines, message.messageLevel().toString() + ": " + message.message() + " (" + message.sourceId() + ":" + message.lineNumber() + ")", 500)
+                return true
+            }
+        }
+        popupWindows.add(popup)
+        popupTitle = "新窗口"
+        popupUrl = "about:blank"
+        transport.webView = popup
+        resultMsg.sendToTarget()
+        return true
+    }
+
+    private fun closePopupWindow(window: WebView) {
+        val index = popupWindows.indexOf(window)
+        if (index < 0) return
+        for (i in popupWindows.lastIndex downTo index) {
+            val closing = popupWindows.removeAt(i)
+            runCatching { closing.stopLoading(); closing.webChromeClient = null; closing.webViewClient = WebViewClient(); closing.destroy() }
+        }
+        val parent = popupWindows.lastOrNull()
+        popupUrl = parent?.url ?: browser.url ?: pageUrl
+        popupTitle = parent?.title ?: pageTitle
+    }
+
+    private fun handleExternalNavigation(uri: Uri): Boolean {
+        if (GoogleOAuthUrlPolicy.isGoogleAuthorizationUrl(uri.toString())) {
+            openGoogleOAuthInBrowser(uri)
+            return true
+        }
+        return when (uri.scheme?.lowercase(java.util.Locale.ROOT)) {
+            "http", "https" -> false
+            "intent" -> {
+                runCatching {
+                    val intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).apply {
+                        component = null
+                        addCategory(Intent.CATEGORY_BROWSABLE)
+                    }
+                    try {
+                        startActivity(intent)
+                    } catch (missing: android.content.ActivityNotFoundException) {
+                        val fallback = intent.getStringExtra("browser_fallback_url")
+                        if (!fallback.isNullOrBlank()) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallback)))
+                        else throw missing
+                    }
+                }.onFailure {
+                    android.widget.Toast.makeText(this, "无法打开外部应用链接：" + it.message, android.widget.Toast.LENGTH_LONG).show()
+                }
+                true
+            }
+            "mailto", "tel", "sms", "smsto", "geo", "market" -> {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    .onFailure { android.widget.Toast.makeText(this, "无法处理此链接：" + it.message, android.widget.Toast.LENGTH_LONG).show() }
+                true
+            }
+            else -> true
+        }
     }
 
     private fun openGoogleOAuthInBrowser(uri: Uri) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
             .onFailure {
-                android.widget.Toast.makeText(this, "无法打开系统浏览器：${it.message}", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, "无法打开系统浏览器：" + it.message, android.widget.Toast.LENGTH_LONG).show()
             }
     }
 
