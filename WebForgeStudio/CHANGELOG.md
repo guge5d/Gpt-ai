@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.1
+- Fix address-bar submission from both the Go button and the keyboard Go action; route plain-text queries to Bing search instead of treating them as failed URLs.
+- Use a width-adaptive navigation layout: horizontally scrollable tabs on phones and a persistent side rail on wider screens/tablets.
+- Preserve the browser activity across orientation and screen-size configuration changes.
+- Defer expensive DOM snapshots until Sources or Elements is opened; bound DOM traversal and mutation scanning.
+- Batch Network-panel events to reduce main-thread recomposition pressure and deduplicate native resource log entries.
+
 ## 1.5.0
 - Normalize discovered HTTP(S) resource URLs by stripping fragments before deduplication.
 - Keep the bounded 2,500-entry URL queue and its deduplication set synchronized during eviction.
