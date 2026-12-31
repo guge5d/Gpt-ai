@@ -25,6 +25,7 @@ import dev.apkworkbench.runtime.engine.RuntimeHostProfile
 import dev.apkworkbench.runtime.engine.SandboxSessionConfig
 import dev.apkworkbench.runtime.collectors.UsageAccess
 import dev.apkworkbench.runtime.collectors.UsageStatsUsageCollector
+import dev.apkworkbench.runtime.collectors.NetworkStatsUsageCollector
 import dev.apkworkbench.runtime.store.DatabaseRuntimeEventSink
 import dev.apkworkbench.runtime.store.RuntimeEventDatabase
 import dev.apkworkbench.runtime.engine.RuntimeCompatibility
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
         var sandboxSessions by remember { mutableStateOf<List<StoredSandboxSession>>(emptyList()) }
         var activeSandboxConfig by remember { mutableStateOf<SandboxSessionConfig?>(null) }
         var usageCollectionStatus by remember { mutableStateOf("UsageStats 尚未启动。") }
+        var networkCollectionStatus by remember { mutableStateOf("NetworkStats 尚未启动。") }
         var usageEvents by remember { mutableStateOf(emptyList<dev.apkworkbench.runtime.model.RuntimeEvent>()) }
         var entries by remember { mutableStateOf<List<String>>(emptyList()) }
         var report by remember { mutableStateOf("选择一个 APK、DEX、JSON 或 XML 文件开始分析。") }
@@ -91,10 +93,11 @@ class MainActivity : ComponentActivity() {
         val endpointStatus = remember { mutableStateMapOf<String, String>() }
         val scope = rememberCoroutineScope()
         val usageCollector = remember { UsageStatsUsageCollector(applicationContext) }
+        val networkStatsCollector = remember { NetworkStatsUsageCollector(applicationContext) }
         val runtimeEventDatabase = remember { RuntimeEventDatabase(applicationContext) }
         val usageEventSink = remember { DatabaseRuntimeEventSink(runtimeEventDatabase) }
-        DisposableEffect(usageCollector) {
-            onDispose { usageCollector.stop() }
+        DisposableEffect(usageCollector, networkStatsCollector) {
+            onDispose { usageCollector.stop(); networkStatsCollector.stop() }
         }
         val outputSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination: Uri? ->
             val source = pendingOutput
@@ -223,13 +226,45 @@ class MainActivity : ComponentActivity() {
                                 if (config != null) scope.launch {
                                     usageEvents = withContext(Dispatchers.IO) {
                                         SandboxSessionManager(this@MainActivity).listEvents(config.sessionId, 500)
-                                            .filter { it.collector == "android-usage-stats" }
+                                            .filter { it.collector == "android-usage-stats" || it.collector == "android-network-stats" }
                                     }
                                 }
                             }, enabled = activeSandboxConfig != null) { Text("刷新采集事件") }
                         }
                         Text(usageCollectionStatus, style = MaterialTheme.typography.bodySmall)
-                        Text("说明：UsageStats 只记录系统可见的已安装目标包前后台活动事件，不提供 PID、网络载荷或方法调用，也不证明 APK 已在虚拟机中执行。", style = MaterialTheme.typography.bodySmall)
+                        Divider()
+                        Text("NetworkStats · UID 网络流量", style = MaterialTheme.typography.titleSmall)
+                        Text("仅统计已安装目标包 UID 的系统聚合流量，不提供域名、连接或载荷信息。", style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    val config = activeSandboxConfig
+                                    if (config == null) {
+                                        networkCollectionStatus = "请先创建会话。"
+                                    } else if (!UsageAccess.hasAccess(this@MainActivity)) {
+                                        startActivity(UsageAccess.settingsIntent())
+                                        networkCollectionStatus = "尚未授权 Usage Access；授权后再次点击。"
+                                    } else {
+                                        val result = networkStatsCollector.start(config, usageEventSink)
+                                        networkCollectionStatus = result.fold(
+                                            onSuccess = { "NetworkStats 采集已启动；按 UID 汇总 Wi-Fi/移动网络计数。" },
+                                            onFailure = { "启动失败：" + (it.message ?: it.javaClass.simpleName) }
+                                        )
+                                    }
+                                },
+                                enabled = activeSandboxConfig != null
+                            ) { Text("开始网络统计") }
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) { networkStatsCollector.stop() }
+                                    networkCollectionStatus = result.fold(
+                                        onSuccess = { "NetworkStats 采集已停止。" },
+                                        onFailure = { "停止失败：" + (it.message ?: it.javaClass.simpleName) }
+                                    )
+                                }
+                            }) { Text("停止网络统计") }
+                        }
+                        Text(networkCollectionStatus, style = MaterialTheme.typography.bodySmall)                        Text("说明：UsageStats 只记录系统可见的已安装目标包前后台活动事件，不提供 PID、网络载荷或方法调用，也不证明 APK 已在虚拟机中执行。", style = MaterialTheme.typography.bodySmall)
                         usageEvents.takeLast(10).reversed().forEach { event ->
                             Text(
                                 "${event.action} · ${event.subject ?: event.packageName ?: "未知目标"}\n${event.timestampEpochMs} · ${event.collector}",
