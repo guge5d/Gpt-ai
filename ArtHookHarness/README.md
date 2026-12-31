@@ -25,6 +25,7 @@
 | Dobby 加 `EXCLUDE_FROM_ALL` | 不构建用不到的动态库 |
 | Dobby 换为 `c82d31d` | 原提交 `5dfc854` 的 `ProcessRuntime.cc` 引用不存在的字段,无法编译 |
 | `scripts/dobby-android.patch` | Dobby 在 Android 下头文件循环包含，`OSMemory` 未声明（首次 CI 发现） |
+| 链接加 `-Wl,-Bsymbolic`，Gradle 只构建 `arttrace` | Dobby arm64 汇编的重定位否则链接失败 |
 | x86_64 增加汇编预处理参数 | 否则 arm64 汇编文件被原样汇编而失败 |
 | 移除 armeabi-v7a | 新旧两个 Dobby 提交的 32 位 ARM 均不能编译 |
 | 依赖改为脚本按固定 commit 拉取 | 原 `.gitmodules` 路径绑定完整仓库 |

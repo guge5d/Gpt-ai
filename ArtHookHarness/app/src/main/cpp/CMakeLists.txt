@@ -80,6 +80,10 @@ target_link_libraries(arttrace PRIVATE
     dl
 )
 
+# Dobby's arm64 assembly addresses common_closure_bridge_handler directly, and that
+# symbol has default visibility, so it must bind inside this library.
+target_link_options(arttrace PRIVATE "-Wl,-Bsymbolic")
+
 # Match xDL's upstream 16 KiB maximum-page-size link setting on 64-bit ABIs.
 if (ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64")
     target_link_options(arttrace PRIVATE "-Wl,-z,max-page-size=16384")
