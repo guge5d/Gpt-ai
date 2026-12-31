@@ -233,8 +233,16 @@ class MainActivity : ComponentActivity() {
                     if (panel == "Network" || panel == "Elements") installPageInstrumentation(view)
                     if (queuedTaskId != null && view === browser) {
                         val queuedId = queuedTaskId
-                        queuedTaskId = null
-                        view?.postDelayed({ if (!archiveTaskRunning && queuedId != null) startArchive(queuedId, browser) }, 500)
+                        val queuedTask = queuedId?.let { id -> taskStore.list().firstOrNull { it.id == id } }
+                        if (queuedTask == null) {
+                            queuedTaskId = null
+                        } else if (url == queuedTask.pageUrl) {
+                            queuedTaskId = null
+                            view?.postDelayed({
+                                if (!archiveTaskRunning && browser.url == queuedTask.pageUrl) startArchive(queuedTask.id, browser)
+                                else if (!archiveTaskRunning) archiveProgress = "队列任务页面已变化，任务保留待运行：${queuedTask.pageUrl}"
+                            }, 500)
+                        }
                     }
                 }
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
@@ -688,6 +696,11 @@ class MainActivity : ComponentActivity() {
         if (archiveTaskRunning) return
         val targetView = sourceView ?: activeWebView() ?: browser
         val url = targetView.url?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return
+        val queuedTask = existingTaskId?.let { id -> taskStore.list().firstOrNull { it.id == id } }
+        if (existingTaskId != null && (queuedTask == null || queuedTask.pageUrl != url)) {
+            archiveProgress = "归档目标已变化，已阻止错误页面归档"
+            return
+        }
         val collector = WebArchiveCollector(this@MainActivity)
         val control = ArchiveTaskControl()
         archiveTaskControl = control
