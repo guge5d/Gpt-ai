@@ -10,8 +10,8 @@ android {
         applicationId = "dev.apkworkbench"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.3.0"
+        versionCode = 3
+        versionName = "0.4.0-runtime"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -32,5 +32,6 @@ dependencies {
     implementation("org.json:json:20240303")
     implementation("net.dongliu:apk-parser:2.6.10")
     implementation("com.android.tools.build:apksig:8.7.3")
+    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

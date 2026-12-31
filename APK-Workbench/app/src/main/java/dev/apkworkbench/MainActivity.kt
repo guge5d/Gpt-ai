@@ -21,6 +21,18 @@ import org.json.JSONObject
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.io.File
+import dev.apkworkbench.runtime.engine.RuntimeHostProfile
+import dev.apkworkbench.runtime.engine.SandboxSessionConfig
+import dev.apkworkbench.runtime.collectors.UsageAccess
+import dev.apkworkbench.runtime.collectors.UsageStatsUsageCollector
+import dev.apkworkbench.runtime.collectors.NetworkStatsUsageCollector
+import dev.apkworkbench.runtime.collectors.PcapFileImporter
+import dev.apkworkbench.runtime.store.DatabaseRuntimeEventSink
+import dev.apkworkbench.runtime.store.RuntimeEventDatabase
+import dev.apkworkbench.runtime.engine.RuntimeCompatibility
+import dev.apkworkbench.runtime.importer.ApkImportInspector
+import dev.apkworkbench.runtime.session.SandboxSessionManager
+import dev.apkworkbench.runtime.store.StoredSandboxSession
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,6 +44,13 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun WorkbenchScreen() {
         var selectedName by remember { mutableStateOf("尚未打开 APK") }
+        var sandboxStatus by remember { mutableStateOf("尚未创建分析会话。") }
+        var sandboxSessions by remember { mutableStateOf<List<StoredSandboxSession>>(emptyList()) }
+        var activeSandboxConfig by remember { mutableStateOf<SandboxSessionConfig?>(null) }
+        var usageCollectionStatus by remember { mutableStateOf("UsageStats 尚未启动。") }
+        var networkCollectionStatus by remember { mutableStateOf("NetworkStats 尚未启动。") }
+        var pcapImportStatus by remember { mutableStateOf("尚未导入 PCAP 文件。") }
+        var usageEvents by remember { mutableStateOf(emptyList<dev.apkworkbench.runtime.model.RuntimeEvent>()) }
         var entries by remember { mutableStateOf<List<String>>(emptyList()) }
         var report by remember { mutableStateOf("选择一个 APK、DEX、JSON 或 XML 文件开始分析。") }
         var endpoints by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -75,6 +94,13 @@ class MainActivity : ComponentActivity() {
         )
         val endpointStatus = remember { mutableStateMapOf<String, String>() }
         val scope = rememberCoroutineScope()
+        val usageCollector = remember { UsageStatsUsageCollector(applicationContext) }
+        val networkStatsCollector = remember { NetworkStatsUsageCollector(applicationContext) }
+        val runtimeEventDatabase = remember { RuntimeEventDatabase(applicationContext) }
+        val usageEventSink = remember { DatabaseRuntimeEventSink(runtimeEventDatabase) }
+        DisposableEffect(usageCollector, networkStatsCollector) {
+            onDispose { usageCollector.stop(); networkStatsCollector.stop() }
+        }
         val outputSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination: Uri? ->
             val source = pendingOutput
             if (destination != null && source != null) {
@@ -90,6 +116,29 @@ class MainActivity : ComponentActivity() {
                     contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 keyStoreUri = uri
+            }
+        }
+        val pcapPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            val config = activeSandboxConfig
+            if (uri != null) {
+                if (config == null) {
+                    pcapImportStatus = "请先创建分析会话，再导入 PCAP。"
+                } else {
+                    pcapImportStatus = "正在解析 PCAP…"
+                    scope.launch {
+                        val result = runCatching {
+                            withContext(Dispatchers.IO) {
+                                contentResolver.openInputStream(uri)?.use { input ->
+                                    PcapFileImporter.import(input, config, usageEventSink)
+                                } ?: error("无法打开所选 PCAP 文件。")
+                            }
+                        }
+                        pcapImportStatus = result.fold(
+                            onSuccess = { summary -> "导入完成：读取 ${summary.packetsRead} 个包；网络事件 ${summary.networkEvents}；DNS 查询 ${summary.dnsEvents}；不支持/跳过 ${summary.unsupportedPackets}。" },
+                            onFailure = { error -> "导入失败：" + (error.message ?: error.javaClass.simpleName) }
+                        )
+                    }
+                }
             }
         }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -118,6 +167,154 @@ class MainActivity : ComponentActivity() {
                 Text("离线 Android 应用与游戏资源分析器", style = MaterialTheme.typography.titleMedium)
                 Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("打开文件") }
                 Text(selectedName, style = MaterialTheme.typography.titleSmall)
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("动态分析沙箱 · 会话准备", style = MaterialTheme.typography.titleMedium)
+                        Text("将选中的 APK 复制到应用私有会话目录，校验 SHA-256 并建立事件数据库记录。当前阶段不会执行目标 APK。", style = MaterialTheme.typography.bodySmall)
+                        Button(
+                            onClick = {
+                                val uri = importedUri
+                                if (uri == null) {
+                                    sandboxStatus = "请先选择一个 APK 文件。"
+                                } else {
+                                    busy = true
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val imported = ApkImportInspector(this@MainActivity).import(uri).getOrThrow()
+                                                try {
+                                                    SandboxSessionManager(this@MainActivity).create(
+                                                        imported.localApk,
+                                                        imported.target,
+                                                        networkEnabled = false
+                                                    ).getOrThrow()
+                                                } finally {
+                                                    imported.localApk.delete()
+                                                }
+                                            }
+                                        }
+                                        sandboxStatus = result.fold(
+                                            onSuccess = {
+                                                activeSandboxConfig = it.config
+                                                val host = RuntimeHostProfile.capture(this@MainActivity)
+                                                val abi = RuntimeCompatibility.assess(host, it.config.target.supportedAbis)
+                                                "会话已创建：${it.config.sessionId}\n目标包：${it.config.target.packageName}\nSHA-256：${it.config.target.apkSha256}\n主机：${host.manufacturer} ${host.model} · API ${host.sdkInt}\n进程：${if (host.is64BitProcess) "64-bit" else "32-bit"} · ABI：${host.supportedAbis.joinToString()}\n目标 ABI 匹配：${abi.abiCompatibility}\n${abi.warnings.joinToString("\n")}\n网络：默认关闭。尚未启动虚拟化引擎。"
+                                            },
+                                            onFailure = { "创建失败：${it.message ?: it.javaClass.simpleName}" }
+                                        )
+                                        sandboxSessions = withContext(Dispatchers.IO) {
+                                            SandboxSessionManager(this@MainActivity).listSessions()
+                                        }
+                                        busy = false
+                                    }
+                                }
+                            },
+                            enabled = !busy && importedUri != null
+                        ) { Text("导入并创建虚拟会话") }
+                        Text(sandboxStatus, style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                startActivity(UsageAccess.settingsIntent())
+                                usageCollectionStatus = "已打开系统 Usage Access 设置；授权后返回并再次点击开始采集。"
+                            }) { Text("授权 Usage Access") }
+                            Button(
+                                onClick = {
+                                    val config = activeSandboxConfig
+                                    if (config == null) {
+                                        usageCollectionStatus = "请先导入 APK 并创建会话。"
+                                    } else if (!UsageAccess.hasAccess(this@MainActivity)) {
+                                        startActivity(UsageAccess.settingsIntent())
+                                        usageCollectionStatus = "尚未授权 Usage Access；请在系统设置中授权后再次点击。"
+                                    } else {
+                                        val result = usageCollector.start(config, usageEventSink)
+                                        usageCollectionStatus = result.fold(
+                                            onSuccess = { "UsageStats 采集已启动：仅观察系统报告的目标包活动可见性事件。" },
+                                            onFailure = { "启动失败：${it.message ?: it.javaClass.simpleName}" }
+                                        )
+                                    }
+                                },
+                                enabled = activeSandboxConfig != null
+                            ) { Text("开始采集") }
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) { usageCollector.stop() }
+                                    usageCollectionStatus = result.fold(
+                                        onSuccess = { "UsageStats 采集已停止。" },
+                                        onFailure = { "停止失败：${it.message ?: it.javaClass.simpleName}" }
+                                    )
+                                }
+                            }) { Text("停止") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                val config = activeSandboxConfig
+                                if (config != null) scope.launch {
+                                    usageEvents = withContext(Dispatchers.IO) {
+                                        SandboxSessionManager(this@MainActivity).listEvents(config.sessionId, 500)
+                                            .filter { it.collector == "android-usage-stats" || it.collector == "android-network-stats" || it.collector == "pcap-file-import" }
+                                    }
+                                }
+                            }, enabled = activeSandboxConfig != null) { Text("刷新采集事件") }
+                        }
+                        Text(usageCollectionStatus, style = MaterialTheme.typography.bodySmall)
+                        Divider()
+                        Text("NetworkStats · UID 网络流量", style = MaterialTheme.typography.titleSmall)
+                        Text("仅统计已安装目标包 UID 的系统聚合流量，不提供域名、连接或载荷信息。", style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    val config = activeSandboxConfig
+                                    if (config == null) {
+                                        networkCollectionStatus = "请先创建会话。"
+                                    } else if (!UsageAccess.hasAccess(this@MainActivity)) {
+                                        startActivity(UsageAccess.settingsIntent())
+                                        networkCollectionStatus = "尚未授权 Usage Access；授权后再次点击。"
+                                    } else {
+                                        val result = networkStatsCollector.start(config, usageEventSink)
+                                        networkCollectionStatus = result.fold(
+                                            onSuccess = { "NetworkStats 采集已启动；按 UID 汇总 Wi-Fi/移动网络计数。" },
+                                            onFailure = { "启动失败：" + (it.message ?: it.javaClass.simpleName) }
+                                        )
+                                    }
+                                },
+                                enabled = activeSandboxConfig != null
+                            ) { Text("开始网络统计") }
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) { networkStatsCollector.stop() }
+                                    networkCollectionStatus = result.fold(
+                                        onSuccess = { "NetworkStats 采集已停止。" },
+                                        onFailure = { "停止失败：" + (it.message ?: it.javaClass.simpleName) }
+                                    )
+                                }
+                            }) { Text("停止网络统计") }
+                        }
+                        Text(networkCollectionStatus, style = MaterialTheme.typography.bodySmall)
+                        Divider()
+                        Text("PCAP 文件导入 · 离线包元数据", style = MaterialTheme.typography.titleSmall)
+                        Text("选择已有抓包文件，解析 Ethernet / IPv4 / IPv6 / TCP / UDP 与 DNS 查询元数据；不保留载荷，也不把抓包自动归因给目标 APK。当前仅支持经典 PCAP，不支持 PCAPNG。", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { pcapPicker.launch(arrayOf("*/*")) }, enabled = activeSandboxConfig != null && !busy) { Text("导入 PCAP 文件") }
+                        Text(pcapImportStatus, style = MaterialTheme.typography.bodySmall)
+                        
+                        Text("说明：UsageStats 只记录系统可见的已安装目标包前后台活动事件；NetworkStats 是 UID 级系统历史统计；PCAP 事件来自用户导入的抓包文件。三者均不证明 APK 已在虚拟机中执行。", style = MaterialTheme.typography.bodySmall)
+                        usageEvents.takeLast(10).reversed().forEach { event ->
+                            Text(
+                                "${event.action} · ${event.subject ?: event.packageName ?: "未知目标"}\n${event.timestampEpochMs} · ${event.collector}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (sandboxSessions.isNotEmpty()) {
+                            Text("历史会话 · ${sandboxSessions.size}", style = MaterialTheme.typography.titleSmall)
+                            sandboxSessions.take(5).forEach { session ->
+                                Text(
+                                    "${session.packageName} · ${session.state.name}\n${session.sessionId}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                }
+                UnifiedEvidencePanel(context = this@MainActivity, selectedApkName = selectedName, staticReport = report, endpoints = endpoints)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Card(Modifier.fillMaxWidth()) { Text(report, Modifier.padding(12.dp)) }
 
