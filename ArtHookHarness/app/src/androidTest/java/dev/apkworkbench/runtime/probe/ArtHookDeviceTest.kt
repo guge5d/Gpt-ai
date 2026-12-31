@@ -25,8 +25,8 @@ class ArtHookDeviceTest {
     @Test
     fun zBehaviourHooksInstallAndRestore() {
         val lines = StringBuilder()
-        val dir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
-        val ok = SelfTest.runBehavior(dir) { line ->
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val ok = SelfTest.runBehavior(context.cacheDir, context.packageCodePath) { line ->
             lines.appendLine(line)
             Log.i("ArtHookSelfTest", line)
         }

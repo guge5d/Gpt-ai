@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Loopback socket in the behaviour demo only. Harness, not the sandbox. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="ArtHook自检" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity android:name="dev.apkworkbench.runtime.probe.MainActivity" android:exported="true">
             <intent-filter>

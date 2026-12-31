@@ -25,6 +25,9 @@ jobs:
         run: bash scripts/fetch-deps.sh
       - working-directory: ArtHookHarness
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Check 16 KB page alignment
+        working-directory: ArtHookHarness
+        run: bash scripts/check-16k.sh app/build/outputs/apk/debug/app-debug.apk "$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
       - uses: actions/upload-artifact@v4
         with:
           name: arthook-apks

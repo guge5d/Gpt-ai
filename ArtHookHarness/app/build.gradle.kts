@@ -12,8 +12,8 @@ android {
         applicationId = "dev.apkworkbench.harness"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "stage4"
+        versionCode = 2
+        versionName = "stage4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild {

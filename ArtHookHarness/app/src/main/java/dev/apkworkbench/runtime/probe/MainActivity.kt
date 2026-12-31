@@ -11,6 +11,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.apkworkbench.runtime.systemapi.ArtTrace
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.concurrent.thread
@@ -39,9 +40,12 @@ class MainActivity : Activity() {
             file.delete()
             thread {
                 fun log(line: String) {
-                    FileOutputStream(file, true).use {
-                        it.write((line + "\n").toByteArray())
-                        it.fd.sync()
+                    // The harness's own log must not appear as observed behaviour.
+                    ArtTrace.untraced {
+                        FileOutputStream(file, true).use {
+                            it.write((line + "\n").toByteArray())
+                            it.fd.sync()
+                        }
                     }
                     runOnUiThread { output.append(line + "\n") }
                 }
@@ -55,7 +59,7 @@ class MainActivity : Activity() {
             }
         }
         run.setOnClickListener { start { log -> SelfTest.run(log) } }
-        behaviour.setOnClickListener { start { log -> SelfTest.runBehavior(cacheDir, log) } }
+        behaviour.setOnClickListener { start { log -> SelfTest.runBehavior(cacheDir, packageCodePath, log) } }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true

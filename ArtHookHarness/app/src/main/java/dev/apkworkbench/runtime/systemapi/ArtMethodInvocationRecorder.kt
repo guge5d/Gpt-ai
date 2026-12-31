@@ -39,6 +39,14 @@ internal object HookReentrancy {
     }
 }
 
+/**
+ * Host code wraps its own I/O (event database, report export, logs) in [untraced] so it
+ * does not show up as guest behaviour. Applies to the calling thread only.
+ */
+object ArtTrace {
+    fun <T> untraced(block: () -> T): T = HookReentrancy.guarded(block)
+}
+
 fun interface OriginalMethodInvoker {
     @Throws(Throwable::class)
     fun invoke(arguments: Array<Any?>): Any?

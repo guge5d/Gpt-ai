@@ -21,8 +21,12 @@ object SelfTest {
         "selftest", SandboxTarget("probe://self", "dev.apkworkbench", "0".repeat(64), "probe", 1L)
     )
 
-    /** Separate from [run] so a crash here cannot hide the core result. */
-    fun runBehavior(workDir: File, log: (String) -> Unit): Boolean {
+    /**
+     * Separate from [run] so a crash here cannot hide the core result.
+     * [apkPath] is this app's own APK, used as a harmless dex source for the class loaders.
+     * Network use is loopback only.
+     */
+    fun runBehavior(workDir: File, apkPath: String, log: (String) -> Unit): Boolean {
         return try {
             log("STEP behaviour hooks: install")
             val targets = BehaviorCatalog.resolve()
@@ -37,27 +41,71 @@ object SelfTest {
             backend.skipped.forEach { log("INFO skipped $it") }
             var restored = false
             try {
-                log("STEP behaviour: file, DNS, process")
-                val probe = File(workDir, "behaviour-probe.txt")
-                java.io.FileOutputStream(probe, false).use { it.write(1) }
-                java.io.FileInputStream(probe).use { check(it.read() == 1) { "file content changed" } }
-                check(probe.delete()) { "delete failed" }
-                java.net.InetAddress.getAllByName("localhost")
-                ProcessBuilder("/system/bin/true").start().waitFor()
+                triggerAll(workDir, apkPath, log)
             } finally {
                 restored = backend.uninstall().isSuccess
             }
-            events.map { event ->
-                "${event.className.substringAfterLast('.')}#${event.methodName} " +
-                    event.arguments.joinToString { it.value }
-            }.distinct().take(30).forEach { log("EVENT $it") }
-            // Which callers are interceptable depends on AOT inlining, so counts are informational.
-            log(if (restored) "RESULT: BEHAVIOR OK (${events.size} events)" else "RESULT: unhook FAILED")
+            var seen = 0
+            targets.forEach { target ->
+                val member = target.member
+                val method = if (member is java.lang.reflect.Method) member.name else "<init>"
+                val hits = events.filter { it.className == member.declaringClass.name && it.methodName == method }
+                if (hits.isNotEmpty()) seen++
+                val name = "${target.category} ${member.declaringClass.simpleName}#$method"
+                log(
+                    if (hits.isEmpty()) "MISS $name"
+                    else "EVENT $name x${hits.size} " + hits.first().arguments.joinToString { it.value }.take(160)
+                )
+            }
+            // Which callers are interceptable depends on AOT inlining, so a MISS is not a failure.
+            log(
+                if (restored) "RESULT: BEHAVIOR OK ($seen/${targets.size} entry points observed, ${events.size} events)"
+                else "RESULT: unhook FAILED"
+            )
             restored
         } catch (error: Throwable) {
             log("FAIL behaviour crashed: ${error.stackTraceToString()}")
             false
         }
+    }
+
+    /** Each trigger is isolated: one that is refused by the OS does not hide the others. */
+    private fun triggerAll(workDir: File, apkPath: String, log: (String) -> Unit) {
+        fun attempt(name: String, block: () -> Unit) {
+            log("STEP trigger $name")
+            runCatching(block).onFailure { log("INFO trigger $name threw $it") }
+        }
+        val dir = File(workDir, "behaviour-dir")
+        val probe = File(workDir, "behaviour-probe.txt")
+        val renamed = File(workDir, "behaviour-renamed.txt")
+        val parent = javaClass.classLoader
+        attempt("file") {
+            dir.mkdir()
+            java.io.FileOutputStream(probe, false).use { it.write(1) }
+            java.io.RandomAccessFile(probe, "r").use { it.read() }
+            java.io.FileInputStream(probe).use { check(it.read() == 1) { "file content changed" } }
+            probe.renameTo(renamed)
+            renamed.delete()
+        }
+        attempt("socket") {
+            val loopback = java.net.InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+            java.net.ServerSocket(0, 1, loopback).use { server ->
+                java.net.Socket().use { it.connect(java.net.InetSocketAddress(loopback, server.localPort), 2000) }
+            }
+        }
+        // openConnection only builds the object; nothing is sent.
+        attempt("url") { java.net.URL("http://127.0.0.1:9/probe?token=redact-me").openConnection() }
+        attempt("dns") { java.net.InetAddress.getAllByName("localhost") }
+        attempt("process") { ProcessBuilder("/system/bin/true").start().waitFor() }
+        attempt("DexClassLoader") { dalvik.system.DexClassLoader(apkPath, workDir.path, null, parent) }
+        attempt("PathClassLoader") { dalvik.system.PathClassLoader(apkPath, parent) }
+        attempt("InMemoryDexClassLoader") {
+            val dex = java.util.zip.ZipFile(apkPath).use { zip ->
+                zip.getInputStream(zip.getEntry("classes.dex")).use { it.readBytes() }
+            }
+            dalvik.system.InMemoryDexClassLoader(java.nio.ByteBuffer.wrap(dex), parent)
+        }
+        dir.delete()
     }
 
     fun run(log: (String) -> Unit): Boolean {

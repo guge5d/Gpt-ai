@@ -9,7 +9,7 @@
 2. Actions 页面运行 `ART Hook build and device test`（push 时也会自动运行）。
 3. `build` 任务产出 arm64-v8a / x86_64 的 APK（artifact: arthook-apks）。
 4. `emulator` 任务在 API 30 / 34 / 36 的 x86_64 模拟器上跑设备测试。
-5. 真机：安装 app-debug.apk，点“运行 ART Hook 自检”，再点“复制结果”。
+5. 真机：安装 app-debug.apk（每次 CI 的调试签名不同，装新版前先卸载旧版），点“运行 ART Hook 自检”，再点“复制结果”。
    若应用闪退，重新打开，末行 STEP 即崩溃位置。
 
 本地构建：`bash scripts/fetch-deps.sh && gradle :app:assembleDebug`（Gradle 8.11.1、JDK 17、NDK 30.0.16248370、CMake 3.31.6）。
@@ -32,6 +32,8 @@
 | 宿主类型用占位实现（`*Stubs.kt`） | 源码包未包含它们，无法独立编译 |
 
 `*Stubs.kt` / `*Stub.kt` 不要合并回正式项目。`SystemApiTracingCollector` 及其单测已纳入（代码同 Stage 3）。
+
+合并回主项目见 `docs/INTEGRATE.md`。
 
 ## 行为追踪（实验性）
 
