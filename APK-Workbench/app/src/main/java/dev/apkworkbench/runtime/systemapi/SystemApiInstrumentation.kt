@@ -5,6 +5,7 @@ import dev.apkworkbench.runtime.engine.RuntimeCollector
 import dev.apkworkbench.runtime.engine.SandboxCapability
 import dev.apkworkbench.runtime.engine.SandboxSessionConfig
 import dev.apkworkbench.runtime.engine.RuntimeEventSink
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Implemented by a concrete virtualization engine integration (for example,
@@ -28,7 +29,8 @@ fun interface SystemApiObservationListener {
 
 /**
  * Adapts concrete engine callbacks into the existing persisted event stream.
- * A failed backend install is surfaced as collector startup failure.
+ * Lifecycle transitions are serialized. Failed unhook operations retain the
+ * original session route until the backend confirms that hooks are removed.
  */
 class SystemApiTracingCollector(
     private val backend: SystemApiInstrumentationBackend
@@ -36,10 +38,11 @@ class SystemApiTracingCollector(
     override val collectorId: String = "system-api-tracer"
 
     @Volatile private var activeSessionId: String? = null
-    @Volatile private var activePackageName: String? = null
+    @Volatile private var activeRouting: AtomicBoolean? = null
 
     override fun capabilities(): List<SandboxCapability> = backend.capabilities()
 
+    @Synchronized
     override fun start(
         config: SandboxSessionConfig,
         eventSink: RuntimeEventSink
@@ -59,15 +62,21 @@ class SystemApiTracingCollector(
             )
         }
 
+        // Each listener closes over immutable session data. The atomic gate
+        // prevents callbacks arriving after a successful unhook from leaking
+        // into a later session.
+        val routingActive = AtomicBoolean(true)
         activeSessionId = config.sessionId
-        activePackageName = config.target.packageName
+        activeRouting = routingActive
+        val sessionId = config.sessionId
+        val packageName = config.target.packageName
         val installed = try {
             backend.install(config, SystemApiObservationListener { record ->
-                val sessionId = activeSessionId
-                val packageName = activePackageName
-                if (sessionId != null && packageName != null) {
+                if (routingActive.get()) {
                     runCatching {
-                        eventSink.emit(SystemApiEventMapper.toRuntimeEvent(sessionId, packageName, record))
+                        eventSink.emit(
+                            SystemApiEventMapper.toRuntimeEvent(sessionId, packageName, record)
+                        )
                     }
                 }
             })
@@ -76,17 +85,39 @@ class SystemApiTracingCollector(
         }
 
         if (installed.isFailure) {
-            activeSessionId = null
-            activePackageName = null
+            // A backend may fail after installing only part of its hook plan.
+            // Roll back immediately. If rollback also fails, preserve routing
+            // and require stop() to retry cleanup before another session starts.
+            val rollback = try {
+                backend.uninstall()
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+            if (rollback.isSuccess) clearActiveRouting(routingActive)
         }
         return installed
     }
 
+    @Synchronized
     override fun stop(): Result<Unit> {
-        val result = runCatching { backend.uninstall() }
-            .getOrElse { Result.failure(it) }
-        activeSessionId = null
-        activePackageName = null
+        if (activeSessionId == null) return Result.success(Unit)
+
+        val result = try {
+            backend.uninstall()
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+
+        // Do not clear the route on failure: residual hooks must continue to
+        // report against the session that installed them, and start() must
+        // continue rejecting a new session.
+        if (result.isSuccess) clearActiveRouting(activeRouting)
         return result
+    }
+
+    private fun clearActiveRouting(routing: AtomicBoolean?) {
+        routing?.set(false)
+        activeRouting = null
+        activeSessionId = null
     }
 }
