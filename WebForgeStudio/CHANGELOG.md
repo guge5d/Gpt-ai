@@ -5,6 +5,9 @@
 - Preserve parent and nested popup WebViews (up to four levels), support popup close/back navigation, and keep each child page's own navigation history.
 - Apply Google OAuth and external-scheme routing in every WebView layer, including pages opened by other pages and nested login popups.
 - Restrict Google authorization detection to HTTPS `accounts.google.com` and `consent.google.com` hosts; add URL-policy unit tests for valid and spoofed hosts.
+- Keep popup-page diagnostics scoped to the active WebView: runtime instrumentation, element highlighting, page snapshots, archive capture and MHTML export now target the visible popup when applicable.
+- Capture native request observations from popup WebViews in the Network panel while continuing to omit Cookie and Authorization values.
+- Keep queued/retried archive tasks explicitly bound to the main WebView URL so an open popup cannot silently change the task target.
 
 ## 1.5.3
 - Route Google OAuth authorization pages to the system browser instead of the embedded WebView, including sign-in popups; ordinary browsing remains in-app.
