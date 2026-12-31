@@ -4,6 +4,7 @@ on:
     paths:
       - "WebForgeStudio/**"
       - "WebForgeStudio-1.5.0-source(1).zip"
+      - "WebForgeStudio-1.5.0-dns-fix.patch"
       - ".github/workflows/webforge-studio-android.yml"
   pull_request:
     paths:
@@ -21,6 +22,7 @@ jobs:
           mkdir -p /tmp/webforge-source
           unzip -q "WebForgeStudio-1.5.0-source(1).zip" -d /tmp/webforge-source
           mv /tmp/webforge-source/WebForgeStudio ./WebForgeStudio
+          patch --batch -p1 < WebForgeStudio-1.5.0-dns-fix.patch
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
