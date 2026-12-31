@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.6
+- Make native request URL deduplication thread-safe across the main WebView and popup WebViews.
+- Prevent queued archive tasks from starting against a page reached through an intervening navigation; verify the intended URL again immediately before capture.
+
 ## 1.5.5
 - Scope diagnostics and inspection actions to the active popup WebView when one is open.
 - Capture popup native request observations without collecting Cookie or Authorization values.
