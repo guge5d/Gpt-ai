@@ -6,7 +6,6 @@ on:
   pull_request:
     paths:
       - "WebForgeStudio/**"
-      - ".github/workflows/webforge-studio-android.yml"
 permissions:
   contents: read
 jobs:
