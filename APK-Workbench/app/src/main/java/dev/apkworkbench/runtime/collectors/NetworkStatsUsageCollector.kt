@@ -147,26 +147,23 @@ class NetworkStatsUsageCollector(context: Context) : RuntimeCollector {
         end: Long,
         uid: Int
     ): List<Pair<String, NetworkStats.Bucket>> {
-        val result = mutableListOf<Pair<String, NetworkStats.Bucket>>()
+        val result = mutableListOf<Pair<String, BucketSnapshot>>()
         @Suppress("DEPRECATION")
         val stats = manager.queryDetailsForUid(networkType, null, start, end, uid)
         stats.use {
             val bucket = NetworkStats.Bucket()
             while (it.hasNextBucket()) {
                 it.getNextBucket(bucket)
-                val copy = NetworkStats.Bucket().apply {
-                    setUid(bucket.uid)
-                    setTag(bucket.tag)
-                    setState(bucket.state)
-                    setStartTimeStamp(bucket.startTimeStamp)
-                    setEndTimeStamp(bucket.endTimeStamp)
-                    setRxBytes(bucket.rxBytes)
-                    setTxBytes(bucket.txBytes)
-                    setRxPackets(bucket.rxPackets)
-                    setTxPackets(bucket.txPackets)
-                }
-                val key = "$networkType:${bucket.startTimeStamp}:${bucket.endTimeStamp}:${bucket.tag}:${bucket.state}"
-                result += key to copy
+                val snapshot = BucketSnapshot(
+                    startTimeStamp = bucket.startTimeStamp,
+                    endTimeStamp = bucket.endTimeStamp,
+                    rxBytes = bucket.rxBytes,
+                    txBytes = bucket.txBytes,
+                    rxPackets = bucket.rxPackets,
+                    txPackets = bucket.txPackets
+                )
+                val key = "${networkType}:${bucket.startTimeStamp}:${bucket.endTimeStamp}:${bucket.tag}:${bucket.state}"
+                result += key to snapshot
             }
         }
         return result
@@ -197,6 +194,14 @@ class NetworkStatsUsageCollector(context: Context) : RuntimeCollector {
         }
     }
 
+    private data class BucketSnapshot(
+        val startTimeStamp: Long,
+        val endTimeStamp: Long,
+        val rxBytes: Long,
+        val txBytes: Long,
+        val rxPackets: Long,
+        val txPackets: Long
+    )
     private data class Totals(
         val rxBytes: Long,
         val txBytes: Long,
