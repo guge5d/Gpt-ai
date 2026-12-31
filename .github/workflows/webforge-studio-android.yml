@@ -10,7 +10,7 @@ on:
     paths:
       - "WebForgeStudio/**"
 permissions:
-  contents: read
+  contents: write
 jobs:
   validate-and-build:
     runs-on: ubuntu-latest
@@ -23,6 +23,15 @@ jobs:
           unzip -q "WebForgeStudio-1.5.0-source(1).zip" -d /tmp/webforge-source
           mv /tmp/webforge-source/WebForgeStudio ./WebForgeStudio
           patch --batch -p1 < WebForgeStudio-1.5.0-dns-fix.patch
+      - name: Publish extracted source tree
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add WebForgeStudio
+          if ! git diff --cached --quiet; then
+            git commit -m "Extract WebForge Studio 1.5.0 source tree"
+            git push
+          fi
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -46,7 +55,7 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
       - name: Run unit tests and assemble debug APK
