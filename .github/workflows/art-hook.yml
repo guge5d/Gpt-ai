@@ -60,7 +60,7 @@ jobs:
           working-directory: ArtHookHarness
           arch: x86_64
           target: google_apis
-          script: gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace || (adb logcat -d > logcat.txt; exit 1)
+          script: gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace; rc=$?; adb logcat -d -s ArtHookSelfTest DEBUG AndroidRuntime; adb logcat -d > logcat.txt; exit $rc
       - uses: actions/upload-artifact@v4
         if: always()
         with:
