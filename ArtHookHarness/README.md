@@ -57,4 +57,7 @@ CI 运行 52960730031（提交 d536ecf，2026-12-31）：
 真机（2026-12-31，HONOR ROD2-W09，Android 17 / API 37，arm64-v8a，4KB 页）：
 自检全部通过；行为演示 13/13 安装成功，记录 7 个事件（含演示自身写 selftest.log 的噪声），卸载成功。
 
-未验证：16KB 内存页真机；32 位进程；Socket / URL / DexClassLoader 等入口的实际触发。
+CI 运行 53011558083（stage4.1，2027-01-01）：API 30 / 34 / 36 模拟器上 13/13 行为入口均被实际记录（14 个事件），URL 查询串已去除；
+arm64-v8a 与 x86_64 的 `libarttrace.so`、`libc++_shared.so` LOAD 段均按 16KB 对齐（CI 自动检查）。
+
+未验证：stage4.1 在 Android 17 真机上的运行；16KB 内存页真机；32 位进程。
