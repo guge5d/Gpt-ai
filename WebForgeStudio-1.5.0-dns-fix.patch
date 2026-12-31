@@ -1,0 +1,23 @@
+--- a/WebForgeStudio/app/src/main/java/dev/webforge/studio/WebArchiveCollector.kt
++++ b/WebForgeStudio/app/src/main/java/dev/webforge/studio/WebArchiveCollector.kt
+@@ -58,13 +58,15 @@
+         .followRedirects(false)
+         .followSslRedirects(false)
+         // Pin each request to the exact DNS result that passed the public-address check.
+-        .dns(Dns { hostname ->
+-            val addresses = InetAddress.getAllByName(hostname).toList()
+-            if (addresses.isEmpty() || addresses.any { !ArchiveUrlUtils.isPublicAddress(it) }) {
+-                throw UnknownHostException("拒绝解析到本地或非公网地址：$hostname")
+-            }
+-            addresses
++        .dns(object : Dns {
++            override fun lookup(hostname: String): List<InetAddress> {
++                val addresses = InetAddress.getAllByName(hostname).toList()
++                if (addresses.isEmpty() || addresses.any { !ArchiveUrlUtils.isPublicAddress(it) }) {
++                    throw UnknownHostException("拒绝解析到本地或非公网地址：$hostname")
++                }
++                return addresses
++            }
+         })
+         .connectTimeout(20, TimeUnit.SECONDS)
+         .readTimeout(35, TimeUnit.SECONDS)
