@@ -3,7 +3,6 @@ on:
   push:
     paths:
       - "WebForgeStudio/**"
-      - ".github/workflows/webforge-studio-android.yml"
   pull_request:
     paths:
       - "WebForgeStudio/**"
