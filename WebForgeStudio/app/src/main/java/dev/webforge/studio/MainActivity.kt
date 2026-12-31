@@ -211,7 +211,7 @@ class MainActivity : ComponentActivity() {
                     appendBounded(consoleLines, "${message.messageLevel()}: ${message.message()} (${message.sourceId()}:${message.lineNumber()})", 500)
                     return true
                 }
-                override fun onReceivedTitle(view: WebView?, title: String?) { pageTitle = title ?: "Untitled" }
+                override fun onReceivedTitle(view: WebView?, title: String?) { if (view === browser) pageTitle = title ?: "Untitled" }
                 override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean =
                     createPopupWindow(isUserGesture, resultMsg)
                 override fun onCloseWindow(window: WebView?) {
@@ -225,12 +225,12 @@ class MainActivity : ComponentActivity() {
                 }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     if (routeGoogleOAuthFromPageStart(view, url)) return
-                    pageUrl = url ?: pageUrl
+                    if (view === browser) pageUrl = url ?: pageUrl
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    pageUrl = url ?: pageUrl
+                    if (view === browser) pageUrl = url ?: pageUrl
                     if (panel == "Network" || panel == "Elements") installPageInstrumentation(view)
-                    if (queuedTaskId != null) {
+                    if (queuedTaskId != null && view === browser) {
                         val queuedId = queuedTaskId
                         queuedTaskId = null
                         view?.postDelayed({ if (!archiveTaskRunning && queuedId != null) startArchive(queuedId) }, 500)
@@ -410,11 +410,12 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(panel, pageUrl) {
             captureNativeRequests = panel == "Network"
+            val target = activeWebView() ?: browser
             if (panel == "Network" || panel == "Elements") {
-                browser.post { installPageInstrumentation(browser) }
+                target.post { if (activeWebView() === target) installPageInstrumentation(target) }
             }
             if (panel == "Sources" || panel == "Elements") {
-                browser.post { refreshPageDiagnostics(browser) }
+                target.post { if (activeWebView() === target) refreshPageDiagnostics(target) }
             }
         }
         val dark = Color(0xFF11131A)
@@ -634,7 +635,7 @@ class MainActivity : ComponentActivity() {
                 if (panel == "Elements" && selectedElementSelector.isNotBlank()) {
                     OutlinedButton(onClick = {
                         val selector = JSONObject.quote(selectedElementSelector)
-                        browser.evaluateJavascript("(function(){document.querySelectorAll('[data-wf-selected]').forEach(e=>{e.style.outline=e.dataset.wfOldOutline||'';delete e.dataset.wfSelected;delete e.dataset.wfOldOutline});const e=document.querySelector($selector);if(e){e.dataset.wfOldOutline=e.style.outline;e.dataset.wfSelected='1';e.style.outline='3px solid #ffb84d';e.scrollIntoView({block:'center',behavior:'smooth'})}})()", null)
+                        (activeWebView() ?: browser).evaluateJavascript("(function(){document.querySelectorAll('[data-wf-selected]').forEach(e=>{e.style.outline=e.dataset.wfOldOutline||'';delete e.dataset.wfSelected;delete e.dataset.wfOldOutline});const e=document.querySelector($selector);if(e){e.dataset.wfOldOutline=e.style.outline;e.dataset.wfSelected='1';e.style.outline='3px solid #ffb84d';e.scrollIntoView({block:'center',behavior:'smooth'})}})()", null)
                         this@MainActivity.panel = "Browser"
                     }) { Text("在页面中定位并高亮") }
                 }
@@ -684,7 +685,8 @@ class MainActivity : ComponentActivity() {
 
     private fun startArchive(existingTaskId: String? = null) {
         if (archiveTaskRunning) return
-        val url = browser.url ?: return
+        val targetView = activeWebView() ?: browser
+        val url = targetView.url?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return
         val collector = WebArchiveCollector(this@MainActivity)
         val control = ArchiveTaskControl()
         archiveTaskControl = control
@@ -694,7 +696,7 @@ class MainActivity : ComponentActivity() {
         archiveTaskRunning = true
         archiveTaskPaused = false
         archiveProgress = "正在读取网页并建立资源队列…"
-        collector.capture(browser, url, onProgress = { progress ->
+        collector.capture(targetView, url, onProgress = { progress ->
             runOnUiThread {
                 archiveProgress = "已处理 ${progress.processed} · 已保存 ${progress.saved} · 待处理 ${progress.pending} · ${progress.totalBytes / 1024} KB\n${progress.currentUrl.take(140)}"
                 activeTaskId?.let { id -> taskStore.update(id) { it.copy(processed = progress.processed, saved = progress.saved, pending = progress.pending, totalBytes = progress.totalBytes, updatedAt = System.currentTimeMillis()) } }
@@ -735,7 +737,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun enqueueCurrentPage() {
-        val url = browser.url?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return
+        val url = activeWebView()?.url?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return
         taskStore.enqueue(url)
         refreshTaskLines()
         archiveProgress = "已加入归档队列：$url"
@@ -900,10 +902,12 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun exportCurrentMhtml() {
         if (!::browser.isInitialized || offlinePreviewUrl != null) return
+        val targetView = activeWebView() ?: browser
+        if (targetView.url?.startsWith("http://") != true && targetView.url?.startsWith("https://") != true) return
         val folder = File(cacheDir, "exports").apply { mkdirs() }
         val target = File(folder, "webforge-${System.currentTimeMillis()}.mhtml")
         archiveStatus = "正在生成 MHTML…"
-        browser.saveWebArchive(target.absolutePath, false) { savedPath ->
+        targetView.saveWebArchive(target.absolutePath, false) { savedPath ->
             runOnUiThread {
                 val saved = savedPath?.let(::File)?.takeIf { it.isFile }
                 if (saved == null) {
@@ -946,6 +950,15 @@ class MainActivity : ComponentActivity() {
             settings.allowContentAccess = false
             settings.setSupportMultipleWindows(true)
         }
+        popup.addJavascriptInterface(ConsoleBridge(
+            logSink = { line -> runOnUiThread { appendBounded(consoleLines, line, 500) } },
+            networkSink = { entry -> enqueueNetworkEntry(entry) },
+            elementSink = { selector, summary -> runOnUiThread {
+                selectedElementSelector = selector
+                selectedElementLines.clear()
+                selectedElementLines.addAll(summary.lines().take(12))
+            } }
+        ), "WebForgeBridge")
         popup.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
@@ -957,6 +970,7 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (popupWindows.lastOrNull() === view) popupUrl = url ?: popupUrl
+                if (panel == "Network" || panel == "Elements") installPageInstrumentation(view)
             }
         }
         popup.webChromeClient = object : WebChromeClient() {
