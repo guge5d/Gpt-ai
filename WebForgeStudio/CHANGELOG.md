@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.7
+- Bind archive progress and completion callbacks to the task ID that started the capture, preventing stale callbacks from updating a later task.
+- Mark active archive tasks as interrupted during Activity teardown so they remain explicitly retryable after the app is closed or recreated.
+- Ignore progress/completion UI callbacks after the Activity is finishing or destroyed.
+
 ## 1.5.6
 - Make native request URL deduplication thread-safe across the main WebView and popup WebViews.
 - Prevent queued archive tasks from starting against a page reached through an intervening navigation; verify the intended URL again immediately before capture.
