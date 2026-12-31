@@ -221,7 +221,7 @@ class MainActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
-                    return handleExternalNavigation(uri)
+                    return handleExternalNavigation(uri, view)
                 }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     if (routeGoogleOAuthFromPageStart(view, url)) return
@@ -949,7 +949,7 @@ class MainActivity : ComponentActivity() {
         popup.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
-                return handleExternalNavigation(uri)
+                return handleExternalNavigation(uri, view)
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 if (routeGoogleOAuthFromPageStart(view, url)) return
@@ -1004,13 +1004,13 @@ class MainActivity : ComponentActivity() {
         val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
         if (!GoogleOAuthUrlPolicy.isGoogleAuthorizationUrl(uri.toString())) return false
         view?.stopLoading()
-        openGoogleOAuthInBrowser(uri)
+        openGoogleOAuthInBrowser(uri, view)
         return true
     }
 
-    private fun handleExternalNavigation(uri: Uri): Boolean {
+    private fun handleExternalNavigation(uri: Uri, sourceView: WebView?): Boolean {
         if (GoogleOAuthUrlPolicy.isGoogleAuthorizationUrl(uri.toString())) {
-            openGoogleOAuthInBrowser(uri)
+            openGoogleOAuthInBrowser(uri, sourceView)
             return true
         }
         return when (uri.scheme?.lowercase(java.util.Locale.ROOT)) {
@@ -1043,11 +1043,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openGoogleOAuthInBrowser(uri: Uri) {
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-            .onFailure {
-                android.widget.Toast.makeText(this, "无法打开系统浏览器：" + it.message, android.widget.Toast.LENGTH_LONG).show()
-            }
+    private fun openGoogleOAuthInBrowser(uri: Uri, sourceView: WebView? = null) {
+        val opened = runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+            true
+        }.getOrElse {
+            android.widget.Toast.makeText(this, "无法打开系统浏览器：" + it.message, android.widget.Toast.LENGTH_LONG).show()
+            false
+        }
+        if (opened) {
+            if (sourceView != null && popupWindows.contains(sourceView)) closePopupWindow(sourceView)
+            android.widget.Toast.makeText(
+                this,
+                "Google 授权已转到系统浏览器；返回后如原网页未同步登录，请刷新原网页",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun normalizeUrl(value: String): String {
