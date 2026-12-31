@@ -918,9 +918,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         archiveTaskControl?.cancel()
+        while (popupWindows.isNotEmpty()) closePopupWindow(popupWindows.last())
         if (::browser.isInitialized) { browser.stopLoading(); browser.webChromeClient = null; browser.webViewClient = WebViewClient(); browser.destroy() }
         previewWebView?.let { it.stopLoading(); it.destroy() }
-        while (popupWindows.isNotEmpty()) closePopupWindow(popupWindows.last())
         pendingMhtmlFile?.delete()
         pendingMhtmlFile = null
         pendingHtmlSnapshot = null
