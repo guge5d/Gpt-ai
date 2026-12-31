@@ -49,6 +49,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -78,7 +79,7 @@ class MainActivity : ComponentActivity() {
     @Volatile private var captureNativeRequests = false
     private val requestFlushScheduled = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val requestUrlSeen = LinkedHashSet<String>()
+    private val requestUrlSeen = ConcurrentHashMap.newKeySet<String>()
     private var networkSearch by mutableStateOf("")
     private var networkFilter by mutableStateOf("ALL")
     private var selectedNetworkEntry by mutableStateOf<NetworkEntry?>(null)
