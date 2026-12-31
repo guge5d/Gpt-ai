@@ -26,6 +26,7 @@ import dev.apkworkbench.runtime.engine.SandboxSessionConfig
 import dev.apkworkbench.runtime.collectors.UsageAccess
 import dev.apkworkbench.runtime.collectors.UsageStatsUsageCollector
 import dev.apkworkbench.runtime.collectors.NetworkStatsUsageCollector
+import dev.apkworkbench.runtime.collectors.PcapFileImporter
 import dev.apkworkbench.runtime.store.DatabaseRuntimeEventSink
 import dev.apkworkbench.runtime.store.RuntimeEventDatabase
 import dev.apkworkbench.runtime.engine.RuntimeCompatibility
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
         var activeSandboxConfig by remember { mutableStateOf<SandboxSessionConfig?>(null) }
         var usageCollectionStatus by remember { mutableStateOf("UsageStats 尚未启动。") }
         var networkCollectionStatus by remember { mutableStateOf("NetworkStats 尚未启动。") }
+        var pcapImportStatus by remember { mutableStateOf("尚未导入 PCAP 文件。") }
         var usageEvents by remember { mutableStateOf(emptyList<dev.apkworkbench.runtime.model.RuntimeEvent>()) }
         var entries by remember { mutableStateOf<List<String>>(emptyList()) }
         var report by remember { mutableStateOf("选择一个 APK、DEX、JSON 或 XML 文件开始分析。") }
@@ -114,6 +116,27 @@ class MainActivity : ComponentActivity() {
                     contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 keyStoreUri = uri
+            }
+        }
+        val pcapPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            val config = activeSandboxConfig
+            if (uri != null) {
+                if (config == null) {
+                    pcapImportStatus = "请先创建分析会话，再导入 PCAP。"
+                } else {
+                    pcapImportStatus = "正在解析 PCAP…"
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            contentResolver.openInputStream(uri)?.use { input ->
+                                PcapFileImporter.import(input, config, usageEventSink)
+                            } ?: error("无法打开所选 PCAP 文件。")
+                        }
+                        pcapImportStatus = result.fold(
+                            onSuccess = { summary -> "导入完成：读取 ${summary.packetsRead} 个包；网络事件 ${summary.networkEvents}；DNS 查询 ${summary.dnsEvents}；不支持/跳过 ${summary.unsupportedPackets}。" },
+                            onFailure = { error -> "导入失败：" + (error.message ?: error.javaClass.simpleName) }
+                        )
+                    }
+                }
             }
         }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -226,7 +249,7 @@ class MainActivity : ComponentActivity() {
                                 if (config != null) scope.launch {
                                     usageEvents = withContext(Dispatchers.IO) {
                                         SandboxSessionManager(this@MainActivity).listEvents(config.sessionId, 500)
-                                            .filter { it.collector == "android-usage-stats" || it.collector == "android-network-stats" }
+                                            .filter { it.collector == "android-usage-stats" || it.collector == "android-network-stats" || it.collector == "pcap-file-import" }
                                     }
                                 }
                             }, enabled = activeSandboxConfig != null) { Text("刷新采集事件") }
@@ -264,7 +287,14 @@ class MainActivity : ComponentActivity() {
                                 }
                             }) { Text("停止网络统计") }
                         }
-                        Text(networkCollectionStatus, style = MaterialTheme.typography.bodySmall)                        Text("说明：UsageStats 只记录系统可见的已安装目标包前后台活动事件，不提供 PID、网络载荷或方法调用，也不证明 APK 已在虚拟机中执行。", style = MaterialTheme.typography.bodySmall)
+                        Text(networkCollectionStatus, style = MaterialTheme.typography.bodySmall)
+                        Divider()
+                        Text("PCAP 文件导入 · 离线包元数据", style = MaterialTheme.typography.titleSmall)
+                        Text("选择已有抓包文件，解析 Ethernet / IPv4 / IPv6 / TCP / UDP 与 DNS 查询元数据；不保留载荷，也不把抓包自动归因给目标 APK。当前仅支持经典 PCAP，不支持 PCAPNG。", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { pcapPicker.launch(arrayOf("*/*")) }, enabled = activeSandboxConfig != null && !busy) { Text("导入 PCAP 文件") }
+                        Text(pcapImportStatus, style = MaterialTheme.typography.bodySmall)
+                        
+                        Text("说明：UsageStats 只记录系统可见的已安装目标包前后台活动事件；NetworkStats 是 UID 级系统历史统计；PCAP 事件来自用户导入的抓包文件。三者均不证明 APK 已在虚拟机中执行。", style = MaterialTheme.typography.bodySmall)
                         usageEvents.takeLast(10).reversed().forEach { event ->
                             Text(
                                 "${event.action} · ${event.subject ?: event.packageName ?: "未知目标"}\n${event.timestampEpochMs} · ${event.collector}",
