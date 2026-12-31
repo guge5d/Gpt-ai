@@ -228,7 +228,7 @@ class MainActivity : ComponentActivity() {
                 override fun onLoadResource(view: WebView?, url: String?) {
                     if (url != null && requestUrlSeen.add(url)) {
                         if (requestUrlSeen.size > 1000) requestUrlSeen.remove(requestUrlSeen.first())
-                        appendBounded(requestLines, "LOAD $url", 500)
+                        enqueueRequestLine("LOAD $url")
                     }
                 }
             }
@@ -284,6 +284,10 @@ class MainActivity : ComponentActivity() {
 
     private fun enqueueRequestLine(line: String) {
         pendingRequestLines.offer(line)
+        scheduleRequestFlush()
+    }
+
+    private fun scheduleRequestFlush() {
         if (!requestFlushScheduled.compareAndSet(false, true)) return
         mainHandler.postDelayed({
             var drained = 0
@@ -293,10 +297,7 @@ class MainActivity : ComponentActivity() {
                 drained++
             }
             requestFlushScheduled.set(false)
-            if (pendingRequestLines.isNotEmpty()) {
-                val next = pendingRequestLines.poll()
-                if (next != null) enqueueRequestLine(next)
-            }
+            if (pendingRequestLines.isNotEmpty()) scheduleRequestFlush()
         }, 250L)
     }
     private fun scheduleNetworkFlush() {
