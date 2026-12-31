@@ -1,0 +1,717 @@
+package dev.webforge.studio
+
+import android.annotation.SuppressLint
+import android.os.Bundle
+import android.content.pm.ApplicationInfo
+import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.io.File
+import java.io.IOException
+
+data class NetworkEntry(
+    val kind: String,
+    val url: String,
+    val status: Int,
+    val durationMs: Int,
+    val headers: String,
+    val preview: String,
+    val failed: Boolean
+)
+
+class MainActivity : ComponentActivity() {
+    private lateinit var browser: WebView
+    private val consoleLines = mutableStateListOf<String>()
+    private val requestLines = mutableStateListOf<String>()
+    private val elementLines = mutableStateListOf<String>()
+    private val sourceLines = mutableStateListOf<String>()
+    private val networkEntries = mutableStateListOf<NetworkEntry>()
+    private var networkSearch by mutableStateOf("")
+    private var networkFilter by mutableStateOf("ALL")
+    private var selectedNetworkEntry by mutableStateOf<NetworkEntry?>(null)
+    private val selectedElementLines = mutableStateListOf<String>()
+    private var sourceQuery by mutableStateOf("")
+    private var selectedElementSelector by mutableStateOf("")
+    private var panel by mutableStateOf("Browser")
+    private var pageTitle by mutableStateOf("New tab")
+    private var pageUrl by mutableStateOf("https://example.com")
+    private val archiveLines = mutableStateListOf<String>()
+    private var lastArchiveFile: File? = null
+    private var archiveStatus by mutableStateOf("尚无归档")
+    private var archiveProgress by mutableStateOf("")
+    private var archiveTaskControl: ArchiveTaskControl? = null
+    private var archiveTaskRunning by mutableStateOf(false)
+    private var archiveTaskPaused by mutableStateOf(false)
+    private lateinit var taskStore: ArchiveTaskStore
+    private var activeTaskId: String? = null
+    private var queuedTaskId: String? = null
+    private val taskLines = mutableStateListOf<String>()
+    private var offlinePreviewUrl by mutableStateOf<String?>(null)
+    private var previewWebView: WebView? = null
+    private lateinit var exportArchiveLauncher: ActivityResultLauncher<String>
+    private lateinit var exportHtmlLauncher: ActivityResultLauncher<String>
+    private lateinit var exportMhtmlLauncher: ActivityResultLauncher<String>
+    private lateinit var exportSingleFileLauncher: ActivityResultLauncher<String>
+    private var pendingMhtmlFile: File? = null
+    private var pendingHtmlSnapshot: String? = null
+    private var pendingSingleFileHtml: String? = null
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        exportArchiveLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destination ->
+            val source = lastArchiveFile
+            if (destination == null || source == null || !source.isFile) return@registerForActivityResult
+            runCatching {
+                contentResolver.openOutputStream(destination)?.use { output -> source.inputStream().use { it.copyTo(output) } }
+                    ?: throw IOException("无法打开目标文件")
+            }.onSuccess {
+                android.widget.Toast.makeText(this, "归档已导出", android.widget.Toast.LENGTH_LONG).show()
+            }.onFailure {
+                android.widget.Toast.makeText(this, "导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        exportHtmlLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { destination ->
+            val html = pendingHtmlSnapshot
+            pendingHtmlSnapshot = null
+            if (destination == null) return@registerForActivityResult
+            runCatching {
+                if (html.isNullOrBlank()) throw IOException("当前页面尚无可导出的 HTML 快照")
+                contentResolver.openOutputStream(destination)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(html) }
+                    ?: throw IOException("无法打开目标文件")
+            }.onSuccess {
+                android.widget.Toast.makeText(this, "HTML 快照已导出（外部资源仍可能需要联网）", android.widget.Toast.LENGTH_LONG).show()
+            }.onFailure {
+                android.widget.Toast.makeText(this, "HTML 导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        exportSingleFileLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { destination ->
+            val html = pendingSingleFileHtml
+            pendingSingleFileHtml = null
+            if (destination == null) return@registerForActivityResult
+            runCatching {
+                if (html.isNullOrBlank()) throw IOException("单文件 HTML 尚未生成")
+                contentResolver.openOutputStream(destination)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(html) }
+                    ?: throw IOException("无法打开目标文件")
+            }.onSuccess {
+                android.widget.Toast.makeText(this, "单文件 HTML 已导出；请查看诊断提示确认资源完整性", android.widget.Toast.LENGTH_LONG).show()
+            }.onFailure {
+                android.widget.Toast.makeText(this, "单文件 HTML 导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        exportMhtmlLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-mimearchive")) { destination ->
+            val source = pendingMhtmlFile
+            pendingMhtmlFile = null
+            if (destination == null || source == null || !source.isFile) {
+                source?.delete()
+                return@registerForActivityResult
+            }
+            runCatching {
+                contentResolver.openOutputStream(destination)?.use { output -> source.inputStream().use { it.copyTo(output) } }
+                    ?: throw IOException("无法打开目标文件")
+            }.onSuccess {
+                android.widget.Toast.makeText(this, "MHTML 归档已导出", android.widget.Toast.LENGTH_LONG).show()
+            }.onFailure {
+                android.widget.Toast.makeText(this, "MHTML 导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
+            source.delete()
+        }
+        taskStore = ArchiveTaskStore(this)
+        val interrupted = taskStore.recoverInterrupted()
+        refreshTaskLines()
+        if (interrupted > 0) archiveProgress = "$interrupted 个未完成任务已标记为中断，可从任务记录重试"
+        val savedArchives = ArchiveLibrary(this).list()
+        lastArchiveFile = savedArchives.firstOrNull()?.let { File(it.filePath) }
+        if (lastArchiveFile?.isFile == true) archiveStatus = "最近归档：${lastArchiveFile!!.name} · ${lastArchiveFile!!.length() / 1024} KB"
+        archiveLines.clear()
+        archiveLines.addAll(savedArchives.take(20).map { "${it.fileName} · ${it.fileBytes / 1024} KB · ${it.pageUrl}" })
+        WebView.setWebContentsDebuggingEnabled((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0)
+        browser = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.setSupportMultipleWindows(false)
+            addJavascriptInterface(ConsoleBridge(
+                logSink = { line -> runOnUiThread { appendBounded(consoleLines, line, 500) } },
+                networkSink = { entry -> runOnUiThread { appendBounded(networkEntries, entry, 500) } },
+                elementSink = { selector, summary -> runOnUiThread {
+                    selectedElementSelector = selector
+                    selectedElementLines.clear()
+                    selectedElementLines.addAll(summary.lines().take(12))
+                } }
+            ), "WebForgeBridge")
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                    appendBounded(consoleLines, "${message.messageLevel()}: ${message.message()} (${message.sourceId()}:${message.lineNumber()})", 500)
+                    return true
+                }
+                override fun onReceivedTitle(view: WebView?, title: String?) { pageTitle = title ?: "Untitled" }
+            }
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) { pageUrl = url ?: pageUrl }
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    pageUrl = url ?: pageUrl
+                    view?.evaluateJavascript("""
+                        (function(){
+                          if(!window.__wfInstalled){
+                            window.__wfInstalled=true; window.__wfRequests=window.__wfRequests||[];
+                            const safe=(v)=>String(v||'').replace(/[\r\n]/g,' ').slice(0,500);
+                            const report=(kind,url,status,duration,headers,preview)=>{try{WebForgeBridge.network(JSON.stringify({kind,url:safe(url),status:Number(status)||0,duration:Math.max(0,Math.round(duration)),headers:safe(headers),preview:safe(preview)}))}catch(e){}};
+                            const originalFetch=window.fetch;window.fetch=function(input,init){const raw=typeof input==='string'?input:(input&&input.url);let url='';try{url=new URL(raw,document.baseURI).href}catch(e){}if(url)discover(url,'fetch');const started=performance.now();return originalFetch.apply(this,arguments).then(response=>{let h='';try{['content-type','content-length','cache-control','last-modified'].forEach(k=>{const v=response.headers.get(k);if(v)h+=k+': '+v+'; '})}catch(e){}report('FETCH',url,response.status,performance.now()-started,h,'');return response},error=>{report('FETCH',url,0,performance.now()-started,'',error&&error.message);throw error})};
+                            const originalOpen=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url){this.__wfMeta={method:method||'GET',url:(()=>{try{return new URL(url,document.baseURI).href}catch(e){return String(url)}})(),started:0};if(this.__wfMeta.url)discover(this.__wfMeta.url,'xhr');return originalOpen.apply(this,arguments)};
+                            const originalSend=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.send=function(){const x=this;if(x.__wfMeta){x.__wfMeta.started=performance.now();x.addEventListener('loadend',function(){let h='';try{['content-type','content-length','cache-control','last-modified'].forEach(k=>{const v=x.getResponseHeader(k);if(v)h+=k+': '+v+'; '})}catch(e){}let preview='';try{if(typeof x.responseText==='string')preview=x.responseText.slice(0,240)}catch(e){}report('XHR '+x.__wfMeta.method,x.__wfMeta.url,x.status,performance.now()-x.__wfMeta.started,h,preview)},{once:true})}return originalSend.apply(this,arguments)};
+                            // Runtime resource discovery: PerformanceObserver catches actual loads; DOM mutation scanning catches URLs before/while they load.
+                            window.__wfRequests=window.__wfRequests||[];window.__wfSeen=window.__wfSeen||new Set(window.__wfRequests);
+                            const discover=(raw,source)=>{try{if(!raw)return;const u=new URL(String(raw).trim(),document.baseURI);if(u.protocol!=='http:'&&u.protocol!=='https:')return;u.hash='';const value=u.href;if(window.__wfSeen.has(value))return;while(window.__wfRequests.length>=2500){const removed=window.__wfRequests.shift();window.__wfSeen.delete(removed)}window.__wfSeen.add(value);window.__wfRequests.push(value);try{WebForgeBridge.resource(JSON.stringify({url:value,source:String(source||'runtime').slice(0,40)}))}catch(e){}}catch(e){}};
+                            const scanCss=(value,source)=>{const re=/url\(\s*(['\"]?)(.*?)\1\s*\)/ig;let m;while((m=re.exec(String(value||''))))discover(m[2],source)};
+                            const scanNode=(node)=>{if(!node||node.nodeType!==1)return;const tag=(node.tagName||'').toLowerCase();const resourceTags=['img','script','iframe','frame','source','video','audio','track','embed','object','input'];if(resourceTags.includes(tag)){['src','poster','data'].forEach(a=>discover(node.getAttribute(a),'dom:'+tag));const ss=node.getAttribute('srcset');if(ss&&!/^\s*data:/i.test(ss))ss.split(',').forEach(part=>discover(part.trim().split(/\s+/)[0],'dom:srcset'))}if(tag==='link'){const rel=(node.getAttribute('rel')||'').toLowerCase();if(/stylesheet|preload|modulepreload|icon|manifest/.test(rel))discover(node.getAttribute('href'),'dom:link')}if(node.hasAttribute('style'))scanCss(node.getAttribute('style'),'dom:style');if(tag==='style')scanCss(node.textContent,'dom:style-block');};
+                            const scanTree=(root)=>{if(!root)return;scanNode(root);if(root.querySelectorAll)root.querySelectorAll('[src],[srcset],[poster],[data],[style],link[href],style').forEach(scanNode);if(root.querySelectorAll)root.querySelectorAll('*').forEach(el=>{if(el.shadowRoot)scanTree(el.shadowRoot)})};
+                            const observeRoot=(root)=>{try{const observer=new MutationObserver(records=>records.forEach(r=>{if(r.type==='attributes')scanNode(r.target);else r.addedNodes.forEach(scanTree)}));observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['src','href','srcset','poster','data','style']});(window.__wfMutationObservers=window.__wfMutationObservers||[]).push(observer);scanTree(root)}catch(e){}};
+                            try{const originalAttachShadow=Element.prototype.attachShadow;Element.prototype.attachShadow=function(init){const root=originalAttachShadow.call(this,init);if(init&&init.mode==='open')observeRoot(root);return root}}catch(e){};
+                            const initialResources=()=>{try{performance.getEntriesByType('resource').slice(-2000).forEach(e=>discover(e.name,'performance:resource'))}catch(e){};try{document.querySelectorAll('img,script,iframe,frame,source,video,audio,track,embed,object,input[src],link[href],[style],style').forEach(scanNode)}catch(e){}};
+                            initialResources();try{const po=new PerformanceObserver(list=>list.getEntries().forEach(e=>discover(e.name,'performance:resource')));po.observe({type:'resource',buffered:true});window.__wfPerformanceObserver=po}catch(e){};
+                            if(document.documentElement)observeRoot(document.documentElement);
+                            document.addEventListener('click',function(ev){const e=ev.target&&ev.target.closest?ev.target.closest('*'):ev.target;if(!e)return;const parts=[];if(e.id)parts.push('#'+CSS.escape(e.id));else{let n=e;while(n&&n.nodeType===1&&parts.length<5){let part=n.tagName.toLowerCase();if(n.classList&&n.classList.length)part+='.'+Array.from(n.classList).slice(0,2).map(CSS.escape).join('.');const parent=n.parentElement;if(parent){const same=Array.from(parent.children).filter(x=>x.tagName===n.tagName);if(same.length>1)part+=':nth-of-type('+(same.indexOf(n)+1)+')'}parts.unshift(part);n=parent}}const selector=parts.join(' > ');try{WebForgeBridge.element(selector,(e.outerHTML||'').slice(0,3000)+'\n文本：'+(e.innerText||'').slice(0,500))}catch(err){}},true);
+                          }
+                        })();
+                    """.trimIndent(), null)
+                    refreshPageDiagnostics(view)
+                    if (queuedTaskId != null) {
+                        val queuedId = queuedTaskId
+                        queuedTaskId = null
+                        view?.postDelayed({ if (!archiveTaskRunning && queuedId != null) startArchive(queuedId) }, 500)
+                    }
+                }
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                    request?.let {
+                        val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
+                            .take(12).joinToString(",")
+                        val line = "${it.method} ${it.url} ${if (it.isForMainFrame) "[document]" else "[resource]"} headers=$safeHeaders"
+                        runOnUiThread { appendBounded(requestLines, line, 500) }
+                    }
+                    return null // Observe only; let WebView perform the actual request.
+                }
+                override fun onLoadResource(view: WebView?, url: String?) {
+                    if (url != null && requestLines.none { it.contains(url) }) appendBounded(requestLines, "LOAD $url", 500)
+                }
+            }
+        }
+        setContent { WebForgeApp() }
+        browser.loadUrl(pageUrl)
+    }
+
+    inner class ConsoleBridge(
+        private val logSink: (String) -> Unit,
+        private val networkSink: (NetworkEntry) -> Unit,
+        private val elementSink: (String, String) -> Unit
+    ) {
+        @JavascriptInterface fun log(value: String) = logSink(value.take(4000))
+        @JavascriptInterface fun network(value: String) {
+            runCatching {
+                val obj = JSONObject(value)
+                val kind = obj.optString("kind", "UNKNOWN").take(32)
+                val status = obj.optInt("status")
+                networkSink(NetworkEntry(
+                    kind = kind,
+                    url = obj.optString("url").take(500),
+                    status = status,
+                    durationMs = obj.optInt("duration").coerceAtLeast(0),
+                    headers = obj.optString("headers").take(500),
+                    preview = obj.optString("preview").take(900),
+                    failed = status >= 400 || (status == 0 && (kind.startsWith("FETCH") || kind.startsWith("XHR")))
+                ))
+            }
+        }
+        @JavascriptInterface fun resource(value: String) {
+            runCatching {
+                val obj = JSONObject(value)
+                val url = obj.optString("url").take(500)
+                val source = obj.optString("source", "runtime").take(40)
+                if (url.startsWith("https://", true) || url.startsWith("http://", true)) {
+                    networkSink(NetworkEntry("DISCOVERED", url, -1, 0, "", source, false))
+                }
+            }
+        }
+        @JavascriptInterface fun element(selector: String, summary: String) = elementSink(selector.take(600), summary.take(4000))
+    }
+
+    private fun <T> appendBounded(target: MutableList<T>, value: T, max: Int) {
+        if (target.size >= max) target.removeAt(0)
+        target.add(value)
+    }
+
+    private fun refreshPageDiagnostics(view: WebView?) {
+        view?.evaluateJavascript("""
+            (function(){
+              const nodes=Array.from(document.querySelectorAll('*'));
+              const elements=nodes.slice(0,180).map(e=>{
+                const id=e.id?'#'+e.id:'';const cls=typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,3).join('.'):'';
+                const attrs=['src','href','alt','role'].map(k=>e.getAttribute(k)?k+'='+e.getAttribute(k).slice(0,120):'').filter(Boolean).join(' ');
+                return e.tagName.toLowerCase()+id+cls+(attrs?'  '+attrs:'');
+              });
+              return JSON.stringify({html:'<!doctype html>\n'+document.documentElement.outerHTML.slice(0,60000),elements:elements,total:nodes.length});
+            })();
+        """.trimIndent()) { raw ->
+            runCatching {
+                val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: raw ?: return@runCatching
+                val payload = JSONObject(decoded)
+                val html = payload.optString("html")
+                sourceLines.clear()
+                sourceLines.addAll(html.lineSequence().take(300).toList())
+                elementLines.clear()
+                elementLines.add("DOM 元素总数：${payload.optInt("total")}")
+                val elements = payload.optJSONArray("elements")
+                if (elements != null) for (i in 0 until elements.length()) elementLines.add(elements.optString(i))
+            }
+        }
+    }
+
+    @Composable private fun WebForgeApp() {
+        var address by remember { mutableStateOf(pageUrl) }
+        LaunchedEffect(pageUrl) { address = pageUrl }
+        val dark = Color(0xFF11131A)
+        MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9BB8FF), background = dark, surface = Color(0xFF1B1E28))) {
+            Column(Modifier.fillMaxSize().background(dark)) {
+                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("WEBFORGE", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.width(10.dp))
+                    OutlinedTextField(address, { address = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Enter URL") })
+                    IconButton(onClick = { val target = normalizeUrl(address); browser.loadUrl(target); address = target }) { Icon(Icons.Default.ArrowForward, "Go") }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ToolTab("Browser", panel) { panel = it }
+                    ToolTab("Elements", panel) { panel = it }
+                    ToolTab("Console", panel) { panel = it }
+                    ToolTab("Network", panel) { panel = it }
+                    ToolTab("Sources", panel) { panel = it }
+                    ToolTab("Archives", panel) { panel = it }
+                }
+                if (panel == "Browser") {
+                    if (offlinePreviewUrl == null) {
+                        AndroidView(factory = { browser }, modifier = Modifier.weight(1f).fillMaxWidth())
+                    } else {
+                        Column(Modifier.weight(1f).fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("离线预览", color = Color(0xFF9FE3B1), modifier = Modifier.weight(1f))
+                                TextButton(onClick = { offlinePreviewUrl = null }) { Text("返回在线浏览") }
+                            }
+                            AndroidView(factory = { getPreviewWebView() }, update = { view ->
+                                val target = offlinePreviewUrl
+                                if (target != null && view.url != target) view.loadUrl(target)
+                            }, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                } else {
+                    DevPanel(panel, dark, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    IconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoBack() == true) active.goBack() }) { Icon(Icons.Default.ArrowBack, "Back") }
+                    IconButton(onClick = { val active = if (offlinePreviewUrl != null) previewWebView else browser; if (active?.canGoForward() == true) active.goForward() }) { Icon(Icons.Default.ArrowForward, "Forward") }
+                    IconButton(onClick = { (if (offlinePreviewUrl != null) previewWebView else browser)?.reload() }) { Icon(Icons.Default.Refresh, "Reload") }
+                    IconButton(onClick = { panel = "Console" }) { Icon(Icons.Default.Terminal, "Console") }
+                    IconButton(onClick = { startArchive() }) { Icon(Icons.Default.Archive, "Archive") }
+                }
+            }
+        }
+    }
+
+    @Composable private fun ToolTab(label: String, selected: String, onSelect: (String) -> Unit) {
+        FilterChip(selected == label, onClick = { onSelect(label) }, label = { Text(label) })
+    }
+
+    @Composable private fun DevPanel(panel: String, dark: Color, modifier: Modifier = Modifier) {
+        val lines = when (panel) {
+            "Console" -> consoleLines.toList()
+            "Network" -> emptyList()
+            "Elements" -> listOf("URL: $pageUrl", "Title: $pageTitle", "点击网页元素可查看选中节点", "选择器：$selectedElementSelector") + selectedElementLines.toList() + elementLines.toList()
+            "Archives" -> listOf("本地归档历史（最多显示 20 项）", archiveStatus, archiveProgress, "任务记录（最多保留 100 项）") + taskLines.toList() + archiveLines.toList()
+            else -> listOf("HTML source snapshot (first 300 lines; read-only)") + sourceLines.toList()
+        }
+        val filteredNetwork = networkEntries.filter { entry ->
+            val typeMatches = when (networkFilter) {
+                "FETCH" -> entry.kind.startsWith("FETCH")
+                "XHR" -> entry.kind.startsWith("XHR")
+                "DISCOVERED" -> entry.kind == "DISCOVERED"
+                "FAILED" -> entry.failed
+                else -> true
+            }
+            typeMatches && (networkSearch.isBlank() || entry.url.contains(networkSearch, true) || entry.kind.contains(networkSearch, true) || entry.status.toString().contains(networkSearch))
+        }.asReversed()
+        LazyColumn(modifier.fillMaxWidth().padding(12.dp)) {
+            item {
+                Text(panel.uppercase(), color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                if (panel == "Sources") {
+                    OutlinedTextField(value = sourceQuery, onValueChange = { sourceQuery = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("在当前 HTML 快照中搜索") })
+                    Text("只读快照；最多采集 60 KB / 300 行。匹配行：${sourceLines.count { sourceQuery.isBlank() || it.contains(sourceQuery, true) }}", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                }
+                if (panel == "Network") {
+                    Text("运行时事件：${networkEntries.size} 条（含动态资源发现）· 当前筛选：${filteredNetwork.size} 条", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(value = networkSearch, onValueChange = { networkSearch = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("搜索 URL / 类型 / 状态码") })
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("ALL" to "全部", "FETCH" to "Fetch", "XHR" to "XHR", "DISCOVERED" to "发现资源", "FAILED" to "失败").forEach { (value, label) ->
+                            FilterChip(selected = networkFilter == value, onClick = { networkFilter = value }, label = { Text(label) })
+                        }
+                    }
+                    Text("说明：Fetch/XHR 记录状态和有限预览；PerformanceObserver 与 DOM MutationObserver 发现动态资源 URL。发现记录不代表资源已成功下载，归档时仍会单独验证。不会采集 Cookie、Authorization 值或完整响应体。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    selectedNetworkEntry?.let { entry ->
+                        Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text("请求详情 · ${entry.kind} · ${if (entry.status < 0) "已发现" else entry.status.toString()} · ${entry.durationMs} ms", color = Color(0xFFB7C9FF))
+                                Text(entry.url, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                                if (entry.headers.isNotBlank()) Text("响应头：${entry.headers}", style = MaterialTheme.typography.bodySmall)
+                                if (entry.preview.isNotBlank()) Text("响应预览：${entry.preview}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { selectedNetworkEntry = null }) { Text("收起详情") }
+                            }
+                        }
+                    }
+                    filteredNetwork.take(300).forEach { entry ->
+                        TextButton(onClick = { selectedNetworkEntry = entry }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text("${entry.kind}  ${if (entry.status < 0) "已发现" else entry.status.toString()}  ${entry.durationMs} ms", color = if (entry.failed) Color(0xFFFF9A9A) else Color(0xFFE1E4EF))
+                                Text(entry.url, color = Color.LightGray, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                            }
+                        }
+                        Divider(color = Color.DarkGray)
+                    }
+                    Text("WebView 原生资源请求（仅 URL / method / 请求头名称）", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
+                    requestLines.toList().takeLast(200).asReversed().forEach { line -> Text(line, color = Color.LightGray, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp)) }
+                }
+                if (panel == "Elements" && selectedElementSelector.isNotBlank()) {
+                    OutlinedButton(onClick = {
+                        val selector = JSONObject.quote(selectedElementSelector)
+                        browser.evaluateJavascript("(function(){document.querySelectorAll('[data-wf-selected]').forEach(e=>{e.style.outline=e.dataset.wfOldOutline||'';delete e.dataset.wfSelected;delete e.dataset.wfOldOutline});const e=document.querySelector($selector);if(e){e.dataset.wfOldOutline=e.style.outline;e.dataset.wfSelected='1';e.style.outline='3px solid #ffb84d';e.scrollIntoView({block:'center',behavior:'smooth'})}})()", null)
+                        this@MainActivity.panel = "Browser"
+                    }) { Text("在页面中定位并高亮") }
+                }
+                if (panel == "Archives") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { verifyLastArchive() }, enabled = lastArchiveFile?.isFile == true) { Text("校验") }
+                        OutlinedButton(onClick = { diagnoseLastArchive() }, enabled = lastArchiveFile?.isFile == true && !archiveTaskRunning) { Text("资源诊断") }
+                        OutlinedButton(onClick = { previewLastArchive() }, enabled = lastArchiveFile?.isFile == true && !archiveTaskRunning) { Text("离线预览") }
+                        Button(onClick = { exportLastArchive() }, enabled = lastArchiveFile?.isFile == true) { Text("导出 ZIP") }
+                        OutlinedButton(onClick = { exportSingleFileHtml() }, enabled = lastArchiveFile?.isFile == true) { Text("单文件 HTML") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { exportCurrentHtmlSnapshot() }, enabled = sourceLines.isNotEmpty()) { Text("导出 HTML 快照") }
+                        OutlinedButton(onClick = { exportCurrentMhtml() }, enabled = offlinePreviewUrl == null && browser.url?.startsWith("http") == true) { Text("导出 MHTML") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { enqueueCurrentPage() }, enabled = !archiveTaskRunning && browser.url?.startsWith("http") == true) { Text("加入队列") }
+                        OutlinedButton(onClick = { runNextQueuedTask() }, enabled = !archiveTaskRunning && taskStore.nextQueued() != null) { Text("运行队列") }
+                    }
+                    if (taskLines.isNotEmpty()) {
+                        OutlinedButton(onClick = { retryLatestFailedTask() }, enabled = !archiveTaskRunning && taskStore.list().any { it.status == "FAILED" || it.status == "INTERRUPTED" }) { Text("重试最近失败/中断任务") }
+                    }
+                    if (archiveTaskRunning) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                if (archiveTaskPaused) archiveTaskControl?.resume() else archiveTaskControl?.pause()
+                                archiveTaskPaused = !archiveTaskPaused
+                                activeTaskId?.let { id -> taskStore.update(id) { it.copy(status = if (archiveTaskPaused) "PAUSED" else "RUNNING", updatedAt = System.currentTimeMillis()) } }
+                                refreshTaskLines()
+                                archiveProgress = if (archiveTaskPaused) "任务已暂停（当前网络请求结束后生效）" else "任务继续运行"
+                            }) { Text(if (archiveTaskPaused) "继续" else "暂停") }
+                            OutlinedButton(onClick = {
+                                archiveTaskControl?.cancel()
+                                activeTaskId?.let { id -> taskStore.update(id) { it.copy(status = "CANCELLED", updatedAt = System.currentTimeMillis(), error = "用户取消") } }
+                                refreshTaskLines()
+                                archiveProgress = "正在取消任务…"
+                            }) { Text("取消") }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            val visibleLines = if (panel == "Sources" && sourceQuery.isNotBlank()) lines.filter { it.contains(sourceQuery, true) } else lines
+            items(visibleLines) { line -> Text(line, color = Color(0xFFE1E4EF), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) }
+        }
+    }
+
+    private fun startArchive(existingTaskId: String? = null) {
+        if (archiveTaskRunning) return
+        val url = browser.url ?: return
+        val collector = WebArchiveCollector(this@MainActivity)
+        val control = ArchiveTaskControl()
+        archiveTaskControl = control
+        val task = existingTaskId?.let { id -> taskStore.update(id) { it.copy(status = "RUNNING", updatedAt = System.currentTimeMillis(), error = null) } } ?: taskStore.create(url)
+        activeTaskId = task.id
+        refreshTaskLines()
+        archiveTaskRunning = true
+        archiveTaskPaused = false
+        archiveProgress = "正在读取网页并建立资源队列…"
+        collector.capture(browser, url, onProgress = { progress ->
+            runOnUiThread {
+                archiveProgress = "已处理 ${progress.processed} · 已保存 ${progress.saved} · 待处理 ${progress.pending} · ${progress.totalBytes / 1024} KB\n${progress.currentUrl.take(140)}"
+                activeTaskId?.let { id -> taskStore.update(id) { it.copy(processed = progress.processed, saved = progress.saved, pending = progress.pending, totalBytes = progress.totalBytes, updatedAt = System.currentTimeMillis()) } }
+                refreshTaskLines()
+            }
+        }, control = control) { result ->
+            runOnUiThread {
+                val archive = result.archive
+                archiveTaskRunning = false
+                archiveTaskPaused = false
+                archiveTaskControl = null
+                val finalStatus = if (archive != null) "COMPLETED" else if (result.cancelled) "CANCELLED" else "FAILED"
+                activeTaskId?.let { id -> taskStore.update(id) { it.copy(status = finalStatus, updatedAt = System.currentTimeMillis(), archivePath = archive?.absolutePath, error = if (archive == null && !result.cancelled) result.message else null) } }
+                activeTaskId = null
+                refreshTaskLines()
+                archiveProgress = if (archive != null) "归档任务完成" else if (result.cancelled) "归档任务已取消" else "归档任务失败"
+                if (archive != null && archive.isFile) {
+                    lastArchiveFile = archive
+                    archiveStatus = "最近归档：${archive.name} · ${archive.length() / 1024} KB"
+                    val entries = ArchiveLibrary(this@MainActivity).list().take(20)
+                    archiveLines.clear()
+                    archiveLines.addAll(entries.map { "${it.fileName} · ${it.fileBytes / 1024} KB · ${it.pageUrl}" })
+                }
+                val detail = archive?.absolutePath?.let { "\n$it" }.orEmpty()
+                android.widget.Toast.makeText(this@MainActivity, result.message + detail, android.widget.Toast.LENGTH_LONG).show()
+                if (!result.cancelled && taskStore.nextQueued() != null) browser.postDelayed({ runNextQueuedTask() }, 800)
+            }
+        }
+    }
+
+    private fun refreshTaskLines() {
+        if (!::taskStore.isInitialized) return
+        taskLines.clear()
+        taskLines.addAll(taskStore.list().take(20).map { task ->
+            val time = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(task.updatedAt))
+            "$time · ${task.status} · ${task.saved}/${task.processed} 已保存 · ${task.pageUrl.take(100)}${task.error?.let { " · $it" } ?: ""}"
+        })
+    }
+
+    private fun enqueueCurrentPage() {
+        val url = browser.url?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return
+        taskStore.enqueue(url)
+        refreshTaskLines()
+        archiveProgress = "已加入归档队列：$url"
+    }
+
+    private fun runNextQueuedTask() {
+        if (archiveTaskRunning) return
+        val task = taskStore.nextQueued() ?: return
+        if (browser.url != task.pageUrl) {
+            queuedTaskId = task.id
+            offlinePreviewUrl = null
+            browser.loadUrl(task.pageUrl)
+            archiveProgress = "正在加载队列任务：${task.pageUrl}"
+        } else {
+            startArchive(task.id)
+        }
+    }
+
+    private fun retryLatestFailedTask() {
+        val retryable = taskStore.list().firstOrNull { it.status in setOf("FAILED", "INTERRUPTED") } ?: return
+        val target = retryable.pageUrl
+        offlinePreviewUrl = null
+        archiveProgress = "正在重试原任务：$target"
+        if (browser.url == target) {
+            startArchive(retryable.id)
+        } else {
+            queuedTaskId = retryable.id
+            browser.loadUrl(target)
+        }
+    }
+
+    private fun getPreviewWebView(): WebView {
+        return previewWebView ?: WebView(this).also { view ->
+            view.settings.javaScriptEnabled = true
+            view.settings.domStorageEnabled = true
+            view.settings.allowFileAccess = true
+            view.settings.allowContentAccess = false
+            view.settings.allowFileAccessFromFileURLs = false
+            view.settings.allowUniversalAccessFromFileURLs = false
+            view.settings.blockNetworkLoads = true
+            view.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                    val scheme = request?.url?.scheme?.lowercase() ?: return null
+                    if (scheme == "http" || scheme == "https") {
+                        return WebResourceResponse("text/plain", "UTF-8", 403, "Offline preview blocks network", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                    }
+                    return null
+                }
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val scheme = request?.url?.scheme?.lowercase()
+                    return scheme == "http" || scheme == "https"
+                }
+            }
+            previewWebView = view
+        }
+    }
+
+    private fun previewLastArchive() {
+        val archive = lastArchiveFile?.takeIf { it.isFile } ?: return
+        archiveProgress = "正在安全解压归档…"
+        Thread {
+            val result = runCatching {
+                val folder = File(cacheDir, "offline-preview-${archive.nameWithoutExtension}")
+                val index = OfflineArchivePreview.extract(archive, folder)
+                val diagnostics = OfflineResourceDiagnostics.scan(folder)
+                val mapping = ArchiveResourceMapDiagnostics.scan(folder)
+                val references = ArchiveReferenceIntegrityDiagnostics.scan(folder)
+                File(folder, "offline-diagnostics.md").writeText(diagnostics.toMarkdown() + "\n\n" + mapping.toMarkdown() + "\n\n" + references.toMarkdown(), Charsets.UTF_8)
+                Triple(index, diagnostics, mapping to references)
+            }
+            runOnUiThread {
+                result.onSuccess { (index, diagnostics, reports) ->
+                    val (mapping, references) = reports
+                    offlinePreviewUrl = index.toURI().toString()
+                    pageTitle = "Offline preview"
+                    archiveProgress = "离线预览已打开：${archive.name}；扫描 ${diagnostics.scannedDocuments} 个文档，缺失 ${diagnostics.missingLocal.size} 个本地引用；资源映射缺失 ${mapping.missingMappedFiles.size} 项；引用完整性缺失 ${references.missingLocal.size} 项，报告已写入预览目录。"
+                    panel = "Browser"
+                }.onFailure { error ->
+                    archiveProgress = "离线预览失败：${error.message}"
+                    android.widget.Toast.makeText(this, archiveProgress, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun diagnoseLastArchive() {
+        val archive = lastArchiveFile?.takeIf { it.isFile } ?: return
+        archiveStatus = "正在分析离线资源引用…"
+        Thread {
+            val result = runCatching {
+                val folder = File(cacheDir, "offline-diagnostics-${archive.nameWithoutExtension}")
+                OfflineArchivePreview.extract(archive, folder)
+                val report = OfflineResourceDiagnostics.scan(folder)
+                val mapping = ArchiveResourceMapDiagnostics.scan(folder)
+                val references = ArchiveReferenceIntegrityDiagnostics.scan(folder)
+                File(folder, "offline-diagnostics.md").writeText(report.toMarkdown() + "\n\n" + mapping.toMarkdown() + "\n\n" + references.toMarkdown(), Charsets.UTF_8)
+                Triple(report, mapping, references)
+            }
+            runOnUiThread {
+                result.onSuccess { reports ->
+                    val (report, mapping, references) = reports
+                    archiveStatus = "离线资源诊断：扫描 ${report.scannedDocuments} 个 HTML/CSS 文档，本地引用 ${report.localReferences} 个，缺失 ${report.missingLocal.size} 个；映射缺失 ${mapping.missingMappedFiles.size} 个；HTML/CSS/JS 引用完整性缺失 ${references.missingLocal.size} 个。"
+                    val details = (report.missingLocal + mapping.missingMappedFiles + mapping.unsafePaths + references.missingLocal).take(5).joinToString("\n")
+                    android.widget.Toast.makeText(this, archiveStatus + if (details.isNotEmpty()) "\n" + details else "", android.widget.Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    archiveStatus = "资源诊断失败：${error.message}"
+                    android.widget.Toast.makeText(this, archiveStatus, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun verifyLastArchive() {
+        val archive = lastArchiveFile ?: return
+        archiveStatus = "正在校验 ${archive.name} …"
+        Thread {
+            val result = ArchiveIntegrityChecker.check(archive)
+            runOnUiThread {
+                archiveStatus = result.message
+                val detail = buildString {
+                    if (result.missingAssets.isNotEmpty()) append("\n缺失：").append(result.missingAssets.take(8).joinToString())
+                    if (result.hashMismatches.isNotEmpty()) append("\n哈希异常：").append(result.hashMismatches.take(8).joinToString())
+                }
+                android.widget.Toast.makeText(this, result.message + detail, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
+    private fun exportLastArchive() {
+        val archive = lastArchiveFile?.takeIf { it.isFile } ?: return
+        exportArchiveLauncher.launch(archive.name)
+    }
+
+    private fun exportSingleFileHtml() {
+        val archive = lastArchiveFile?.takeIf { it.isFile } ?: return
+        archiveStatus = "正在生成单文件 HTML…"
+        Thread {
+            val result = runCatching { SingleFileHtmlExporter.build(archive) }
+            runOnUiThread {
+                result.onSuccess { built ->
+                    pendingSingleFileHtml = built.html
+                    archiveStatus = "单文件 HTML：嵌入 ${built.embeddedResources} 项，跳过/未解析 ${built.skippedReferences} 项，数据 ${built.embeddedBytes / 1024} KB"
+                    exportSingleFileLauncher.launch("webforge-single-${System.currentTimeMillis()}.html")
+                }.onFailure { error ->
+                    archiveStatus = "单文件 HTML 生成失败：${error.message}"
+                    android.widget.Toast.makeText(this, archiveStatus, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun exportCurrentHtmlSnapshot() {
+        if (sourceLines.isEmpty()) {
+            android.widget.Toast.makeText(this, "当前页面尚无 HTML 快照，请等待页面加载完成", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        pendingHtmlSnapshot = sourceLines.joinToString("\n")
+        val name = "webforge-${System.currentTimeMillis()}.html"
+        exportHtmlLauncher.launch(name)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun exportCurrentMhtml() {
+        if (!::browser.isInitialized || offlinePreviewUrl != null) return
+        val folder = File(cacheDir, "exports").apply { mkdirs() }
+        val target = File(folder, "webforge-${System.currentTimeMillis()}.mhtml")
+        archiveStatus = "正在生成 MHTML…"
+        browser.saveWebArchive(target.absolutePath, false) { savedPath ->
+            runOnUiThread {
+                val saved = savedPath?.let(::File)?.takeIf { it.isFile }
+                if (saved == null) {
+                    target.delete()
+                    archiveStatus = "MHTML 生成失败：WebView 未返回归档文件"
+                    android.widget.Toast.makeText(this, archiveStatus, android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    pendingMhtmlFile = saved
+                    exportMhtmlLauncher.launch(saved.name)
+                    archiveStatus = "MHTML 已生成，等待选择保存位置"
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        archiveTaskControl?.cancel()
+        if (::browser.isInitialized) { browser.stopLoading(); browser.webChromeClient = null; browser.webViewClient = WebViewClient(); browser.destroy() }
+        previewWebView?.let { it.stopLoading(); it.destroy() }
+        pendingMhtmlFile?.delete()
+        pendingMhtmlFile = null
+        pendingHtmlSnapshot = null
+        pendingSingleFileHtml = null
+        super.onDestroy()
+    }
+
+    private fun normalizeUrl(value: String): String = when {
+        value.startsWith("http://") || value.startsWith("https://") -> value
+        value.contains(".") && !value.contains(" ") -> "https://$value"
+        else -> "https://www.google.com/search?q=" + java.net.URLEncoder.encode(value, "UTF-8")
+    }
+}

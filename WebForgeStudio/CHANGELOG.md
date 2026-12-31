@@ -1,0 +1,88 @@
+# Changelog
+
+## 1.5.0
+- Normalize discovered HTTP(S) resource URLs by stripping fragments before deduplication.
+- Keep the bounded 2,500-entry URL queue and its deduplication set synchronized during eviction.
+- Observe open Shadow DOM roots and scan their existing and newly inserted resource-bearing nodes and inline CSS.
+- Extend the runtime smoke test for open shadow roots, fragment normalization and queue/set eviction.
+
+
+## 1.4.0
+- Added runtime resource URL discovery using `PerformanceObserver` for loaded resources.
+- Added `MutationObserver` scanning for dynamically inserted/updated images, scripts, frames, media, link resources, `srcset`, inline styles and CSS `url(...)`.
+- Added direct URL discovery for page-side Fetch and XHR calls.
+- Runtime discovery events are shown separately in the Network panel and are included in the existing archive collector's `window.__wfRequests` seed.
+- Capped the in-page unique HTTP(S) URL queue at 2,500 entries; existing collector-side URL safety and archive-size limits still apply.
+- Added a Node.js smoke test for Fetch, XHR, PerformanceObserver and MutationObserver discovery.
+
+## 1.3.0
+- Added static reference-integrity diagnostics for archived HTML, CSS and JavaScript.
+- Checks HTML resource attributes, srcset candidates, inline styles/scripts, CSS url()/@import and statically written JS import/export-from/require/importScripts/import() references.
+- Resolves relative references against the owning document/resource and honors HTML base href, including external base URLs.
+- Integrates the new report into offline preview and explicit archive diagnostics.
+- Reports dynamic/computed loading as outside the static inspection boundary; no page script is executed and no network request is made.
+
+
+## 1.2.0
+- Added manifest-to-file resource mapping audit, including missing mapped files, unsafe paths, duplicate local paths, unresolved statuses and missing provenance.
+- Integrated mapping audit into offline preview and archive diagnostics.
+
+## 1.1.0
+- Extend single-file HTML export to local `srcset`, inline styles, `<style>` blocks and quoted CSS `@import`.
+- Preserve existing Data-URL `srcset` attributes to avoid corrupting comma-containing URLs.
+- Keep rewritten CSS URLs safe inside quoted HTML attributes.
+
+## 0.8.0
+- Reworked the Network panel into structured, bounded request entries instead of flattened text lines.
+- Added case-insensitive search across request URL, type and status code.
+- Added request filters for all, Fetch, XHR and failed requests; newest page-side entries appear first.
+- Added selectable request details with status, duration, selected response headers and bounded response preview.
+- Kept native WebView resource observations in a separate section and retained the explicit limitation that their completed response status/body are unavailable through the current pass-through callback.
+- Kept the diagnostic bridge free of Cookie/Authorization value collection.
+
+## 0.7.0
+- Added page-side fetch/XHR telemetry with HTTP status, elapsed time, selected response headers and a bounded XHR text preview.
+- Added click-to-inspect Elements workflow with selector and bounded node summary; selected nodes can be highlighted in the page.
+- Added case-insensitive search over the current read-only HTML source snapshot.
+- Kept native WebView request observation explicitly separate: pass-through `shouldInterceptRequest` does not provide completed response status/body.
+- Diagnostic bridge remains limited to logging/inspection data and does not expose filesystem or command operations.
+
+## 0.5.0
+- Added an app-private persistent archive task ledger (up to 100 task records).
+- Persisted task state and progress: processed/saved/pending counts and bytes.
+- Detects RUNNING/PAUSED tasks left by process death and marks them INTERRUPTED on next launch.
+- Added explicit retry for FAILED/INTERRUPTED tasks; it reloads the original URL and waits for page-finished before starting a fresh capture.
+- Added a persistent FIFO archive queue with sequential execution; queued tasks survive app restarts.
+- Task history is shown in the Archives panel.
+- Clarified recovery semantics: live DOM capture cannot resume byte-for-byte after process death; retry starts a new capture.
+
+## 0.4.0
+- Added cooperative pause/resume/cancel controls for an active capture.
+- Added bounded ZIP extraction and network-blocked offline preview.
+
+## 0.3.0
+- Added archive integrity checks, archive history, SAF ZIP export, and capture progress display.
+
+## 0.6.0
+- 新增离线 HTML/CSS 静态资源引用诊断，识别缺失本地文件、仍指向网络的引用及被忽略的 data/blob/fragment 等引用。
+- 离线预览前自动生成 `offline-diagnostics.md`，并在界面显示扫描摘要。
+- 新增独立“资源诊断”入口，可对最近归档生成诊断报告。
+- 报告明确标注静态扫描边界，不将动态运行时完整性误判为已验证。
+
+
+## 0.9.0
+- Added Storage Access Framework export of the current bounded HTML source snapshot.
+- Added best-effort WebView MHTML archive generation and SAF destination selection. Temporary MHTML files are removed after export or cancellation.
+- Kept recursive ZIP export as the complete archive workflow; documented that HTML snapshots may retain remote URLs and MHTML cannot guarantee protected/dynamic resources.
+
+## 1.0.0
+- Added best-effort single-file HTML export from the latest ZIP archive.
+- Embeds local `src` / `href` / `poster` resources as data URIs and recursively inlines CSS `url(...)` references (bounded recursion).
+- Enforces a 20 MiB default embedded-payload limit and reports embedded/skipped reference counts before saving.
+- Added JVM tests for local asset embedding, nested CSS resources, missing references, and size-limit behavior.
+- Explicitly documents limitations for runtime-generated requests, external resources, iframe documents, and JavaScript module-relative imports.
+
+## 1.2.0
+- Add manifest-to-file resource mapping audit to offline preview and diagnostics report.
+- Detect missing mapped files, unsafe paths, duplicate local paths, unresolved assets and saved assets without `referencedBy` provenance.
+- Add unit tests for mapping audit edge cases.
