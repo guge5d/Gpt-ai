@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - "WebForgeStudio/**"
+      - "WebForgeStudio-1.5.0-source(1).zip"
+      - ".github/workflows/webforge-studio-android.yml"
   pull_request:
     paths:
       - "WebForgeStudio/**"
@@ -14,6 +16,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Unpack WebForge Studio source archive
+        run: unzip -q "WebForgeStudio-1.5.0-source(1).zip" -d .
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
