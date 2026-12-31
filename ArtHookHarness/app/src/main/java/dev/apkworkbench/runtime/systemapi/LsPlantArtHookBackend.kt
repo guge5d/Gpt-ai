@@ -121,7 +121,9 @@ class LsPlantArtHookBackend(
 
     private data class HookBinding(val method: Executable, val hooker: RecordingHooker)
 
-    private inner class RecordingHooker(
+    // Must not be private: the LSPHooker_ class LSPlant generates at runtime calls
+    // dispatch() directly and gets IllegalAccessError on a private class.
+    internal inner class RecordingHooker(
         private val target: Executable,
         private val onRecord: (SystemApiCallRecord) -> Unit
     ) {
