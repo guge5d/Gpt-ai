@@ -146,7 +146,7 @@ class NetworkStatsUsageCollector(context: Context) : RuntimeCollector {
         start: Long,
         end: Long,
         uid: Int
-    ): List<Pair<String, NetworkStats.Bucket>> {
+    ): List<Pair<String, BucketSnapshot>> {
         val result = mutableListOf<Pair<String, BucketSnapshot>>()
         @Suppress("DEPRECATION")
         val stats = manager.queryDetailsForUid(networkType, null, start, end, uid)

@@ -84,7 +84,6 @@ internal fun UnifiedEvidencePanel(context: Context, selectedApkName: String, sta
                         Text("事件 ${match.event.id} · ${match.event.collector} · ${match.event.timestampEpochMs}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
-            }
                 Text("事件时间线 · ${events.size} 条（最多显示最近 30 条）", style = MaterialTheme.typography.titleSmall)
                 events.takeLast(30).asReversed().forEach { event ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
