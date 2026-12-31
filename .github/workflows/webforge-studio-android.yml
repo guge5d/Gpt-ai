@@ -47,7 +47,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: WebForgeStudio-1.5.1-debug-apk
+          name: WebForgeStudio-1.5.2-debug-apk
           path: WebForgeStudio/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
