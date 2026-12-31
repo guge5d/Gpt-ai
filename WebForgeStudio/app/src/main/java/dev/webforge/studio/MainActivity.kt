@@ -713,8 +713,8 @@ class MainActivity : ComponentActivity() {
         archiveProgress = "正在读取网页并建立资源队列…"
         collector.capture(targetView, url, onProgress = { progress ->
             runOnUiThread {
-                archiveProgress = "已处理 ${progress.processed} · 已保存 ${progress.saved} · 待处理 ${progress.pending} · ${progress.totalBytes / 1024} KB\n${progress.currentUrl.take(140)}"
                 if (isFinishing || isDestroyed || activeTaskId != taskId) return@runOnUiThread
+                archiveProgress = "已处理 ${progress.processed} · 已保存 ${progress.saved} · 待处理 ${progress.pending} · ${progress.totalBytes / 1024} KB\n${progress.currentUrl.take(140)}"
                 taskStore.update(taskId) { it.copy(processed = progress.processed, saved = progress.saved, pending = progress.pending, totalBytes = progress.totalBytes, updatedAt = System.currentTimeMillis()) }
                 refreshTaskLines()
             }
