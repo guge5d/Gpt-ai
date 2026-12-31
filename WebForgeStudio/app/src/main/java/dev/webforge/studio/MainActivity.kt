@@ -705,7 +705,8 @@ class MainActivity : ComponentActivity() {
         val control = ArchiveTaskControl()
         archiveTaskControl = control
         val task = existingTaskId?.let { id -> taskStore.update(id) { it.copy(status = "RUNNING", updatedAt = System.currentTimeMillis(), error = null) } } ?: taskStore.create(url)
-        activeTaskId = task.id
+        val taskId = task.id
+        activeTaskId = taskId
         refreshTaskLines()
         archiveTaskRunning = true
         archiveTaskPaused = false
@@ -713,17 +714,19 @@ class MainActivity : ComponentActivity() {
         collector.capture(targetView, url, onProgress = { progress ->
             runOnUiThread {
                 archiveProgress = "已处理 ${progress.processed} · 已保存 ${progress.saved} · 待处理 ${progress.pending} · ${progress.totalBytes / 1024} KB\n${progress.currentUrl.take(140)}"
-                activeTaskId?.let { id -> taskStore.update(id) { it.copy(processed = progress.processed, saved = progress.saved, pending = progress.pending, totalBytes = progress.totalBytes, updatedAt = System.currentTimeMillis()) } }
+                if (isFinishing || isDestroyed || activeTaskId != taskId) return@runOnUiThread
+                taskStore.update(taskId) { it.copy(processed = progress.processed, saved = progress.saved, pending = progress.pending, totalBytes = progress.totalBytes, updatedAt = System.currentTimeMillis()) }
                 refreshTaskLines()
             }
         }, control = control) { result ->
             runOnUiThread {
+                if (isFinishing || isDestroyed || activeTaskId != taskId) return@runOnUiThread
                 val archive = result.archive
                 archiveTaskRunning = false
                 archiveTaskPaused = false
                 archiveTaskControl = null
                 val finalStatus = if (archive != null) "COMPLETED" else if (result.cancelled) "CANCELLED" else "FAILED"
-                activeTaskId?.let { id -> taskStore.update(id) { it.copy(status = finalStatus, updatedAt = System.currentTimeMillis(), archivePath = archive?.absolutePath, error = if (archive == null && !result.cancelled) result.message else null) } }
+                taskStore.update(taskId) { it.copy(status = finalStatus, updatedAt = System.currentTimeMillis(), archivePath = archive?.absolutePath, error = if (archive == null && !result.cancelled) result.message else null) }
                 activeTaskId = null
                 refreshTaskLines()
                 archiveProgress = if (archive != null) "归档任务完成" else if (result.cancelled) "归档任务已取消" else "归档任务失败"
@@ -938,6 +941,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        activeTaskId?.let { id ->
+            taskStore.update(id) {
+                if (it.status == "RUNNING" || it.status == "PAUSED") {
+                    it.copy(status = "INTERRUPTED", updatedAt = System.currentTimeMillis(), error = "页面关闭或应用退出；需重新加载网页后重试")
+                } else it
+            }
+        }
+        activeTaskId = null
+        queuedTaskId = null
         archiveTaskControl?.cancel()
         while (popupWindows.isNotEmpty()) closePopupWindow(popupWindows.last())
         if (::browser.isInitialized) { browser.stopLoading(); browser.webChromeClient = null; browser.webViewClient = WebViewClient(); browser.destroy() }
