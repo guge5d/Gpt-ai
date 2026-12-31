@@ -1,11 +1,5 @@
 # Changelog
 
-## 1.5.4
-- Keep `window.open` / `target=_blank` pages in real, attached child WebViews instead of redirecting the first popup URL into the parent tab and destroying the child.
-- Preserve parent and nested popup WebViews (up to four levels), support popup close/back navigation, and keep each child page's own navigation history.
-- Apply Google OAuth and external-scheme routing in every WebView layer, including pages opened by other pages and nested login popups.
-- Restrict Google authorization detection to HTTPS `accounts.google.com` and `consent.google.com` hosts; add URL-policy unit tests for valid and spoofed hosts.
-
 ## 1.5.3
 - Route Google OAuth authorization pages to the system browser instead of the embedded WebView, including sign-in popups; ordinary browsing remains in-app.
 - Collect native WebView request logs only while the Network panel is active, avoiding per-resource queue churn during normal browsing.

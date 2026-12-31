@@ -419,7 +419,7 @@ class MainActivity : ComponentActivity() {
         val submitAddress = {
             val target = normalizeUrl(address)
             offlinePreviewUrl = null
-            browser.loadUrl(target)
+            (activeWebView() ?: browser).loadUrl(target)
             address = target
         }
         val colors = darkColorScheme(
@@ -973,7 +973,7 @@ class MainActivity : ComponentActivity() {
         popupTitle = "新窗口"
         popupUrl = "about:blank"
         transport.webView = popup
-        resultMsg.sendToTarget()
+        resultMsg?.sendToTarget()
         return true
     }
 
@@ -982,7 +982,13 @@ class MainActivity : ComponentActivity() {
         if (index < 0) return
         for (i in popupWindows.lastIndex downTo index) {
             val closing = popupWindows.removeAt(i)
-            runCatching { closing.stopLoading(); closing.webChromeClient = null; closing.webViewClient = WebViewClient(); closing.destroy() }
+            runCatching {
+                (closing.parent as? android.view.ViewGroup)?.removeView(closing)
+                closing.stopLoading()
+                closing.webChromeClient = null
+                closing.webViewClient = WebViewClient()
+                closing.destroy()
+            }
         }
         val parent = popupWindows.lastOrNull()
         popupUrl = parent?.url ?: browser.url ?: pageUrl
@@ -995,7 +1001,8 @@ class MainActivity : ComponentActivity() {
             return true
         }
         return when (uri.scheme?.lowercase(java.util.Locale.ROOT)) {
-            "http", "https" -> false
+            "http", "https", "blob", "data" -> false
+            "about" -> uri.toString() != "about:blank"
             "intent" -> {
                 runCatching {
                     val intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).apply {
