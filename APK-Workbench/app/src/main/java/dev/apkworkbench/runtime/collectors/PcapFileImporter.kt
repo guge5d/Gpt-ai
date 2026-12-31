@@ -120,7 +120,7 @@ object PcapFileImporter {
 
     internal fun detectFormat(header: ByteArray): Format {
         require(header.size >= 24) { "PCAP global header is truncated" }
-        val magic = header.copyOfRange(0, 4).joinToString("") { "%02x".format(it) }
+        val magic = header.copyOfRange(0, 4).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         return when (magic) {
             "d4c3b2a1" -> Format(littleEndian = true, nanoSeconds = false)
             "a1b2c3d4" -> Format(littleEndian = false, nanoSeconds = false)
