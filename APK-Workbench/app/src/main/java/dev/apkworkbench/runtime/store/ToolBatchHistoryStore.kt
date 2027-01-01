@@ -15,7 +15,9 @@ data class StoredToolBatch(
     val updatedAtEpochMs: Long,
     val callCount: Int,
     val completedCount: Int,
-    val resultJson: String?
+    val resultJson: String?,
+    val artifactSha256: String?,
+    val sessionId: String?
 )
 
 data class StoredToolCall(
@@ -35,7 +37,7 @@ data class StoredToolCall(
  * automatically executed during recovery.
  */
 class ToolBatchHistoryStore(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "tool_batch_history.db", null, 1) {
+    SQLiteOpenHelper(context.applicationContext, "tool_batch_history.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE tool_batches (
@@ -47,7 +49,9 @@ class ToolBatchHistoryStore(context: Context) :
             updated_at INTEGER NOT NULL,
             call_count INTEGER NOT NULL,
             completed_count INTEGER NOT NULL DEFAULT 0,
-            result_json TEXT
+            result_json TEXT,
+            artifact_sha256 TEXT,
+            session_id TEXT
         )""")
         db.execSQL("""CREATE TABLE tool_batch_calls (
             batch_id TEXT NOT NULL,
@@ -65,13 +69,20 @@ class ToolBatchHistoryStore(context: Context) :
         db.execSQL("CREATE INDEX idx_tool_batches_updated ON tool_batches(updated_at DESC)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE tool_batches ADD COLUMN artifact_sha256 TEXT")
+            db.execSQL("ALTER TABLE tool_batches ADD COLUMN session_id TEXT")
+        }
+    }
 
     fun createBatch(
         batchId: String,
         format: String,
         requestJson: String,
         calls: List<Pair<String, Pair<String, String>>>,
+        artifactSha256: String? = null,
+        sessionId: String? = null,
         now: Long = System.currentTimeMillis()
     ) {
         require(batchId.isNotBlank())
@@ -88,6 +99,8 @@ class ToolBatchHistoryStore(context: Context) :
                 put("updated_at", now)
                 put("call_count", calls.size)
                 put("completed_count", 0)
+                put("artifact_sha256", artifactSha256)
+                put("session_id", sessionId)
             })
             calls.forEachIndexed { index, item ->
                 db.insertOrThrow("tool_batch_calls", null, ContentValues().apply {
@@ -120,7 +133,9 @@ class ToolBatchHistoryStore(context: Context) :
                 c.getLong(c.getColumnIndexOrThrow("updated_at")),
                 c.getInt(c.getColumnIndexOrThrow("call_count")),
                 c.getInt(c.getColumnIndexOrThrow("completed_count")),
-                c.getString(c.getColumnIndexOrThrow("result_json"))
+                c.getString(c.getColumnIndexOrThrow("result_json")),
+                c.getString(c.getColumnIndexOrThrow("artifact_sha256")),
+                c.getString(c.getColumnIndexOrThrow("session_id"))
             )
         }
         return result
