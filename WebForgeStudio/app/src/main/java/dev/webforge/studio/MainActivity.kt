@@ -1784,6 +1784,7 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 if (routeGoogleOAuthFromPageStart(view, url)) return
+                if (view != null && url != null) webViewPageUrls[view] = url
                 if (view === activeWebView()) { latestHtmlSnapshot = ""; latestHtmlCharacters = 0; latestHtmlTruncated = false; sourceLines.clear(); elementLines.clear(); selectedElementLines.clear(); selectedElementSelector = "" }
                 applySitePolicy(view, url)
                 if (popupWindows.lastOrNull() === view) popupUrl = url.orEmpty()
@@ -1803,7 +1804,8 @@ class MainActivity : ComponentActivity() {
                     val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
                         .take(12).joinToString(",")
                     val pageOrigin = view?.let { webViewOrigins[it] }.orEmpty()
-                    val line = "[origin=$pageOrigin] ${it.method} ${it.url} ${if (it.isForMainFrame) "[document]" else "[resource]"} headers=$safeHeaders"
+                    val pageUrl = view?.let { webViewPageUrls[it] }.orEmpty()
+                    val line = "[origin=$pageOrigin] [page=$pageUrl] ${it.method} ${it.url} ${if (it.isForMainFrame) "[document]" else "[resource]"} headers=$safeHeaders"
                     enqueueRequestLine(line)
                 }
                 return null
