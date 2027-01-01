@@ -8,7 +8,8 @@ import java.util.zip.ZipFile
 
 enum class PackageFormat(val label: String) {
     APK("APK"), APKS("APKS 分包集合"), XAPK("XAPK"), APKM("APKM"), AAB("Android App Bundle"),
-    DEX("DEX"), ZIP_OF_APKS("ZIP 内含 APK")
+    DEX("DEX"), ZIP_OF_APKS("ZIP 内含 APK"),
+    ARCHIVE("ZIP / JAR / AAR"), SINGLE("单个文件（SO / XML）")
 }
 
 /** One analysable unit: an APK/AAB zip, or a bare dex. [label] is the name inside the container. */
@@ -32,8 +33,19 @@ object Importer {
         val magic = ByteArray(8).also { head -> source.inputStream().use { it.read(head) } }
         if (magic[0] == 'd'.code.toByte() && magic[1] == 'e'.code.toByte() && magic[2] == 'x'.code.toByte() && magic[3] == '\n'.code.toByte())
             return ImportResult(PackageFormat.DEX, listOf(Part(displayName, source, true)), emptyList(), emptyList())
+        if (magic[0] == 0x1f.toByte() && magic[1] == 0x8b.toByte()) return open(ungzip(source, workDir), displayName.removeSuffix(".gz").removeSuffix(".tgz"), File(workDir, "gz"))
+        if (isTar(source)) return open(untar(source, workDir), "$displayName.apks", File(workDir, "tar"))
+        val elf = magic[0] == 0x7f.toByte() && magic[1] == 'E'.code.toByte() && magic[2] == 'L'.code.toByte() && magic[3] == 'F'.code.toByte()
+        if (elf || BinaryXml.isBinary(magic + byteArrayOf(0)) || String(magic).trimStart('\uFEFF', ' ', '\n', '\r').startsWith("<")) {
+            // Wrap a lone library or manifest so the normal scanner handles it.
+            val name = if (elf) "lib/unknown/" + displayName.substringAfterLast('/') else "AndroidManifest.xml"
+            workDir.mkdirs()
+            val wrapped = File(workDir, "single.zip")
+            pack(listOf(name to source), wrapped)
+            return ImportResult(PackageFormat.SINGLE, listOf(Part(displayName, wrapped, true)), emptyList(), emptyList())
+        }
         if (magic[0] != 'P'.code.toByte() || magic[1] != 'K'.code.toByte()) {
-            val hint = if (displayName.endsWith(".apkm", true)) "旧版 APKM 是加密容器，请先用 APKMirror Installer 导出为 APKS。" else "支持 APK / APKS / XAPK / APKM / AAB / ZIP / DEX。"
+            val hint = if (displayName.endsWith(".apkm", true)) "旧版 APKM 是加密容器，请先用 APKMirror Installer 导出为 APKS。" else "支持 APK / APKS / XAPK / APKM / AAB / ZIP / JAR / AAR / DEX / SO / XML / tar.gz。"
             throw ImportException("无法识别的文件格式。$hint")
         }
         val zip = try { ZipFile(source) } catch (e: Exception) { throw ImportException("压缩包损坏：${e.message}") }
@@ -45,7 +57,17 @@ object Importer {
 
             val all = zip.entries().asSequence().filter { !it.isDirectory }.toList()
             val apks = all.filter { it.name.endsWith(".apk", true) }.sortedBy { it.name }
-            if (apks.isEmpty()) throw ImportException("压缩包里没有 AndroidManifest.xml，也没有任何 APK")
+            if (apks.isEmpty()) {
+                if (all.isEmpty()) throw ImportException("压缩包是空的")
+                val parts = arrayListOf(Part(displayName, source, true))
+                zip.getEntry("classes.jar")?.let { jar ->
+                    workDir.mkdirs()
+                    val out = File(workDir, "classes.jar")
+                    extract(zip, jar, out, MAX_UNPACKED)
+                    parts.add(Part("classes.jar", out, false))
+                }
+                return ImportResult(PackageFormat.ARCHIVE, parts, emptyList(), listOf("按普通压缩包扫描：Java .class 只做网址和密钥扫描，不解析字节码。"))
+            }
             if (apks.size > MAX_PARTS) throw ImportException("分包数量超过 $MAX_PARTS")
 
             val format = when {
@@ -77,6 +99,67 @@ object Importer {
             if (files.count { it.first.contains("standalone", true) } > 1) warnings.add("包含多个 standalone APK 变体，结果是它们的并集。")
             return ImportResult(format, files.map { (n, f) -> Part(n, f, n == base) }.sortedByDescending { it.isBase }, extras, warnings)
         }
+    }
+
+    /** Packs several files (base + split APKs picked together) into one deterministic container. */
+    fun pack(files: List<Pair<String, File>>, out: File) {
+        require(files.size in 1..MAX_PARTS) { "一次最多选择 $MAX_PARTS 个文件" }
+        val used = HashSet<String>()
+        java.util.zip.ZipOutputStream(out.outputStream()).use { zip ->
+            var total = 0L
+            files.sortedBy { it.first }.forEach { (name, file) ->
+                var entry = name.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." && it != ".." }.joinToString("/").ifEmpty { "file" }
+                var n = 1
+                while (!used.add(entry)) entry = "${n++}-$entry"
+                zip.putNextEntry(ZipEntry(entry).apply { time = 315532800000L })
+                total += file.inputStream().use { copyLimited(it, zip, MAX_UNPACKED - total) }
+                zip.closeEntry()
+            }
+        }
+    }
+
+    private fun ungzip(source: File, workDir: File): File {
+        workDir.mkdirs()
+        val out = File(workDir, "gunzipped")
+        java.util.zip.GZIPInputStream(source.inputStream()).use { input -> out.outputStream().use { copyLimited(input, it, MAX_UNPACKED) } }
+        if (out.length() < 8) throw ImportException("压缩内容为空")
+        if (out.inputStream().use { it.read() == 0x1f && it.read() == 0x8b }) throw ImportException("不支持多层 gzip")
+        return out
+    }
+
+    private fun isTar(f: File): Boolean = f.length() > 512 && java.io.RandomAccessFile(f, "r").use {
+        val b = ByteArray(5); it.seek(257); it.readFully(b); String(b) == "ustar"
+    }
+
+    /** Extracts only package files from a tar and repacks them as one container. */
+    private fun untar(source: File, workDir: File): File {
+        workDir.mkdirs()
+        val found = ArrayList<Pair<String, File>>()
+        java.io.RandomAccessFile(source, "r").use { raf ->
+            var pos = 0L
+            val header = ByteArray(512)
+            while (pos + 512 <= raf.length()) {
+                raf.seek(pos); raf.readFully(header)
+                if (header[0] == 0.toByte()) break
+                val name = String(header, 0, 100).substringBefore('\u0000')
+                val size = String(header, 124, 11).trim('\u0000', ' ').toLongOrNull(8) ?: throw ImportException("tar 头损坏")
+                if (size < 0 || pos + 512 + size > raf.length()) throw ImportException("tar 条目越界")
+                if (header[156].toInt().let { it == 0 || it == '0'.code } && (name.endsWith(".apk", true) || name.endsWith(".dex", true))) {
+                    if (found.size >= MAX_PARTS) throw ImportException("分包数量超过 $MAX_PARTS")
+                    val out = File(workDir, "tar-${found.size}")
+                    raf.seek(pos + 512)
+                    out.outputStream().use { o ->
+                        var left = size
+                        val buf = ByteArray(65536)
+                        while (left > 0) { val n = minOf(left, buf.size.toLong()).toInt(); raf.readFully(buf, 0, n); o.write(buf, 0, n); left -= n }
+                    }
+                    found.add(name to out)
+                }
+                pos += 512 + (size + 511) / 512 * 512
+            }
+        }
+        if (found.isEmpty()) throw ImportException("tar 里没有 APK 或 DEX")
+        return File(workDir, "from-tar.zip").also { pack(found, it) }
     }
 
     private fun hasDex(file: File) = runCatching { ZipFile(file).use { it.getEntry("classes.dex") != null } }.getOrDefault(false)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import android.content.Intent
+import android.content.ContextWrapper
 import android.content.ClipboardManager
 import android.content.ClipData
 import android.net.Uri
@@ -67,7 +68,25 @@ data class NetworkEntry(
     val pageUrl: String = ""
 )
 
-class MainActivity : ComponentActivity() {
+class WebForgeController(private val activity: ComponentActivity) : ContextWrapper(activity) {
+    private var firstLoadDone = false
+
+    /** Called by the hub when a host found by static analysis should be opened here. */
+    fun open(url: String) {
+        panel = "Browser"; offlinePreviewUrl = null; pageUrl = url; firstLoadDone = true
+        browser.loadUrl(url)
+    }
+
+    @Composable fun Content(visible: Boolean) {
+        LaunchedEffect(visible) {
+            browser.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+            if (visible && !firstLoadDone) { firstLoadDone = true; browser.loadUrl(pageUrl) }
+        }
+        WebForgeApp()
+    }
+
+    private fun runOnUiThread(block: () -> Unit) = activity.runOnUiThread { block() }
+
     private lateinit var browser: WebView
     private val consoleLines = mutableStateListOf<String>()
     private val requestLines = mutableStateListOf<String>()
@@ -117,16 +136,9 @@ class MainActivity : ComponentActivity() {
     private var pendingSingleFileHtml: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
-        exportArchiveLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destination ->
+    /** Must run from the host activity's onCreate (registers result launchers). */
+    fun create() {
+        exportArchiveLauncher = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destination ->
             val source = lastArchiveFile
             if (destination == null || source == null || !source.isFile) return@registerForActivityResult
             runCatching {
@@ -138,7 +150,7 @@ class MainActivity : ComponentActivity() {
                 android.widget.Toast.makeText(this, "导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show()
             }
         }
-        exportHtmlLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { destination ->
+        exportHtmlLauncher = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { destination ->
             val html = pendingHtmlSnapshot
             pendingHtmlSnapshot = null
             if (destination == null) return@registerForActivityResult
@@ -152,7 +164,7 @@ class MainActivity : ComponentActivity() {
                 android.widget.Toast.makeText(this, "HTML 导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show()
             }
         }
-        exportSingleFileLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { destination ->
+        exportSingleFileLauncher = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { destination ->
             val html = pendingSingleFileHtml
             pendingSingleFileHtml = null
             if (destination == null) return@registerForActivityResult
@@ -166,7 +178,7 @@ class MainActivity : ComponentActivity() {
                 android.widget.Toast.makeText(this, "单文件 HTML 导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show()
             }
         }
-        exportMhtmlLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-mimearchive")) { destination ->
+        exportMhtmlLauncher = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-mimearchive")) { destination ->
             val source = pendingMhtmlFile
             pendingMhtmlFile = null
             if (destination == null || source == null || !source.isFile) {
@@ -265,8 +277,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        setContent { WebForgeApp() }
-        browser.loadUrl(pageUrl)
     }
 
     inner class ConsoleBridge(
@@ -441,7 +451,7 @@ class MainActivity : ComponentActivity() {
                 target.post { if (activeWebView() === target) refreshPageDiagnostics(target) }
             }
         }
-        val dark = Color(0xFF11131A)
+        val dark = MaterialTheme.colorScheme.background
         val tabs = listOf("Browser", "Elements", "Console", "Network", "Sources", "Archives")
         val submitAddress = {
             val target = normalizeUrl(address)
@@ -449,28 +459,14 @@ class MainActivity : ComponentActivity() {
             (activeWebView() ?: browser).loadUrl(target)
             address = target
         }
-        val colors = darkColorScheme(
-            primary = Color(0xFFB8CCFF), onPrimary = Color(0xFF14213B),
-            primaryContainer = Color(0xFF30466F), onPrimaryContainer = Color(0xFFE0E9FF),
-            secondary = Color(0xFFB8C7E8), onSecondary = Color(0xFF1D2A42),
-            secondaryContainer = Color(0xFF34445F), onSecondaryContainer = Color(0xFFE0E8FA),
-            background = dark, onBackground = Color(0xFFF0F2F8),
-            surface = Color(0xFF1B1E28), onSurface = Color(0xFFF0F2F8),
-            surfaceVariant = Color(0xFF303543), onSurfaceVariant = Color(0xFFD0D6E4),
-            outline = Color(0xFF8994A8), outlineVariant = Color(0xFF596274),
-            error = Color(0xFFFFB4AB), onError = Color(0xFF690005)
-        )
-        MaterialTheme(colorScheme = colors) {
+        run {
             BoxWithConstraints(
                 Modifier.fillMaxSize()
                     .background(dark)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
                 val wideLayout = maxWidth >= 720.dp
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("WEBFORGE", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.width(10.dp))
                         OutlinedTextField(
                             value = address,
                             onValueChange = { address = it },
@@ -480,17 +476,17 @@ class MainActivity : ComponentActivity() {
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                             keyboardActions = KeyboardActions(onGo = { submitAddress() }),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color(0xFFF4F6FC), unfocusedTextColor = Color(0xFFE0E5F0),
-                                focusedContainerColor = Color(0xFF202633), unfocusedContainerColor = Color(0xFF1A202B),
-                                focusedBorderColor = Color(0xFFB8CCFF), unfocusedBorderColor = Color(0xFF657187),
-                                focusedLabelColor = Color(0xFFB8CCFF), unfocusedLabelColor = Color(0xFFB9C2D3),
-                                cursorColor = Color(0xFFB8CCFF)
+                                focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary, unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                focusedLabelColor = MaterialTheme.colorScheme.primary, unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                cursorColor = MaterialTheme.colorScheme.primary
                             )
                         )
                         FilledIconButton(
                             onClick = submitAddress,
                             colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = Color(0xFFB8CCFF), contentColor = Color(0xFF14213B)
+                                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary
                             )
                         ) { Icon(Icons.Default.ArrowForward, "Go") }
                     }
@@ -542,8 +538,8 @@ class MainActivity : ComponentActivity() {
                         Column(Modifier.fillMaxSize().background(dark)) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(popupTitle, color = Color(0xFFF0F2F8), maxLines = 1)
-                                    Text(popupUrl, color = Color(0xFFB9C2D3), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    Text(popupTitle, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                                    Text(popupUrl, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                 }
                                 TextButton(onClick = { closePopupWindow(popupWindows.last()) }) { Text("关闭窗口") }
                             }
@@ -562,7 +558,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 Column(modifier) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("离线预览", color = Color(0xFF9FE3B1), modifier = Modifier.weight(1f))
+                        Text("离线预览", color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                         TextButton(onClick = { offlinePreviewUrl = null }) { Text("返回在线浏览") }
                     }
                     AndroidView(
@@ -586,13 +582,13 @@ class MainActivity : ComponentActivity() {
             onClick = { onSelect(label) },
             label = { Text(label) },
             colors = FilterChipDefaults.filterChipColors(
-                containerColor = Color(0xFF252B38), labelColor = Color(0xFFE0E5F0),
-                selectedContainerColor = Color(0xFFB8CCFF), selectedLabelColor = Color(0xFF14213B),
-                iconColor = Color(0xFFD5DDED), selectedLeadingIconColor = Color(0xFF14213B)
+                containerColor = MaterialTheme.colorScheme.surfaceVariant, labelColor = MaterialTheme.colorScheme.onSurface,
+                selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                iconColor = MaterialTheme.colorScheme.onSurfaceVariant, selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
             ),
             border = FilterChipDefaults.filterChipBorder(
                 enabled = true, selected = selected == label,
-                borderColor = Color(0xFF657187), selectedBorderColor = Color(0xFFB8CCFF)
+                borderColor = MaterialTheme.colorScheme.outline, selectedBorderColor = MaterialTheme.colorScheme.primary
             )
         )
     }
@@ -620,7 +616,7 @@ class MainActivity : ComponentActivity() {
         }.asReversed()
         LazyColumn(modifier.fillMaxWidth().padding(12.dp)) {
             item {
-                Text(panel.uppercase(), color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
+                Text(panel.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = {
                     val payload = when (panel) {
@@ -639,7 +635,7 @@ class MainActivity : ComponentActivity() {
                             appendLine("# 全部任务记录")
                             taskStore.list().forEach { task -> appendLine("${task.updatedAt} | ${task.status} | ${task.saved}/${task.processed} saved | ${task.pageUrl} | ${task.error.orEmpty()}") }
                             appendLine("\n# 全部归档历史")
-                            ArchiveLibrary(this@MainActivity).list().forEach { archive -> appendLine("${archive.fileName} | ${archive.fileBytes} bytes | ${archive.pageUrl}") }
+                            ArchiveLibrary(this@WebForgeController).list().forEach { archive -> appendLine("${archive.fileName} | ${archive.fileBytes} bytes | ${archive.pageUrl}") }
                         }
                         else -> lines.joinToString("\n")
                     }
@@ -661,7 +657,7 @@ class MainActivity : ComponentActivity() {
                     selectedNetworkEntry?.let { entry ->
                         Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                             Column(Modifier.padding(10.dp)) {
-                                Text("请求详情 · ${entry.kind} · ${if (entry.status < 0) "已发现" else entry.status.toString()} · ${entry.durationMs} ms", color = Color(0xFFB7C9FF))
+                                Text("请求详情 · ${entry.kind} · ${if (entry.status < 0) "已发现" else entry.status.toString()} · ${entry.durationMs} ms", color = MaterialTheme.colorScheme.primary)
                                 Text(entry.url, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                                 if (entry.pageUrl.isNotBlank()) Text("来源页面：${entry.pageUrl}", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 if (entry.headers.isNotBlank()) Text("响应头：${entry.headers}", style = MaterialTheme.typography.bodySmall)
@@ -677,9 +673,9 @@ class MainActivity : ComponentActivity() {
                     networkPage.forEach { entry ->
                         TextButton(onClick = { selectedNetworkEntry = entry }, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth()) {
-                                Text("${entry.kind}  ${if (entry.status < 0) "已发现" else entry.status.toString()}  ${entry.durationMs} ms", color = if (entry.failed) Color(0xFFFF9A9A) else Color(0xFFE1E4EF))
+                                Text("${entry.kind}  ${if (entry.status < 0) "已发现" else entry.status.toString()}  ${entry.durationMs} ms", color = if (entry.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(entry.url, color = Color.LightGray, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                                if (entry.pageUrl.isNotBlank()) Text("来自：${entry.pageUrl}", color = Color(0xFF9DA8BB), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                if (entry.pageUrl.isNotBlank()) Text("来自：${entry.pageUrl}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                             }
                         }
                         Divider(color = Color.DarkGray)
@@ -691,7 +687,7 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { networkPageIndex = (networkPageIndex + 1).coerceAtMost(((filteredNetwork.size - 1).coerceAtLeast(0)) / 50) }, enabled = (networkPageIndex + 1) * 50 < filteredNetwork.size) { Text("下一页") }
                         }
                     }
-                    Text("WebView 原生资源请求（仅 URL / method / 请求头名称）", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
+                    Text("WebView 原生资源请求（仅 URL / method / 请求头名称）", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
                     requestLines.toList().takeLast(200).asReversed().drop(nativeRequestPageIndex * 50).take(50).forEach { line -> Text(line, color = Color.LightGray, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp)) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { nativeRequestPageIndex = (nativeRequestPageIndex - 1).coerceAtLeast(0) }, enabled = nativeRequestPageIndex > 0) { Text("上一页") }
@@ -703,7 +699,7 @@ class MainActivity : ComponentActivity() {
                     OutlinedButton(onClick = {
                         val selector = JSONObject.quote(selectedElementSelector)
                         (activeWebView() ?: browser).evaluateJavascript("(function(){document.querySelectorAll('[data-wf-selected]').forEach(e=>{e.style.outline=e.dataset.wfOldOutline||'';delete e.dataset.wfSelected;delete e.dataset.wfOldOutline});const e=document.querySelector($selector);if(e){e.dataset.wfOldOutline=e.style.outline;e.dataset.wfSelected='1';e.style.outline='3px solid #ffb84d';e.scrollIntoView({block:'center',behavior:'smooth'})}})()", null)
-                        this@MainActivity.panel = "Browser"
+                        this@WebForgeController.panel = "Browser"
                     }) { Text("在页面中定位并高亮") }
                 }
                 if (panel == "Archives") {
@@ -756,7 +752,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            items(pageLines) { line -> Text(line, color = Color(0xFFE1E4EF), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) }
+            items(pageLines) { line -> Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) }
         }
     }
 
@@ -769,7 +765,7 @@ class MainActivity : ComponentActivity() {
             archiveProgress = "归档目标已变化，已阻止错误页面归档"
             return
         }
-        val collector = WebArchiveCollector(this@MainActivity)
+        val collector = WebArchiveCollector(this@WebForgeController)
         val control = ArchiveTaskControl()
         archiveTaskControl = control
         val task = existingTaskId?.let { id -> taskStore.update(id) { it.copy(status = "RUNNING", updatedAt = System.currentTimeMillis(), error = null) } } ?: taskStore.create(url)
@@ -801,12 +797,12 @@ class MainActivity : ComponentActivity() {
                 if (archive != null && archive.isFile) {
                     lastArchiveFile = archive
                     archiveStatus = "最近归档：${archive.name} · ${archive.length() / 1024} KB"
-                    val entries = ArchiveLibrary(this@MainActivity).list().take(20)
+                    val entries = ArchiveLibrary(this@WebForgeController).list().take(20)
                     archiveLines.clear()
                     archiveLines.addAll(entries.map { "${it.fileName} · ${it.fileBytes / 1024} KB · ${it.pageUrl}" })
                 }
                 val detail = archive?.absolutePath?.let { "\n$it" }.orEmpty()
-                android.widget.Toast.makeText(this@MainActivity, result.message + detail, android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this@WebForgeController, result.message + detail, android.widget.Toast.LENGTH_LONG).show()
                 if (!result.cancelled && taskStore.nextQueued() != null) browser.postDelayed({ runNextQueuedTask() }, 800)
             }
         }
@@ -1008,7 +1004,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onDestroy() {
+    fun destroy() {
         activeTaskId?.let { id ->
             taskStore.update(id) {
                 if (it.status == "RUNNING" || it.status == "PAUSED") {
@@ -1026,7 +1022,6 @@ class MainActivity : ComponentActivity() {
         pendingMhtmlFile = null
         pendingHtmlSnapshot = null
         pendingSingleFileHtml = null
-        super.onDestroy()
     }
 
     private fun activeWebView(): WebView? =

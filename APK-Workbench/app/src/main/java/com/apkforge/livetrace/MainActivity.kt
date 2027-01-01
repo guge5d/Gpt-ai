@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -65,13 +67,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { LiveTraceApp() } }
-}
 
-private val bg = Color(0xFF090D14)
-private val panel = Color(0xFF151D2A)
-private val accent = Color(0xFF91B9FF)
+private val panel: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant
+private val accent: Color @Composable get() = MaterialTheme.colorScheme.primary
 
 private data class ImportReportResult(
     val content: String,
@@ -97,7 +95,7 @@ private data class LogcatImportResult(
     val correlation: StaticReportAnalyzer.Correlation?
 )
 
-@Composable fun LiveTraceApp() {
+@Composable fun LiveTraceApp(hubPackage: String? = null, hubReport: String? = null) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val monitor = remember { UsageAccessMonitor(context) }
@@ -455,22 +453,39 @@ private data class LogcatImportResult(
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = bg, surface = panel)) {
-        Column(Modifier.fillMaxSize().background(bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("APKForge", color = Color(0xFF9CAEC7), fontSize = 12.sp, letterSpacing = 2.sp)
-                    Text("LiveTrace", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text("Runtime Evidence Workbench · 1.6.0", color = Color(0xFF71839B), fontSize = 10.sp)
+    // The project open in the hub becomes the capture target and supplies the static report.
+    LaunchedEffect(hubPackage, hubReport) {
+        val pkg = hubPackage?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
+        if (CaptureServiceState.isRunning(context)) return@LaunchedEffect
+        delay(400)
+        selectedPackage = pkg; selectedLabel = pkg; persistTarget(prefs, pkg, pkg)
+        val raw = hubReport ?: return@LaunchedEffect
+        val snapshot = EvidenceReviewFilter.analysisEvents(events, annotations)
+        withContext(Dispatchers.Default) { runCatching {
+            val parsed = StaticReportAnalyzer.parse(JSONObject(raw))
+            parsed to StaticReportAnalyzer.correlate(parsed, snapshot)
+        } }.onSuccess { (parsed, linked) ->
+            originalStaticReport = raw; importedPackage = pkg; correlation = linked
+            importedReport = "已自动载入项目中心的静态分析"
+            correlationStatus = "${parsed.components.size} 个组件、${parsed.domains.size} 个域名"
+        }.onFailure { importedReport = "静态分析载入失败：${it.message}" }
+    }
+
+    run {
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+            ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
+                listOf("概览", "事件", "证据", "记录组", "设置").forEachIndexed { i, label ->
+                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
                 }
-                Surface(color = Color(0xFF1D2C40), shape = RoundedCornerShape(30.dp)) { Text("LOCAL ONLY", Modifier.padding(horizontal = 12.dp, vertical = 7.dp), color = accent, fontSize = 10.sp) }
             }
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetricCard("事件记录", events.size.toString(), Modifier.weight(1f))
                 MetricCard("Usage Access", if (access) "已授权" else "待授权", Modifier.weight(1f))
                 MetricCard("采集状态", if (running) "运行中" else "已停止", Modifier.weight(1f))
             }
             Spacer(Modifier.height(14.dp))
+            Box(Modifier.weight(1f)) {
             when (tab) {
                 0 -> OverviewScreen(selectedLabel, selectedPackage, running, access,
                     onChooseTarget = { apps = appRepo.listVisibleApps(); showTargets = true },
@@ -526,13 +541,6 @@ private data class LogcatImportResult(
                 )
                 else -> SettingsScreen(access, onPermission = { monitor.openSettings() }, onExport = { exportLauncher.launch("livetrace-events.jsonl") })
             }
-            Spacer(Modifier.weight(1f))
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceAround) {
-                NavItem("概览", Icons.Default.Dashboard, tab == 0) { tab = 0 }
-                NavItem("事件", Icons.Default.Timeline, tab == 1) { tab = 1 }
-                NavItem("证据", Icons.Default.FolderOpen, tab == 2) { tab = 2 }
-                NavItem("项目", Icons.Default.FolderOpen, tab == 3) { tab = 3 }
-                NavItem("设置", Icons.Default.Settings, tab == 4) { tab = 4 }
             }
         }
     }
@@ -553,7 +561,7 @@ private data class LogcatImportResult(
         onDismiss = { selectedEventId = null }
     )
     if (showTargets) AlertDialog(onDismissRequest = { showTargets = false }, containerColor = panel,
-        title = { Text("选择监控目标", color = Color.White) },
+        title = { Text("选择监控目标", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             LazyColumn(Modifier.heightIn(max = 440.dp)) {
                 item { TargetRow(TargetApp("*", "全部可见应用", false, false), selectedPackage == "*") { selectedPackage = "*"; selectedLabel = "全部可见应用"; persistTarget(prefs, selectedPackage, selectedLabel); showTargets = false } }
@@ -579,24 +587,24 @@ private fun stopCapture(context: android.content.Context) {
         Surface(color = panel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(17.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("运行时采集", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold); Text("前台服务采集应用活动与 UID 流量统计", color = Color(0xFF91A0B5), fontSize = 11.sp) }
+                    Column(Modifier.weight(1f)) { Text("运行时采集", color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold); Text("前台服务采集应用活动与 UID 流量统计", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp) }
                     Icon(Icons.Default.Radar, null, tint = accent, modifier = Modifier.size(28.dp))
                 }
-                Spacer(Modifier.height(16.dp)); Text("监控目标", color = Color(0xFF91A0B5), fontSize = 11.sp)
+                Spacer(Modifier.height(16.dp)); Text("监控目标", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 Row(Modifier.fillMaxWidth().clickable(onClick = onChooseTarget).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(label, color = Color.White, fontSize = 15.sp); Text(pkg, color = Color(0xFF7588A2), fontSize = 10.sp) }
+                    Column(Modifier.weight(1f)) { Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp); Text(pkg, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) }
                     Icon(Icons.Default.ChevronRight, null, tint = accent)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     Button(onClick = if (running) onStop else onStart, modifier = Modifier.weight(1f)) { Icon(if (running) Icons.Default.Stop else Icons.Default.PlayArrow, null); Spacer(Modifier.width(5.dp)); Text(if (running) "停止采集" else "开始采集") }
                     OutlinedButton(onClick = onExport) { Icon(Icons.Default.FileDownload, null); Text(" 导出") }
                 }
-                if (!access) Text("需要先授予 Usage Access。授权后才能读取系统提供的应用活动记录。", color = Color(0xFFFFC66D), fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+                if (!access) Text("需要先授予 Usage Access。授权后才能读取系统提供的应用活动记录。", color = MaterialTheme.colorScheme.tertiary, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
             }
         }
         Surface(color = panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("当前采集能力", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("当前采集能力", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                 CapabilityLine("应用前后台活动", "已接入", true)
                 CapabilityLine("目标应用筛选", "已接入", true)
                 CapabilityLine("后台持续采集", "前台服务", true)
@@ -604,7 +612,7 @@ private fun stopCapture(context: android.content.Context) {
                 CapabilityLine("远端 IP / DNS / DEX / Binder", "尚未接入", false)
             }
         }
-        Text("系统权限边界：网络统计按 UID 聚合且可能延迟，不包含远端地址、域名或请求内容；UsageStats 也不会读取目标应用私有内存、内部方法调用或 HTTPS 明文。", color = Color(0xFF71839B), fontSize = 11.sp)
+        Text("系统权限边界：网络统计按 UID 聚合且可能延迟，不包含远端地址、域名或请求内容；UsageStats 也不会读取目标应用私有内存、内部方法调用或 HTTPS 明文。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
     }
 }
 
@@ -613,11 +621,11 @@ private fun stopCapture(context: android.content.Context) {
     var categoryMenu by remember { mutableStateOf(false) }
     val categories = remember(events) { listOf("全部类别") + events.map { it.category }.distinct().sorted() }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("证据时间线", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        Text("证据时间线", color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         Surface(color = panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Search, null, tint = Color(0xFF8194AD)); Spacer(Modifier.width(8.dp))
-                BasicTextField(query, onQuery, Modifier.weight(1f), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp), decorationBox = { inner -> if (query.isEmpty()) Text("搜索包名、事件或来源", color = Color(0xFF71839B), fontSize = 13.sp); inner() })
+                Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(8.dp))
+                BasicTextField(query, onQuery, Modifier.weight(1f), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp), decorationBox = { inner -> if (query.isEmpty()) Text("搜索包名、事件或来源", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp); inner() })
             }
         }
         Box {
@@ -630,8 +638,8 @@ private fun stopCapture(context: android.content.Context) {
             (selectedCategory == "全部类别" || e.category == selectedCategory) &&
                 (query.isBlank() || listOfNotNull(e.packageName, e.title, e.detail, e.source, e.category, e.processName, e.processId?.toString()).any { v -> v.contains(query, true) })
         }
-        Text("显示 ${filtered.size} / ${events.size} 条 · 点击事件可展开原始证据字段", color = Color(0xFF71839B), fontSize = 10.sp)
-        if (filtered.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (events.isEmpty()) "尚无真实采集事件" else "没有匹配的事件", color = Color(0xFF8B9BB1)) }
+        Text("显示 ${filtered.size} / ${events.size} 条 · 点击事件可展开原始证据字段", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+        if (filtered.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (events.isEmpty()) "尚无真实采集事件" else "没有匹配的事件", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(filtered, key = { it.id }) { EventRow(it, annotations[it.id], onClick = { onSelectEvent(it.id) }) } }
     }
 }
@@ -642,90 +650,90 @@ private fun stopCapture(context: android.content.Context) {
     onImport: () -> Unit, onImportPcap: () -> Unit, onImportLogcat: () -> Unit,
     onExportCorrelation: () -> Unit, onManifest: () -> Unit, onExportBundle: () -> Unit, onExportHtml: () -> Unit, onClear: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("证据与关联", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-        if (excludedReviewCount > 0) Text("$excludedReviewCount 条被人工标记为误匹配/已排除的事件已从派生分析中剔除；原始证据与导出记录仍完整保留。", color = Color(0xFFFFC66D), fontSize = 10.sp)
+        Text("证据与关联", color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        if (excludedReviewCount > 0) Text("$excludedReviewCount 条被人工标记为误匹配/已排除的事件已从派生分析中剔除；原始证据与导出记录仍完整保留。", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp)
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("APKForge 静态报告", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text(report, color = Color(0xFF9AABC1), fontSize = 11.sp, modifier = Modifier.padding(vertical = 9.dp))
+                Text("APKForge 静态报告", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Text(report, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(vertical = 9.dp))
                 OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.UploadFile, null); Text(" 导入 JSON 静态报告") }
-                Text("${correlation?.report?.components?.size ?: 0} 个组件 · ${correlation?.report?.domains?.size ?: 0} 个静态域名", color = Color(0xFF91A0B5), fontSize = 11.sp)
-                Text(correlationStatus, color = Color(0xFF91A0B5), fontSize = 10.sp, modifier = Modifier.padding(vertical = 5.dp))
-                Text("${correlation?.links?.size ?: 0} 条关联 · ${correlation?.unmatchedDomains?.size ?: 0} 个未匹配域名 · ${correlation?.unmatchedComponents?.size ?: 0} 个未匹配组件", color = Color(0xFF9FC6FF), fontSize = 10.sp)
+                Text("${correlation?.report?.components?.size ?: 0} 个组件 · ${correlation?.report?.domains?.size ?: 0} 个静态域名", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text(correlationStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.padding(vertical = 5.dp))
+                Text("${correlation?.links?.size ?: 0} 条关联 · ${correlation?.unmatchedDomains?.size ?: 0} 个未匹配域名 · ${correlation?.unmatchedComponents?.size ?: 0} 个未匹配组件", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
                 if (correlation != null) {
                     OutlinedButton(onClick = onExportCorrelation, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Share, null); Text(" 导出证据关联 JSON") }
-                    correlation.report.warnings.forEach { Text("提示：$it", color = Color(0xFFFFC66D), fontSize = 10.sp) }
-                    correlation.links.take(5).forEach { link -> Text("✓ ${link.kind} · ${link.subject} · ${link.confidence}", color = Color(0xFF9FC6FF), fontSize = 10.sp) }
+                    correlation.report.warnings.forEach { Text("提示：$it", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp) }
+                    correlation.links.take(5).forEach { link -> Text("✓ ${link.kind} · ${link.subject} · ${link.confidence}", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp) }
                 }
-                Text("只建立有直接证据的域名匹配和包级活动匹配；不会将组件声明误判为组件执行。", color = Color(0xFF71839B), fontSize = 10.sp)
+                Text("只建立有直接证据的域名匹配和包级活动匹配；不会将组件声明误判为组件执行。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
             }
         }
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("证据反向追踪", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("输入事件 ID、包名、PID、域名或关键词，查看可追溯的关联事件。", color = Color(0xFF91A0B5), fontSize = 10.sp, modifier = Modifier.padding(vertical = 6.dp))
+                Text("证据反向追踪", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Text("输入事件 ID、包名、PID、域名或关键词，查看可追溯的关联事件。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.padding(vertical = 6.dp))
                 OutlinedTextField(value = traceQuery, onValueChange = onTraceQueryChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
                     placeholder = { Text("例如 com.example.app / 1234 / api.example.com") })
-                Text("${reverseTrace.seedEventIds.size} 条种子事件 · ${reverseTrace.nodes.size} 个追踪节点 · ${reverseTrace.edges.size} 条关联边 · ${reverseTrace.staticMatches.size} 条静态匹配", color = Color(0xFF9FC6FF), fontSize = 10.sp, modifier = Modifier.padding(vertical = 7.dp))
-                reverseTrace.nodes.take(8).forEach { node -> Text("${node.category} · ${node.packageName ?: "未归属"} · ${node.title} · ${node.relation}  ›", color = Color(0xFF91A0B5), fontSize = 9.sp, modifier = Modifier.fillMaxWidth().clickable { onSelectEvent(node.eventId) }.padding(vertical = 4.dp)) }
-                reverseTrace.staticMatches.take(5).forEach { match -> Text("静态匹配：${match.kind} · ${match.subject} · ${match.confidence}", color = Color(0xFF9FC6FF), fontSize = 9.sp) }
-                if (reverseTrace.truncated) Text("结果达到节点上限，已截断。", color = Color(0xFFFFC66D), fontSize = 9.sp)
-                Text("追踪边仅表达明确 PID、包名上下文、文本域名匹配或时间邻近；不代表因果或完整调用链。", color = Color(0xFFFFC66D), fontSize = 9.sp, modifier = Modifier.padding(top = 6.dp))
+                Text("${reverseTrace.seedEventIds.size} 条种子事件 · ${reverseTrace.nodes.size} 个追踪节点 · ${reverseTrace.edges.size} 条关联边 · ${reverseTrace.staticMatches.size} 条静态匹配", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp, modifier = Modifier.padding(vertical = 7.dp))
+                reverseTrace.nodes.take(8).forEach { node -> Text("${node.category} · ${node.packageName ?: "未归属"} · ${node.title} · ${node.relation}  ›", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, modifier = Modifier.fillMaxWidth().clickable { onSelectEvent(node.eventId) }.padding(vertical = 4.dp)) }
+                reverseTrace.staticMatches.take(5).forEach { match -> Text("静态匹配：${match.kind} · ${match.subject} · ${match.confidence}", color = MaterialTheme.colorScheme.primary, fontSize = 9.sp) }
+                if (reverseTrace.truncated) Text("结果达到节点上限，已截断。", color = MaterialTheme.colorScheme.tertiary, fontSize = 9.sp)
+                Text("追踪边仅表达明确 PID、包名上下文、文本域名匹配或时间邻近；不代表因果或完整调用链。", color = MaterialTheme.colorScheme.tertiary, fontSize = 9.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("进程级时间线", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("${processTimeline.timelines.size} 个包级时间线 · ${processTimeline.links.size} 条时间邻近关系 · ${processTimeline.unattributedNetworkEvents.size} 条未归属网络事件", color = Color(0xFF9FC6FF), fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp))
+                Text("进程级时间线", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Text("${processTimeline.timelines.size} 个包级时间线 · ${processTimeline.links.size} 条时间邻近关系 · ${processTimeline.unattributedNetworkEvents.size} 条未归属网络事件", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp))
                 processTimeline.timelines.take(4).forEach { timeline ->
-                    Text("${timeline.packageName} · ${timeline.events.size} 条事件 · ${timeline.categories.entries.joinToString { it.key + ":" + it.value }}", color = Color(0xFF91A0B5), fontSize = 10.sp)
+                    Text("${timeline.packageName} · ${timeline.events.size} 条事件 · ${timeline.categories.entries.joinToString { it.key + ":" + it.value }}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 }
-                Text("时间邻近只表示同包名事件的先后关系，不证明因果；PCAP 无包名的网络事件不会被强行归入进程。", color = Color(0xFFFFC66D), fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
+                Text("时间邻近只表示同包名事件的先后关系，不证明因果；PCAP 无包名的网络事件不会被强行归入进程。", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
             }
         }
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("交叉证据评估", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("${assessment.findings.size} 类发现 · ${assessment.observedEventCount} 条事件 · ${assessment.temporalOnlyLinkCount} 条仅时间邻近关系", color = Color(0xFF9FC6FF), fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp))
+                Text("交叉证据评估", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Text("${assessment.findings.size} 类发现 · ${assessment.observedEventCount} 条事件 · ${assessment.temporalOnlyLinkCount} 条仅时间邻近关系", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp))
                 assessment.findings.take(8).forEach { finding ->
-                    Text("${finding.title} · ${finding.count} · ${finding.level}", color = Color(0xFF91A0B5), fontSize = 10.sp)
-                    Text(finding.explanation, color = Color(0xFF71839B), fontSize = 9.sp, modifier = Modifier.padding(bottom = 5.dp))
+                    Text("${finding.title} · ${finding.count} · ${finding.level}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                    Text(finding.explanation, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, modifier = Modifier.padding(bottom = 5.dp))
                 }
-                Text("评估只整理证据，不判定恶意性；未观察到不等于未发生，时间邻近不等于因果。", color = Color(0xFFFFC66D), fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
+                Text("评估只整理证据，不判定恶意性；未观察到不等于未发生，时间邻近不等于因果。", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
             }
         }
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("PID 进程身份", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("${processIdentity.sessions.size} 个 PID 生命周期 · ${processIdentity.lifecycleEventsWithoutPid.size} 条缺少目标 PID · ${processIdentity.unmatchedExitEvents.size} 条未匹配退出", color = Color(0xFF9FC6FF), fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp))
+                Text("PID 进程身份", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Text("${processIdentity.sessions.size} 个 PID 生命周期 · ${processIdentity.lifecycleEventsWithoutPid.size} 条缺少目标 PID · ${processIdentity.unmatchedExitEvents.size} 条未匹配退出", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp))
                 processIdentity.sessions.take(6).forEach { session ->
-                    Text("PID ${session.pid} · ${session.processName ?: session.packageName ?: "未知进程"} · ${session.state}", color = Color(0xFF91A0B5), fontSize = 10.sp)
+                    Text("PID ${session.pid} · ${session.processName ?: session.packageName ?: "未知进程"} · ${session.state}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 }
-                Text("PID 只采用 am_proc_start/am_proc_died 中明确记录的目标 PID；logcat 行首 PID 是日志写入者 PID，不能冒充目标应用 PID。网络流量仍不做 PID 强行归属。", color = Color(0xFFFFC66D), fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
+                Text("PID 只采用 am_proc_start/am_proc_died 中明确记录的目标 PID；logcat 行首 PID 是日志写入者 PID，不能冒充目标应用 PID。网络流量仍不做 PID 强行归属。", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
             }
         }
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("离线网络证据", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text(pcapStatus, color = Color(0xFF91A0B5), fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))
+                Text("离线网络证据", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Text(pcapStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))
                 OutlinedButton(onClick = onImportPcap, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Wifi, null); Text(" 导入 PCAP 抓包文件") }
-                Text("支持经典 PCAP 的 IPv4 TCP/UDP 流量元数据与 DNS 查询解析。PCAPNG、IPv6、进程 UID 归属和 HTTPS 明文暂不支持。导入只离线解析，不会重放流量。", color = Color(0xFF71839B), fontSize = 10.sp)
+                Text("支持经典 PCAP 的 IPv4 TCP/UDP 流量元数据与 DNS 查询解析。PCAPNG、IPv6、进程 UID 归属和 HTTPS 明文暂不支持。导入只离线解析，不会重放流量。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
             }
         }
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("ADB 系统日志证据", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text(logcatStatus, color = Color(0xFF91A0B5), fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))
+                Text("ADB 系统日志证据", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Text(logcatStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))
                 OutlinedButton(onClick = onImportLogcat, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Terminal, null); Text(" 导入 logcat 文本") }
-                Text("从电脑或其他 ADB 工具导出 logcat -v threadtime 文本后导入。仅识别系统活动日志中的进程启动、退出和 Activity 启动；不自动连接 ADB、不读取其他应用私有目录。", color = Color(0xFF71839B), fontSize = 10.sp)
+                Text("从电脑或其他 ADB 工具导出 logcat -v threadtime 文本后导入。仅识别系统活动日志中的进程启动、退出和 Activity 启动；不自动连接 ADB、不读取其他应用私有目录。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
             }
         }
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("会话导出", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("事件 JSONL 与会话清单 JSON 分开导出，便于后续合并分析。", color = Color(0xFF91A0B5), fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+                Text("会话导出", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Text("事件 JSONL 与会话清单 JSON 分开导出，便于后续合并分析。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
                 Button(onClick = onExportBundle, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderZip, null); Text(" 导出当前分析窗口证据包 ZIP") }
-                Text("此处 ZIP 与 HTML 报告使用最近最多 2,000 条事件窗口；要完整备份全部历史事件，请到「项目」页导出项目 ZIP。", color = Color(0xFFFFC66D), fontSize = 10.sp)
+                Text("此处 ZIP 与 HTML 报告使用最近最多 2,000 条事件窗口；要完整备份全部历史事件，请到「项目」页导出项目 ZIP。", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp)
                 OutlinedButton(onClick = onExportHtml, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Description, null); Text(" 导出可阅读 HTML 调查报告") }
                 OutlinedButton(onClick = onManifest, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Description, null); Text(" 单独导出会话清单") }
                 OutlinedButton(onClick = onClear, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.DeleteOutline, null); Text(" 清空本地事件记录") }
@@ -758,19 +766,19 @@ private fun stopCapture(context: android.content.Context) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("调查项目", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                Text("把多个 APK、采集会话和证据放进同一个调查空间", color = Color(0xFF91A0B5), fontSize = 10.sp)
+                Text("调查项目", color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text("把多个 APK、采集会话和证据放进同一个调查空间", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
             }
-            Surface(color = Color(0xFF1D2C40), shape = RoundedCornerShape(20.dp)) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
                 Text("${targets.size} TARGETS", Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = accent, fontSize = 9.sp)
             }
         }
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("当前工作空间", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("当前工作空间", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                 Box {
                     OutlinedButton(onClick = { projectMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(activeProject?.name ?: "未知项目", modifier = Modifier.weight(1f), color = Color.White)
+                        Text(activeProject?.name ?: "未知项目", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
                         Icon(Icons.Default.ExpandMore, null)
                     }
                     DropdownMenu(expanded = projectMenu, onDismissRequest = { projectMenu = false }) {
@@ -782,7 +790,7 @@ private fun stopCapture(context: android.content.Context) {
                         }
                     }
                 }
-                Text(if (running) "正在采集：切换项目前需要先停止采集。" else "可以在不同项目之间切换；每个项目有独立事件、标注和会话档案。", color = if (running) Color(0xFFFFC66D) else Color(0xFF8193AA), fontSize = 10.sp)
+                Text(if (running) "正在采集：切换项目前需要先停止采集。" else "可以在不同项目之间切换；每个项目有独立事件、标注和会话档案。", color = if (running) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 OutlinedTextField(
                     value = newProjectName, onValueChange = { if (it.length <= 80) newProjectName = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -806,7 +814,7 @@ private fun stopCapture(context: android.content.Context) {
                         Icon(Icons.Default.FolderZip, null); Text(" 导出 ZIP")
                     }
                 }
-                Text(message, color = Color(0xFF9FC6FF), fontSize = 10.sp)
+                Text(message, color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -817,65 +825,65 @@ private fun stopCapture(context: android.content.Context) {
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("APK 目标档案", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text("从「证据」页导入更多静态报告", color = Color(0xFF8193AA), fontSize = 9.sp)
+                    Text("APK 目标档案", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("从「证据」页导入更多静态报告", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
                 }
-                if (targets.isEmpty()) Text("尚无 APK 目标。导入 APKForge JSON 静态报告后，会自动登记到当前项目。", color = Color(0xFF8193AA), fontSize = 11.sp)
+                if (targets.isEmpty()) Text("尚无 APK 目标。导入 APKForge JSON 静态报告后，会自动登记到当前项目。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 targets.forEach { target ->
                     Row(
                         Modifier.fillMaxWidth().clickable { onSelectTarget(target) }.padding(vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(color = Color(0xFF20314A), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(38.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.onSurfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(38.dp)) {
                             Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Android, null, tint = accent) }
                         }
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text(target.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            Text(target.packageName ?: "未识别包名", color = Color(0xFF8193AA), fontSize = 9.sp)
-                            Text("报告 ${if (target.staticReportJson == null) "不可读取" else "已保存"} · ${SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(target.importedAt))}", color = Color(0xFF64758C), fontSize = 9.sp)
+                            Text(target.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(target.packageName ?: "未识别包名", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
+                            Text("报告 ${if (target.staticReportJson == null) "不可读取" else "已保存"} · ${SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(target.importedAt))}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = accent)
                     }
-                    Divider(color = Color(0xFF29364A))
+                    Divider(color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("跨目标比较", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("比较所有已登记静态报告的域名与组件重合，并检查项目级 DNS 观察。", color = Color(0xFF8193AA), fontSize = 10.sp)
+                Text("跨目标比较", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Text("比较所有已登记静态报告的域名与组件重合，并检查项目级 DNS 观察。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 Text("${comparison.targetCount} 个可解析目标 · ${comparison.packageActivityObservations.size} 个包级活动匹配 · ${comparison.sharedDomains.size} 个共有域名 · ${comparison.sharedComponents.size} 个同名组件 · ${comparison.domainObservations.size} 个 DNS 观察", color = accent, fontSize = 10.sp)
                 comparison.packageActivityObservations.take(10).forEach { item ->
-                    Text("包级观察 · ${item.packageName} · ${item.eventIds.size} 条 · ${item.categories.entries.joinToString { it.key + ":" + it.value }}", color = Color(0xFF9FC6FF), fontSize = 9.sp)
+                    Text("包级观察 · ${item.packageName} · ${item.eventIds.size} 条 · ${item.categories.entries.joinToString { it.key + ":" + it.value }}", color = MaterialTheme.colorScheme.primary, fontSize = 9.sp)
                 }
                 if (comparison.sharedDomains.isEmpty() && comparison.sharedComponents.isEmpty()) {
-                    Text("目前没有发现跨目标的静态域名/组件重合。", color = Color(0xFF91A0B5), fontSize = 10.sp)
+                    Text("目前没有发现跨目标的静态域名/组件重合。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 }
                 comparison.sharedDomains.take(10).forEach { item ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("域名 · ${item.value}", color = Color(0xFFD8E5F6), fontSize = 11.sp)
-                        Text("涉及：${item.targetLabels.joinToString("、")}", color = Color(0xFF8193AA), fontSize = 9.sp)
+                        Text("域名 · ${item.value}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        Text("涉及：${item.targetLabels.joinToString("、")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
                     }
                 }
                 comparison.sharedComponents.take(6).forEach { item ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("同名组件 · ${item.value}", color = Color(0xFFD8E5F6), fontSize = 10.sp)
-                        Text("涉及：${item.targetLabels.joinToString("、")}", color = Color(0xFF8193AA), fontSize = 9.sp)
+                        Text("同名组件 · ${item.value}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                        Text("涉及：${item.targetLabels.joinToString("、")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
                     }
                 }
                 comparison.pairOverlaps.take(8).forEach { pair ->
-                    Text("${pair.leftTarget} ↔ ${pair.rightTarget} · 域名 ${pair.sharedDomains} · 组件 ${pair.sharedComponents}", color = Color(0xFF9FC6FF), fontSize = 9.sp)
+                    Text("${pair.leftTarget} ↔ ${pair.rightTarget} · 域名 ${pair.sharedDomains} · 组件 ${pair.sharedComponents}", color = MaterialTheme.colorScheme.primary, fontSize = 9.sp)
                 }
                 comparison.domainObservations.take(8).forEach { item ->
-                    Text("DNS 观察 · ${item.domain} · ${item.eventIds.size} 条事件", color = Color(0xFF9FC6FF), fontSize = 9.sp)
+                    Text("DNS 观察 · ${item.domain} · ${item.eventIds.size} 条事件", color = MaterialTheme.colorScheme.primary, fontSize = 9.sp)
                 }
-                comparison.limitations.take(3).forEach { Text("限制：$it", color = Color(0xFFFFC66D), fontSize = 9.sp) }
+                comparison.limitations.take(3).forEach { Text("限制：$it", color = MaterialTheme.colorScheme.tertiary, fontSize = 9.sp) }
             }
         }
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("采集与导入会话", color = Color.White, fontWeight = FontWeight.SemiBold)
-                if (sessions.isEmpty()) Text("当前项目还没有会话。实时采集、静态报告、PCAP 和 logcat 导入都会建立会话记录。", color = Color(0xFF8193AA), fontSize = 10.sp)
+                Text("采集与导入会话", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                if (sessions.isEmpty()) Text("当前项目还没有会话。实时采集、静态报告、PCAP 和 logcat 导入都会建立会话记录。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 sessions.take(15).forEach { session ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -893,21 +901,21 @@ private fun stopCapture(context: android.content.Context) {
                                 "logcat_import" -> "logcat 导入"
                                 "static_report_import" -> "静态报告导入"
                                 else -> session.type
-                            }, color = Color.White, fontSize = 10.sp)
-                            Text("${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(session.startedAt))} · ${session.sourceName.ifBlank { "本地采集" }}", color = Color(0xFF8193AA), fontSize = 9.sp)
+                            }, color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+                            Text("${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(session.startedAt))} · ${session.sourceName.ifBlank { "本地采集" }}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
                         }
                         Text("${session.eventCount} 条", color = accent, fontSize = 9.sp)
                     }
                 }
             }
         }
-        Text("项目比较使用当前界面载入的最近事件窗口（默认最多 2,000 条）；完整历史仍纳入项目 ZIP。静态字段重合不代表 APK 之间发生通信；原始事件与人工标注分别保存。", color = Color(0xFF71839B), fontSize = 9.sp)
+        Text("项目比较使用当前界面载入的最近事件窗口（默认最多 2,000 条）；完整历史仍纳入项目 ZIP。静态字段重合不代表 APK 之间发生通信；原始事件与人工标注分别保存。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
     }
 }
 
 @Composable private fun SettingsScreen(access: Boolean, onPermission: () -> Unit, onExport: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("设置与权限", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        Text("设置与权限", color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         Surface(color = panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CapabilityLine("Usage Access", if (access) "已授权" else "未授权", access)
@@ -915,42 +923,42 @@ private fun stopCapture(context: android.content.Context) {
                 OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("导出当前事件 JSONL") }
             }
         }
-        Text("隐私：当前版本的事件保存在应用私有目录，不上传服务器。卸载应用会清除本地数据。", color = Color(0xFF8193AA), fontSize = 11.sp)
+        Text("隐私：当前版本的事件保存在应用私有目录，不上传服务器。卸载应用会清除本地数据。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
     }
 }
 
 @Composable private fun CapabilityLine(label: String, value: String, enabled: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) { Text(label, color = Color(0xFFB7C5D8), fontSize = 12.sp, modifier = Modifier.weight(1f)); Text(value, color = if (enabled) Color(0xFF9FC6FF) else Color(0xFFFFC66D), fontSize = 11.sp) }
+    Row(verticalAlignment = Alignment.CenterVertically) { Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, modifier = Modifier.weight(1f)); Text(value, color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary, fontSize = 11.sp) }
 }
 @Composable private fun TargetRow(app: TargetApp, selected: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text(app.label, color = Color.White, fontSize = 13.sp); Text(app.packageName + (if (app.isSystem) " · 系统应用" else " · 第三方应用") + (if (app.isDebuggable) " · 可调试" else ""), color = Color(0xFF8193AA), fontSize = 10.sp) }
+        Column(Modifier.weight(1f)) { Text(app.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp); Text(app.packageName + (if (app.isSystem) " · 系统应用" else " · 第三方应用") + (if (app.isDebuggable) " · 可调试" else ""), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) }
         if (selected) Icon(Icons.Default.CheckCircle, null, tint = accent)
     }
 }
 @Composable private fun MetricCard(label: String, value: String, modifier: Modifier) {
-    Surface(modifier, color = panel, shape = RoundedCornerShape(17.dp)) { Column(Modifier.padding(12.dp)) { Text(label, color = Color(0xFF91A0B5), fontSize = 10.sp); Text(value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp)) } }
+    Surface(modifier, color = panel, shape = RoundedCornerShape(17.dp)) { Column(Modifier.padding(12.dp)) { Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp); Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp)) } }
 }
 @Composable private fun EventRow(e: RuntimeEvent, annotation: EvidenceAnnotation?, onClick: () -> Unit) {
     var expanded by remember(e.id) { mutableStateOf(false) }
     val time = remember(e.timestamp) { SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(Date(e.timestamp)) }
     Surface(color = panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded; onClick() }) { Column(Modifier.padding(13.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Text(e.title, color = Color.White, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)); Text(e.confidence, color = accent, fontSize = 10.sp) }
-        Text(e.packageName ?: "未知包名", color = Color(0xFFB4C3D8), fontSize = 12.sp)
-        Text(e.detail, color = Color(0xFF91A0B5), fontSize = 11.sp)
-        annotation?.let { Text("人工复核：${it.verdict}" + if (it.note.isNotBlank()) " · ${it.note.take(72)}" else "", color = if (it.verdict in setOf("误匹配", "已排除")) Color(0xFFFFC66D) else accent, fontSize = 9.sp) }
-        Text("$time · ${e.source} · ${e.category}", color = Color(0xFF64758C), fontSize = 10.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) { Text(e.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)); Text(e.confidence, color = accent, fontSize = 10.sp) }
+        Text(e.packageName ?: "未知包名", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
+        Text(e.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        annotation?.let { Text("人工复核：${it.verdict}" + if (it.note.isNotBlank()) " · ${it.note.take(72)}" else "", color = if (it.verdict in setOf("误匹配", "已排除")) MaterialTheme.colorScheme.tertiary else accent, fontSize = 9.sp) }
+        Text("$time · ${e.source} · ${e.category}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
         if (expanded) {
-            Divider(color = Color(0xFF2B394C), modifier = Modifier.padding(vertical = 8.dp))
+            Divider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 8.dp))
             Text("原始证据字段", color = accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-            Text("eventId: ${e.id}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
-            Text("timestamp: ${e.timestamp}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
-            Text("source: ${e.source}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
-            Text("confidence: ${e.confidence}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
-            Text("processId: ${e.processId ?: "unknown"} · processName: ${e.processName ?: "unknown"}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
-            Text("loggerPid: ${e.loggerPid ?: "unknown"} · threadId: ${e.threadId ?: "unknown"}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
-            e.limitation?.let { Text("limitation: $it", color = Color(0xFFFFC66D), fontSize = 10.sp) }
-        } else Text("点击展开来源、PID、事件 ID 与限制", color = Color(0xFF64758C), fontSize = 9.sp)
+            Text("eventId: ${e.id}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+            Text("timestamp: ${e.timestamp}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+            Text("source: ${e.source}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+            Text("confidence: ${e.confidence}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+            Text("processId: ${e.processId ?: "unknown"} · processName: ${e.processName ?: "unknown"}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+            Text("loggerPid: ${e.loggerPid ?: "unknown"} · threadId: ${e.threadId ?: "unknown"}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+            e.limitation?.let { Text("limitation: $it", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp) }
+        } else Text("点击展开来源、PID、事件 ID 与限制", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
     } }
 }
 @Composable private fun EventDetailDialog(event: RuntimeEvent, annotation: EvidenceAnnotation?, onSaveReview: (String, String) -> Unit, onRemoveReview: () -> Unit, onDismiss: () -> Unit) {
@@ -961,33 +969,33 @@ private fun stopCapture(context: android.content.Context) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = panel,
-        title = { Text("事件证据详情", color = Color.White) },
+        title = { Text("事件证据详情", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(event.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(event.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                 Text("${event.category} · $time", color = accent, fontSize = 11.sp)
-                Text("事件 ID：${event.id}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
-                Text("包名：${event.packageName ?: "未归属"}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
-                Text("会话 ID：${event.sessionId ?: "未归属（旧版记录）"}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
-                Text("来源：${event.source} · 置信标记：${event.confidence}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
-                Text("目标 PID：${event.processId ?: "未知"} · 进程名：${event.processName ?: "未知"}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
-                Text("日志写入者 PID：${event.loggerPid ?: "未知"} · TID：${event.threadId ?: "未知"}", color = Color(0xFFB4C3D8), fontSize = 10.sp)
+                Text("事件 ID：${event.id}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+                Text("包名：${event.packageName ?: "未归属"}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+                Text("会话 ID：${event.sessionId ?: "未归属（旧版记录）"}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+                Text("来源：${event.source} · 置信标记：${event.confidence}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+                Text("目标 PID：${event.processId ?: "未知"} · 进程名：${event.processName ?: "未知"}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
+                Text("日志写入者 PID：${event.loggerPid ?: "未知"} · TID：${event.threadId ?: "未知"}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
                 Text("原始详情", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-                Text(event.detail, color = Color(0xFFD3DCE9), fontSize = 11.sp)
-                event.limitation?.let { Text("限制：$it", color = Color(0xFFFFC66D), fontSize = 10.sp) }
-                Text("来源定位：当前事件模型保存来源名称与原始详情，但不保存导入文件的字节偏移或原始行号；不能据此声称已定位到原文件行。", color = Color(0xFFFFC66D), fontSize = 10.sp)
-                Divider(color = Color(0xFF2B394C), modifier = Modifier.padding(vertical = 5.dp))
+                Text(event.detail, color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                event.limitation?.let { Text("限制：$it", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp) }
+                Text("来源定位：当前事件模型保存来源名称与原始详情，但不保存导入文件的字节偏移或原始行号；不能据此声称已定位到原文件行。", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp)
+                Divider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 5.dp))
                 Text("人工复核（独立于原始证据）", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-                Text("机器采集记录不会因人工标注而被改写。", color = Color(0xFF91A0B5), fontSize = 10.sp)
+                Text("机器采集记录不会因人工标注而被改写。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     verdicts.forEach { label ->
                         FilterChip(selected = verdict == label, onClick = { verdict = label }, label = { Text(label, fontSize = 10.sp) })
                     }
                 }
                 OutlinedTextField(value = note, onValueChange = { if (it.length <= 2000) note = it }, label = { Text("调查备注（最多 2000 字）") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
-                annotation?.let { Text("上次复核：${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(it.updatedAt))}", color = Color(0xFF71839B), fontSize = 9.sp) }
+                annotation?.let { Text("上次复核：${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(it.updatedAt))}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp) }
                 Text("规范化事件 JSON", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-                Text(event.toJson().toString(2), color = Color(0xFF9FB0C6), fontSize = 9.sp)
+                Text(event.toJson().toString(2), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
             }
         },
         confirmButton = {
@@ -998,10 +1006,6 @@ private fun stopCapture(context: android.content.Context) {
             }
         }
     )
-}
-
-@Composable private fun NavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, active: Boolean, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp)) { Icon(icon, null, tint = if (active) accent else Color(0xFF718198)); Text(label, color = if (active) accent else Color(0xFF718198), fontSize = 10.sp) }
 }
 
 private object CaptureServiceState {

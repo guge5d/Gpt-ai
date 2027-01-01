@@ -1,0 +1,9 @@
+<resources>
+    <style name="Shell" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/shell_background</item>
+        <item name="android:statusBarColor">@color/shell_background</item>
+        <item name="android:navigationBarColor">@color/shell_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <color name="shell_background">#0E1118</color>
+</resources>

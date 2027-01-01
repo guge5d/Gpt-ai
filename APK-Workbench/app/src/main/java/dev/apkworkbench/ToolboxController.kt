@@ -1,5 +1,10 @@
 package dev.apkworkbench
 
+import android.content.ContextWrapper
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+
 import android.net.Uri
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -56,17 +61,11 @@ import dev.apkworkbench.AgentToolRegistry
 import org.json.JSONArray
 import java.io.FileOutputStream
 
-class MainActivity : ComponentActivity() {
-    companion object { const val EXTRA_PROJECT_ID = "project_id" }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { WorkbenchScreen() } }
-    }
+class ToolboxController(activity: ComponentActivity) : ContextWrapper(activity) {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    private fun WorkbenchScreen() {
+    fun WorkbenchScreen(projectId: String?) {
         var selectedPage by remember { mutableStateOf("analysis") }
         var mcpEndpoint by remember { mutableStateOf<String?>(null) }
         var mcpToken by remember { mutableStateOf<String?>(null) }
@@ -279,7 +278,7 @@ class MainActivity : ComponentActivity() {
                             onSuccess = { s -> "导入完成：${s.linesRead} 行；事件 ${s.eventsWritten}；续行 ${s.continuationLines}；忽略 ${s.ignoredLines}。" },
                             onFailure = { e -> "导入失败：" + (e.message ?: e.javaClass.simpleName) }
                         )
-                        usageEvents = withContext(Dispatchers.IO) { SandboxSessionManager(this@MainActivity).listEvents(config.sessionId, 2000) }
+                        usageEvents = withContext(Dispatchers.IO) { SandboxSessionManager(this@ToolboxController).listEvents(config.sessionId, 2000) }
                     }
                 }
             }
@@ -293,7 +292,7 @@ class MainActivity : ComponentActivity() {
                 busy = true
                 endpointStatus.clear()
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) { ApkAnalyzer.inspect(this@MainActivity, uri) }
+                    val result = withContext(Dispatchers.IO) { ApkAnalyzer.inspect(this@ToolboxController, uri) }
                     selectedName = result.name
                     entries = result.entries
                     report = result.report
@@ -322,8 +321,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         // Opened from the project hub: continue with the same artifact instead of asking for it again.
-        LaunchedEffect(Unit) {
-            val projectId = intent.getStringExtra(EXTRA_PROJECT_ID) ?: return@LaunchedEffect
+        LaunchedEffect(projectId) {
+            if (projectId == null) return@LaunchedEffect
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
                     val data = dev.apkworkbench.hub.HubData(applicationContext)
@@ -342,14 +341,11 @@ class MainActivity : ComponentActivity() {
                 snapshotStatus = "已从项目中心载入 · SHA-256 ${sha.take(16)}…"
             }
         }
-        Scaffold(topBar = {
-            TopAppBar(
-                title = { Text("APK Workbench · 0.5") },
-                actions = {
-                    TextButton(onClick = { selectedPage = "analysis" }) { Text("分析") }
-                    TextButton(onClick = { selectedPage = "report_mcp" }) { Text("报告 / MCP") }
-                }
-            )
+        Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), topBar = {
+            TabRow(selectedTabIndex = if (selectedPage == "analysis") 0 else 1) {
+                Tab(selected = selectedPage == "analysis", onClick = { selectedPage = "analysis" }, text = { Text("分析与改包") })
+                Tab(selected = selectedPage == "report_mcp", onClick = { selectedPage = "report_mcp" }, text = { Text("AI 工具 / MCP") })
+            }
         }) { padding ->
             Column(
                 Modifier.fillMaxSize().padding(padding).padding(16.dp),
@@ -538,9 +534,9 @@ class MainActivity : ComponentActivity() {
                                     scope.launch {
                                         val result = withContext(Dispatchers.IO) {
                                             runCatching {
-                                                val imported = ApkImportInspector(this@MainActivity).import(uri).getOrThrow()
+                                                val imported = ApkImportInspector(this@ToolboxController).import(uri).getOrThrow()
                                                 try {
-                                                    val created = SandboxSessionManager(this@MainActivity).create(
+                                                    val created = SandboxSessionManager(this@ToolboxController).create(
                                                         imported.localApk,
                                                         imported.target,
                                                         networkEnabled = false
@@ -579,14 +575,14 @@ class MainActivity : ComponentActivity() {
                                             onSuccess = {
                                                 activeSandboxConfig = it.first.config
                                                 apkProfile = it.second
-                                                val host = RuntimeHostProfile.capture(this@MainActivity)
+                                                val host = RuntimeHostProfile.capture(this@ToolboxController)
                                                 val abi = RuntimeCompatibility.assess(host, it.first.config.target.supportedAbis)
                                                 "会话已创建：${it.first.config.sessionId}\n目标包：${it.first.config.target.packageName}\nSHA-256：${it.first.config.target.apkSha256}\n主机：${host.manufacturer} ${host.model} · API ${host.sdkInt}\n进程：${if (host.is64BitProcess) "64-bit" else "32-bit"} · ABI：${host.supportedAbis.joinToString()}\n目标 ABI 匹配：${abi.abiCompatibility}\n${abi.warnings.joinToString("\n")}\n网络：默认关闭。尚未启动虚拟化引擎。"
                                             },
                                             onFailure = { "创建失败：${it.message ?: it.javaClass.simpleName}" }
                                         )
                                         sandboxSessions = withContext(Dispatchers.IO) {
-                                            SandboxSessionManager(this@MainActivity).listSessions()
+                                            SandboxSessionManager(this@ToolboxController).listSessions()
                                         }
                                         busy = false
                                     }
@@ -633,7 +629,7 @@ class MainActivity : ComponentActivity() {
                                     val config = activeSandboxConfig
                                     if (config == null) {
                                         usageCollectionStatus = "请先导入 APK 并创建会话。"
-                                    } else if (!UsageAccess.hasAccess(this@MainActivity)) {
+                                    } else if (!UsageAccess.hasAccess(this@ToolboxController)) {
                                         startActivity(UsageAccess.settingsIntent())
                                         usageCollectionStatus = "尚未授权 Usage Access；请在系统设置中授权后再次点击。"
                                     } else {
@@ -661,7 +657,7 @@ class MainActivity : ComponentActivity() {
                                 val config = activeSandboxConfig
                                 if (config != null) scope.launch {
                                     usageEvents = withContext(Dispatchers.IO) {
-                                        SandboxSessionManager(this@MainActivity).listEvents(config.sessionId, 2000)
+                                        SandboxSessionManager(this@ToolboxController).listEvents(config.sessionId, 2000)
                                     }
                                 }
                             }, enabled = activeSandboxConfig != null) { Text("刷新采集事件") }
@@ -676,7 +672,7 @@ class MainActivity : ComponentActivity() {
                                     val config = activeSandboxConfig
                                     if (config == null) {
                                         networkCollectionStatus = "请先创建会话。"
-                                    } else if (!UsageAccess.hasAccess(this@MainActivity)) {
+                                    } else if (!UsageAccess.hasAccess(this@ToolboxController)) {
                                         startActivity(UsageAccess.settingsIntent())
                                         networkCollectionStatus = "尚未授权 Usage Access；授权后再次点击。"
                                     } else {
@@ -730,7 +726,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                UnifiedEvidencePanel(context = this@MainActivity, selectedApkName = selectedName, staticReport = report, endpoints = endpoints)
+                UnifiedEvidencePanel(context = this@ToolboxController, selectedApkName = selectedName, staticReport = report, endpoints = endpoints)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Card(Modifier.fillMaxWidth()) { Text(report, Modifier.padding(12.dp)) }
 
@@ -757,7 +753,7 @@ class MainActivity : ComponentActivity() {
                                                     val stream = contentResolver.openInputStream(uri) ?: error("无法读取当前输入文件")
                                                     stream.use { source -> temp.outputStream().use { source.copyTo(it) } }
                                                     val operationResult = ApkTransformEngine.run(
-                                                        this@MainActivity, temp, operation, find, replace
+                                                        this@ToolboxController, temp, operation, find, replace
                                                     )
                                                     JSONObject()
                                                         .put("ok", true)
@@ -900,7 +896,7 @@ class MainActivity : ComponentActivity() {
                                                     keyInput.use { stream -> keyTemp!!.outputStream().use { stream.copyTo(it) } }
                                                     ApkTransformEngine.signApk(temp, keyTemp!!, storePassword, keyPassword, alias)
                                                 } else {
-                                                    ApkTransformEngine.run(this@MainActivity, temp, operation, findValue, replaceValue)
+                                                    ApkTransformEngine.run(this@ToolboxController, temp, operation, findValue, replaceValue)
                                                 }
                                             } catch (e: Exception) {
                                                 WorkbenchOperationResult("操作失败", e.message ?: e.javaClass.simpleName)

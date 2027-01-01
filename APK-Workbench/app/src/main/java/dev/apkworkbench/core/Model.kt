@@ -7,6 +7,7 @@ data class Endpoint(val host: String, val urls: List<String>, val sources: List<
 data class ApiUse(val category: String, val api: String, val count: Int, val callers: List<String>)
 data class Sdk(val name: String, val company: String, val evidence: List<String>)
 data class Signer(val scheme: String, val subject: String, val sha256: String)
+data class Insight(val title: String, val rows: List<String>)
 
 data class Analysis(
     val name: String, val sha256: String, val format: String, val size: Long, val analyzedAt: Long,
@@ -14,7 +15,7 @@ data class Analysis(
     val parts: List<String>, val permissions: List<Permission>, val components: List<Component>,
     val findings: List<Finding>, val endpoints: List<Endpoint>, val apiUses: List<ApiUse>,
     val sdks: List<Sdk>, val nativeLibs: List<String>, val signers: List<Signer>,
-    val dexCount: Int, val classCount: Int, val entries: List<String>, val warnings: List<String>, val manifestXml: String
+    val dexCount: Int, val classCount: Int, val entries: List<String>, val warnings: List<String>, val manifestXml: String, val insights: List<Insight> = emptyList()
 ) {
     fun toMap(): Map<String, Any?> = linkedMapOf(
         "schema" to SCHEMA, "name" to name, "sha256" to sha256, "format" to format, "size" to size, "analyzedAt" to analyzedAt,
@@ -28,7 +29,8 @@ data class Analysis(
         "sdks" to sdks.map { mapOf("name" to it.name, "company" to it.company, "evidence" to it.evidence) },
         "nativeLibs" to nativeLibs,
         "signers" to signers.map { mapOf("scheme" to it.scheme, "subject" to it.subject, "sha256" to it.sha256) },
-        "dexCount" to dexCount, "classCount" to classCount, "entries" to entries, "warnings" to warnings, "manifestXml" to manifestXml
+        "dexCount" to dexCount, "classCount" to classCount, "entries" to entries, "warnings" to warnings, "manifestXml" to manifestXml,
+        "insights" to insights.map { mapOf("title" to it.title, "rows" to it.rows) }
     )
 
     companion object {
@@ -48,7 +50,8 @@ data class Analysis(
                 m.maps("sdks").map { Sdk(it.str("name"), it.str("company"), it.strs("evidence")) },
                 m.strs("nativeLibs"),
                 m.maps("signers").map { Signer(it.str("scheme"), it.str("subject"), it.str("sha256")) },
-                m.num("dexCount").toInt(), m.num("classCount").toInt(), m.strs("entries"), m.strs("warnings"), m.str("manifestXml")
+                m.num("dexCount").toInt(), m.num("classCount").toInt(), m.strs("entries"), m.strs("warnings"), m.str("manifestXml"),
+                m.maps("insights").map { Insight(it.str("title"), it.strs("rows")) }
             )
         }
     }

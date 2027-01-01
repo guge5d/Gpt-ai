@@ -45,6 +45,15 @@ class ProjectStore(private val root: File) {
     fun rename(id: String, title: String) = atomic(File(dir(id), TITLE), title.trim().take(120))
     fun notes(id: String) = File(dir(id), NOTES).takeIf { it.isFile }?.readText().orEmpty()
     fun saveNotes(id: String, text: String) = atomic(File(dir(id), NOTES), text.take(200_000))
+    /** Bookmarks are "view<TAB>line text" so they survive re-analysis that shifts line numbers. */
+    fun bookmarks(id: String): List<String> = File(dir(id), BOOKMARKS).takeIf { it.isFile }?.readLines()?.filter { it.isNotBlank() }.orEmpty()
+    @Synchronized fun toggleBookmark(id: String, mark: String): List<String> {
+        val clean = mark.replace('\n', ' ').take(600)
+        val all = bookmarks(id).toMutableList()
+        if (!all.remove(clean)) all.add(clean)
+        atomic(File(dir(id), BOOKMARKS), all.takeLast(500).joinToString("\n"))
+        return all
+    }
     fun delete(id: String) { dir(id).deleteRecursively() }
 
     fun evidence(id: String): List<Evidence> = File(dir(id), EVIDENCE).takeIf { it.isFile }
@@ -112,6 +121,7 @@ class ProjectStore(private val root: File) {
                 val current = notes(id)
                 if (current.isBlank()) saveNotes(id, incoming) else if (incoming.isNotBlank() && incoming !in current) saveNotes(id, "$current\n\n--- 导入的备注 ---\n$incoming")
             }
+            content[BOOKMARKS]?.toString(Charsets.UTF_8)?.lines()?.filter { it.isNotBlank() && it !in bookmarks(id) }?.forEach { toggleBookmark(id, it) }
             content[TITLE]?.toString(Charsets.UTF_8)?.let { if (title(id) == null) rename(id, it) }
             return id
         }
@@ -134,9 +144,10 @@ class ProjectStore(private val root: File) {
         const val EVIDENCE = "evidence.jsonl"
         const val NOTES = "notes.txt"
         const val TITLE = "title.txt"
+        const val BOOKMARKS = "bookmarks.txt"
         const val CHECKSUMS = "checksums.json"
         const val BUNDLE = "apkworkbench.project.v1"
         const val MAX_FILE = 128L * 1024 * 1024
-        val FILES = listOf(ANALYSIS, EVIDENCE, NOTES, TITLE)
+        val FILES = listOf(ANALYSIS, EVIDENCE, NOTES, TITLE, BOOKMARKS)
     }
 }

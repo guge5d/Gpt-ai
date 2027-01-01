@@ -25,21 +25,62 @@ internal class HubData(private val context: Context) {
         }
     }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
 
-    private fun <T> staged(uri: Uri, block: (File, String, File) -> T): T {
+    private fun <T> withWork(block: (File) -> T): T {
         val work = File(context.cacheDir, "hub-${UUID.randomUUID()}").apply { mkdirs() }
         try {
-            val file = File(work, "input")
-            val input = context.contentResolver.openInputStream(uri) ?: throw ImportException("无法读取文件")
-            input.use { src -> file.outputStream().use { Importer.copyLimited(src, it, Importer.MAX_UNPACKED) } }
-            return block(file, displayName(uri), work)
+            return block(work)
         } finally {
             work.deleteRecursively()
         }
     }
 
+    private fun copyIn(uri: Uri, file: File): File {
+        val input = context.contentResolver.openInputStream(uri) ?: throw ImportException("无法读取文件")
+        input.use { src -> file.outputStream().use { Importer.copyLimited(src, it, Importer.MAX_UNPACKED) } }
+        return file
+    }
+
+    private fun <T> staged(uri: Uri, block: (File, String, File) -> T): T =
+        withWork { work -> block(copyIn(uri, File(work, "input")), displayName(uri), work) }
+
     /** One entry point for every package format and for .awproj project bundles. Returns the project id. */
     fun import(uri: Uri, progress: (String) -> Unit): String = staged(uri) { file, name, work ->
-        if (isBundle(file)) return@staged store.import(file)
+        if (isBundle(file)) store.import(file) else ingest(file, name, work, progress)
+    }
+
+    /** Base + split APKs picked together become one project. */
+    fun importMany(uris: List<Uri>, progress: (String) -> Unit): String {
+        if (uris.size == 1) return import(uris[0], progress)
+        return withWork { work ->
+            val files = uris.mapIndexed { i, uri -> displayName(uri) to copyIn(uri, File(work, "in-$i")) }
+            val packed = File(work, "input")
+            progress("合并 ${files.size} 个文件…")
+            Importer.pack(files, packed)
+            ingest(packed, "${files.first().first} 等 ${files.size} 个文件.apks", work, progress)
+        }
+    }
+
+    data class Installed(val packageName: String, val label: String)
+
+    fun installedApps(): List<Installed> {
+        val pm = context.packageManager
+        return pm.getInstalledApplications(0)
+            .filter { it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0 }
+            .map { Installed(it.packageName, pm.getApplicationLabel(it).toString()) }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    fun importInstalled(app: Installed, progress: (String) -> Unit): String = withWork { work ->
+        val info = context.packageManager.getApplicationInfo(app.packageName, 0)
+        val paths = listOf(info.sourceDir) + info.splitSourceDirs.orEmpty()
+        progress("读取安装包…")
+        val input = File(work, "input")
+        if (paths.size == 1) File(paths[0]).copyTo(input)
+        else Importer.pack(paths.map { File(it).name to File(it) }, input)
+        ingest(input, "${app.label}${if (paths.size == 1) ".apk" else ".apks"}", work, progress)
+    }
+
+    private fun ingest(file: File, name: String, work: File, progress: (String) -> Unit): String {
         progress("识别格式…")
         val opened = Importer.open(file, name, File(work, "parts"))
         val analysis = analyzer.analyze(opened, file, name, progress)
@@ -48,7 +89,14 @@ internal class HubData(private val context: Context) {
         source.parentFile!!.mkdirs()
         if (!file.renameTo(source)) file.copyTo(source, overwrite = true)
         publishSnapshot(analysis)
-        id
+        return id
+    }
+
+    fun search(id: String, query: String): List<SearchHit> {
+        val source = sourceFile(id)
+        require(source.isFile) { "这个项目没有保存原始文件（例如从项目包导入的），无法搜索代码" }
+        val name = store.load(id).name
+        return withWork { work -> Search.run(source, name, query, work) }
     }
 
     private fun isBundle(file: File): Boolean = runCatching {
@@ -100,12 +148,5 @@ internal class HubData(private val context: Context) {
 
         val added = store.addEvidence(id, live + sandbox + web)
         return "新增 $added 条（LiveTrace ${live.size} · 沙箱会话 ${sandbox.size} · 网页归档 ${web.size}）"
-    }
-
-    /** Preselects this package as LiveTrace's capture target. */
-    fun targetLiveTrace(a: Analysis) {
-        if (a.packageName.isEmpty()) return
-        context.getSharedPreferences("livetrace", 0).edit()
-            .putString("target_package", a.packageName).putString("target_label", a.packageName).apply()
     }
 }

@@ -6,6 +6,33 @@ object Json {
 
     fun write(value: Any?): String = StringBuilder().also { write(it, value) }.toString()
 
+    /** Indented form for human preview; strings are already escaped by [write]. */
+    fun pretty(value: Any?): String {
+        val compact = write(value)
+        val out = StringBuilder()
+        var depth = 0
+        var quoted = false
+        var i = 0
+        fun newline() { out.append('\n'); repeat(depth) { out.append("  ") } }
+        while (i < compact.length) {
+            val c = compact[i]
+            if (quoted) {
+                out.append(c)
+                if (c == '\\') out.append(compact[++i]) else if (c == '"') quoted = false
+            } else when (c) {
+                '"' -> { quoted = true; out.append(c) }
+                '{', '[' -> if (compact.getOrNull(i + 1) == '}' || compact.getOrNull(i + 1) == ']') { out.append(c).append(compact[++i]) }
+                    else { out.append(c); depth++; newline() }
+                '}', ']' -> { depth--; newline(); out.append(c) }
+                ',' -> { out.append(c); newline() }
+                ':' -> out.append(": ")
+                else -> out.append(c)
+            }
+            i++
+        }
+        return out.toString()
+    }
+
     private fun write(out: StringBuilder, v: Any?) {
         when (v) {
             null -> out.append("null")
