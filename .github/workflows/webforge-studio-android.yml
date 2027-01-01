@@ -1,5 +1,6 @@
 name: WebForge Studio Android CI
 on:
+  workflow_dispatch:
   push:
     paths:
       - "WebForgeStudio/**"
