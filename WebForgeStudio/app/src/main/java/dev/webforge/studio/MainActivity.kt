@@ -273,7 +273,7 @@ class MainActivity : ComponentActivity() {
                     if (view === browser) pageUrl = url ?: pageUrl
                     if (view != null) applyCssPolicy(view, sitePolicyStore.get(url ?: view.url).cssEnabled)
                     if ((panel == "Network" || panel == "Elements") && view?.settings?.javaScriptEnabled == true) installPageInstrumentation(view)
-                    if (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools") refreshPageDiagnostics(view)
+                    if (view === activeWebView() && (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools")) refreshPageDiagnostics(view)
                     if (queuedTaskId != null && view === browser) {
                         val queuedId = queuedTaskId
                         val queuedTask = queuedId?.let { id -> taskStore.list().firstOrNull { it.id == id } }
@@ -1459,7 +1459,7 @@ class MainActivity : ComponentActivity() {
                 if (popupWindows.lastOrNull() === view) popupUrl = url ?: popupUrl
                 if (view != null) applyCssPolicy(view, sitePolicyStore.get(url ?: view.url).cssEnabled)
                 if ((panel == "Network" || panel == "Elements") && view?.settings?.javaScriptEnabled == true) installPageInstrumentation(view)
-                if (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools") refreshPageDiagnostics(view)
+                if (view === activeWebView() && (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools")) refreshPageDiagnostics(view)
             }
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 if (view != null && request != null && shouldBlockThirdParty(view, request)) return blockedResourceResponse()
