@@ -2,7 +2,7 @@ import { PROTOCOL, PROTOCOL_VERSION } from './protocol';
 
 const TOOL_CATALOG = [
   'file.propose_create(arguments:{path:string,content:string,reason:string})',
-  'file.propose_update(arguments:{path:string,content:string,reason:string})',
+  'file.propose_update(arguments:{path:string,content:string,reason:string,expected_hash:string})',
 ].join('\n');
 
 export function buildBridgePrompt(projectName: string, task: string, context: string): string {
@@ -12,7 +12,7 @@ export function buildBridgePrompt(projectName: string, task: string, context: st
     '当前上下文可能只包含部分文件。不得假设未提供文件的内容；目标文件未出现在上下文时，先要求用户打开该文件并重新导出上下文。',
     '不要虚构项目依赖、构建结果、测试结果或已经完成的写入。你只能提出提案，不能声称已修改文件。',
     '只允许提出 file.propose_create 或 file.propose_update。禁止删除文件、执行命令、访问网络、调用 shell、MCP 或任何未列出的工具。',
-    '更新已有文件时，必须基于上下文中真实提供的当前文件内容，输出完整的新文件内容；不得输出省略号或伪 diff 代替完整内容。',
+    '更新已有文件时，必须基于上下文中真实提供的当前文件内容，原样回传该文件对应的 SHA-256 值到 expected_hash，并输出完整的新文件内容；不得输出省略号或伪 diff 代替完整内容。',
     '新建文件时，先确认文件列表中不存在同路径文件。所有路径必须是项目根目录下的相对路径。',
     '输出必须是单个 JSON 对象，不要使用 Markdown 代码围栏，不要附加 JSON 之外的文字。',
     '协议：' + PROTOCOL + '，版本：' + PROTOCOL_VERSION,
