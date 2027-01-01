@@ -1,7 +1,7 @@
 name: APK Workbench Android Build
 on:
   push:
-    branches: [ feature/apk-workbench ]
+    branches: [ feature/apk-workbench, claude/apk-workbench-unified ]
     paths:
       - 'APK-Workbench/**'
       - '.github/workflows/apk-workbench.yml'
@@ -25,7 +25,7 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         working-directory: APK-Workbench
-        run: gradle :app:assembleDebug
+        run: gradle :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: apk-workbench-debug

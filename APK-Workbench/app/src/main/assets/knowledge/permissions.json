@@ -1,0 +1,999 @@
+{
+  "version": "2026.2",
+  "groups": {
+    "hardware": {
+      "zh": "硬件与传感器",
+      "en": "Hardware & sensors"
+    },
+    "personal": {
+      "zh": "个人数据",
+      "en": "Personal data"
+    },
+    "location": {
+      "zh": "位置",
+      "en": "Location"
+    },
+    "communication": {
+      "zh": "通话与短信",
+      "en": "Calls & SMS"
+    },
+    "storage": {
+      "zh": "存储与文件",
+      "en": "Storage & files"
+    },
+    "system": {
+      "zh": "系统控制",
+      "en": "System control"
+    },
+    "network": {
+      "zh": "网络",
+      "en": "Network"
+    },
+    "device": {
+      "zh": "设备信息",
+      "en": "Device information"
+    },
+    "special": {
+      "zh": "特殊授权（需到系统设置开启）",
+      "en": "Special access (enabled in system settings)"
+    }
+  },
+  "permissions": {
+    "android.permission.INTERNET": {
+      "label": {
+        "zh": "访问网络",
+        "en": "Internet access"
+      },
+      "group": "network",
+      "risk": "low",
+      "explain": {
+        "zh": "允许应用建立网络连接。几乎所有联网应用都会申请；它本身不读取你的数据，但意味着应用可以把数据发到服务器。",
+        "en": "Allows the app to open network connections. Nearly every online app requests it; it grants no data access by itself, but means data can be sent to servers."
+      },
+      "abuse": {
+        "zh": "常与跟踪、广告上报、远程配置开关同时出现。判断风险要结合它连接了哪些域名。",
+        "en": "Often accompanies tracking, ad reporting and remote feature switches. Judge risk by which domains it contacts."
+      }
+    },
+    "android.permission.ACCESS_NETWORK_STATE": {
+      "label": {
+        "zh": "读取网络状态",
+        "en": "Read network state"
+      },
+      "group": "network",
+      "risk": "low",
+      "explain": {
+        "zh": "读取当前是否联网、是 Wi-Fi 还是移动数据。用于决定何时同步或下载。",
+        "en": "Reads whether the device is online and on Wi-Fi vs mobile data. Used to schedule sync or downloads."
+      }
+    },
+    "android.permission.ACCESS_WIFI_STATE": {
+      "label": {
+        "zh": "读取 Wi-Fi 状态",
+        "en": "Read Wi-Fi state"
+      },
+      "group": "network",
+      "risk": "low",
+      "explain": {
+        "zh": "读取 Wi-Fi 是否开启、当前 SSID 等信息。可用于判断网络环境或做粗略定位。",
+        "en": "Reads Wi-Fi state and SSID; can be used for network checks or coarse positioning."
+      }
+    },
+    "android.permission.CHANGE_WIFI_STATE": {
+      "label": {
+        "zh": "开关 Wi-Fi",
+        "en": "Change Wi-Fi state"
+      },
+      "group": "network",
+      "risk": "medium",
+      "explain": {
+        "zh": "允许打开或关闭 Wi-Fi 连接。普通应用很少需要。",
+        "en": "Allows enabling or disabling Wi-Fi. Rarely needed by ordinary apps."
+      }
+    },
+    "android.permission.WAKE_LOCK": {
+      "label": {
+        "zh": "阻止休眠",
+        "en": "Keep device awake"
+      },
+      "group": "system",
+      "risk": "low",
+      "explain": {
+        "zh": "允许应用在后台保持 CPU 唤醒，常用于音乐播放、下载、推送保活。滥用会明显增加耗电。",
+        "en": "Lets the app keep the CPU awake, typically for playback, downloads or push keep-alive. Abuse drains battery."
+      }
+    },
+    "android.permission.FOREGROUND_SERVICE": {
+      "label": {
+        "zh": "前台服务",
+        "en": "Foreground service"
+      },
+      "group": "system",
+      "risk": "medium",
+      "explain": {
+        "zh": "允许应用在后台长时间运行并在通知栏显示常驻通知。Android 14 起还要求声明具体的前台服务类型（如 mediaPlayback、location）。",
+        "en": "Lets the app run a long-lived background task with a persistent notification. Since Android 14 a specific foreground-service type (mediaPlayback, location, ...) must also be declared."
+      },
+      "abuse": {
+        "zh": "常被用来保活、持续定位或偷偷采集数据；常驻通知是它的可见代价。",
+        "en": "Often used for keep-alive, continuous location or background collection; the persistent notification is its visible cost."
+      }
+    },
+    "android.permission.RECEIVE_BOOT_COMPLETED": {
+      "label": {
+        "zh": "开机自启",
+        "en": "Start at boot"
+      },
+      "group": "system",
+      "risk": "medium",
+      "explain": {
+        "zh": "开机后自动收到广播，可在用户没有打开应用时启动后台进程。",
+        "en": "Receives a broadcast after boot, so the app can start background work without the user opening it."
+      },
+      "abuse": {
+        "zh": "与前台服务、定时任务组合可实现“永久在线”，也是各家手机厂商“自启动管理”重点拦截的对象。",
+        "en": "Combined with foreground services or alarms it enables always-on behaviour; this is exactly what OEM autostart managers restrict."
+      }
+    },
+    "android.permission.KILL_BACKGROUND_PROCESSES": {
+      "label": {
+        "zh": "结束后台进程",
+        "en": "Kill background processes"
+      },
+      "group": "system",
+      "risk": "medium",
+      "explain": {
+        "zh": "允许结束其他应用的后台进程，常见于“内存清理/加速”类功能。",
+        "en": "Allows killing other apps' background processes, typically for memory-cleaner features."
+      }
+    },
+    "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS": {
+      "label": {
+        "zh": "请求忽略电池优化",
+        "en": "Request battery-optimization exemption"
+      },
+      "group": "special",
+      "risk": "high",
+      "explain": {
+        "zh": "会弹出系统对话框，请求把应用加入“不优化”白名单，从而在后台不受限制地运行。",
+        "en": "Shows a system dialog asking to whitelist the app from battery optimisation, letting it run unrestricted in the background."
+      },
+      "abuse": {
+        "zh": "是保活、后台定位、消息秒达类应用的常见手段，也会显著增加耗电。",
+        "en": "Common for keep-alive, background location and instant-push apps; also increases battery drain."
+      }
+    },
+    "android.permission.POST_NOTIFICATIONS": {
+      "label": {
+        "zh": "发送通知",
+        "en": "Post notifications"
+      },
+      "group": "system",
+      "risk": "low",
+      "explain": {
+        "zh": "Android 13 起通知需要用户单独授权，拒绝后应用的通知（含前台服务通知）不会显示。",
+        "en": "Since Android 13 notifications require a runtime grant; if denied, notifications (including foreground-service ones) stay hidden."
+      }
+    },
+    "android.permission.VIBRATE": {
+      "label": {
+        "zh": "振动",
+        "en": "Vibrate"
+      },
+      "group": "hardware",
+      "risk": "low",
+      "explain": {
+        "zh": "控制振动马达，用于提醒和触感反馈。",
+        "en": "Controls the vibration motor for alerts and haptics."
+      }
+    },
+    "android.permission.CAMERA": {
+      "label": {
+        "zh": "相机",
+        "en": "Camera"
+      },
+      "group": "hardware",
+      "risk": "high",
+      "explain": {
+        "zh": "可随时打开摄像头拍照或录像（应用在前台时）。这是敏感权限，系统会显示相机使用指示器。",
+        "en": "Can open the camera to take photos or record video while in the foreground. Sensitive; the system shows a camera indicator."
+      },
+      "abuse": {
+        "zh": "扫码/拍照类功能属正常用途；若一个不需要镜头的工具申请相机，需要警惕。",
+        "en": "Normal for scanning/photo apps; suspicious for a utility that never needs a lens."
+      },
+      "grant": {
+        "zh": "首次使用时会弹出授权框；也可在 设置 → 应用 → 权限 → 相机 中随时关闭。",
+        "en": "Prompted on first use; can be revoked in Settings → Apps → Permissions → Camera."
+      }
+    },
+    "android.permission.RECORD_AUDIO": {
+      "label": {
+        "zh": "麦克风录音",
+        "en": "Record audio"
+      },
+      "group": "hardware",
+      "risk": "high",
+      "explain": {
+        "zh": "允许录制麦克风声音，包括语音通话、语音助手、录音笔等场景。系统会在状态栏显示麦克风指示。",
+        "en": "Allows microphone recording for calls, assistants, recorders, etc. The system shows a microphone indicator."
+      },
+      "abuse": {
+        "zh": "与前台服务、开机自启组合时可能长期在后台收音，是隐私风险最高的组合之一。",
+        "en": "Combined with foreground services and boot startup it can record in the background for long periods - one of the highest privacy risks."
+      }
+    },
+    "android.permission.MODIFY_AUDIO_SETTINGS": {
+      "label": {
+        "zh": "修改音频设置",
+        "en": "Modify audio settings"
+      },
+      "group": "hardware",
+      "risk": "low",
+      "explain": {
+        "zh": "调整音量、音频路由（扬声器/耳机/蓝牙）。",
+        "en": "Adjusts volume and audio routing (speaker/headset/Bluetooth)."
+      }
+    },
+    "android.permission.READ_EXTERNAL_STORAGE": {
+      "label": {
+        "zh": "读取外部存储",
+        "en": "Read external storage"
+      },
+      "group": "storage",
+      "risk": "high",
+      "explain": {
+        "zh": "读取共享存储中的照片、视频、文档等文件（Android 12 及以下；Android 13 起被细分媒体权限取代）。",
+        "en": "Reads photos, videos and documents from shared storage (Android 12 and below; replaced by granular media permissions on Android 13+)."
+      }
+    },
+    "android.permission.WRITE_EXTERNAL_STORAGE": {
+      "label": {
+        "zh": "写入外部存储",
+        "en": "Write external storage"
+      },
+      "group": "storage",
+      "risk": "high",
+      "explain": {
+        "zh": "在共享存储中创建或修改文件（Android 10 起受分区存储限制，Android 11 起基本只对媒体库生效）。",
+        "en": "Creates or modifies files in shared storage (limited by scoped storage since Android 10, mostly media-only since Android 11)."
+      }
+    },
+    "android.permission.READ_MEDIA_IMAGES": {
+      "label": {
+        "zh": "读取图片",
+        "en": "Read images"
+      },
+      "group": "storage",
+      "risk": "medium",
+      "explain": {
+        "zh": "Android 13+ 的细分权限，只能读取图片，比旧的整体存储权限更克制。",
+        "en": "Android 13+ granular permission limited to images, narrower than legacy storage access."
+      }
+    },
+    "android.permission.READ_MEDIA_VIDEO": {
+      "label": {
+        "zh": "读取视频",
+        "en": "Read videos"
+      },
+      "group": "storage",
+      "risk": "medium",
+      "explain": {
+        "zh": "Android 13+ 的细分权限，只能读取视频文件。",
+        "en": "Android 13+ granular permission limited to video files."
+      }
+    },
+    "android.permission.READ_MEDIA_AUDIO": {
+      "label": {
+        "zh": "读取音频",
+        "en": "Read audio"
+      },
+      "group": "storage",
+      "risk": "medium",
+      "explain": {
+        "zh": "Android 13+ 的细分权限，只能读取音频文件。",
+        "en": "Android 13+ granular permission limited to audio files."
+      }
+    },
+    "android.permission.ACCESS_MEDIA_LOCATION": {
+      "label": {
+        "zh": "读取照片位置",
+        "en": "Read photo location"
+      },
+      "group": "location",
+      "risk": "high",
+      "explain": {
+        "zh": "读取照片 EXIF 中的 GPS 坐标，可推断拍摄地点。",
+        "en": "Reads GPS coordinates from photo EXIF data, revealing where pictures were taken."
+      }
+    },
+    "android.permission.MANAGE_EXTERNAL_STORAGE": {
+      "label": {
+        "zh": "所有文件访问",
+        "en": "All files access"
+      },
+      "group": "special",
+      "risk": "critical",
+      "explain": {
+        "zh": "“所有文件访问权限”，可读写整个共享存储（包括其他应用的下载、文档）。Android 11 起必须在系统设置中单独开启，Google Play 对此有严格审核。",
+        "en": "All-files access: read/write the entire shared storage including other apps' downloads and documents. Since Android 11 it must be granted in system settings and is tightly policed by Google Play."
+      },
+      "abuse": {
+        "zh": "文件管理器、备份工具属合理用途；普通应用申请则几乎必然过度收集。",
+        "en": "Reasonable for file managers and backup tools; over-collection for almost anything else."
+      }
+    },
+    "android.permission.ACCESS_FINE_LOCATION": {
+      "label": {
+        "zh": "精确位置",
+        "en": "Precise location"
+      },
+      "group": "location",
+      "risk": "critical",
+      "explain": {
+        "zh": "通过 GPS/基站/Wi-Fi 获取米级精确定位。可还原你的行踪轨迹。",
+        "en": "Meter-level positioning via GPS, cell towers and Wi-Fi; can reconstruct your movement history."
+      },
+      "abuse": {
+        "zh": "与后台位置、开机自启组合时会持续记录轨迹。",
+        "en": "With background location and boot startup it can log a continuous track."
+      }
+    },
+    "android.permission.ACCESS_COARSE_LOCATION": {
+      "label": {
+        "zh": "大致位置",
+        "en": "Approximate location"
+      },
+      "group": "location",
+      "risk": "high",
+      "explain": {
+        "zh": "城市/街区级别的位置，精度约几百米到几公里。",
+        "en": "City or neighbourhood level location, accurate to hundreds of metres or kilometres."
+      }
+    },
+    "android.permission.ACCESS_BACKGROUND_LOCATION": {
+      "label": {
+        "zh": "后台位置",
+        "en": "Background location"
+      },
+      "group": "location",
+      "risk": "critical",
+      "explain": {
+        "zh": "允许应用在未打开或退到后台时仍获取位置。Android 10 起改为“始终允许”单独设置，Android 11 起必须跳转系统设置页手动开启。",
+        "en": "Allows location access while the app is closed or in the background. Since Android 10 it is a separate 'allow all the time' choice, and since Android 11 it must be enabled on a dedicated settings page."
+      },
+      "abuse": {
+        "zh": "持续后台定位是隐私侵犯最严重的行为之一，非导航/运动记录类应用应视为异常。",
+        "en": "Continuous background tracking is one of the most invasive behaviours; abnormal for anything that is not navigation or fitness tracking."
+      }
+    },
+    "android.permission.READ_CONTACTS": {
+      "label": {
+        "zh": "读取通讯录",
+        "en": "Read contacts"
+      },
+      "group": "personal",
+      "risk": "critical",
+      "explain": {
+        "zh": "读取联系人姓名、电话、邮箱、备注等全部信息，常被用于“好友推荐”和上传通讯录。",
+        "en": "Reads names, phone numbers, emails and notes for every contact; often used for 'find friends' and contact upload."
+      }
+    },
+    "android.permission.WRITE_CONTACTS": {
+      "label": {
+        "zh": "修改通讯录",
+        "en": "Write contacts"
+      },
+      "group": "personal",
+      "risk": "high",
+      "explain": {
+        "zh": "新增、修改或删除联系人。",
+        "en": "Creates, edits or deletes contacts."
+      }
+    },
+    "android.permission.GET_ACCOUNTS": {
+      "label": {
+        "zh": "读取账户列表",
+        "en": "Read accounts"
+      },
+      "group": "personal",
+      "risk": "medium",
+      "explain": {
+        "zh": "列出设备上登录的账户（如 Google、厂商账号）。",
+        "en": "Lists accounts signed in on the device (Google, OEM accounts, ...)."
+      }
+    },
+    "android.permission.READ_CALENDAR": {
+      "label": {
+        "zh": "读取日历",
+        "en": "Read calendar"
+      },
+      "group": "personal",
+      "risk": "high",
+      "explain": {
+        "zh": "读取日历事件、时间、地点和参与者。",
+        "en": "Reads calendar events, times, places and attendees."
+      }
+    },
+    "android.permission.WRITE_CALENDAR": {
+      "label": {
+        "zh": "写入日历",
+        "en": "Write calendar"
+      },
+      "group": "personal",
+      "risk": "medium",
+      "explain": {
+        "zh": "创建或修改日历事件。",
+        "en": "Creates or modifies calendar events."
+      }
+    },
+    "android.permission.BODY_SENSORS": {
+      "label": {
+        "zh": "身体传感器",
+        "en": "Body sensors"
+      },
+      "group": "hardware",
+      "risk": "high",
+      "explain": {
+        "zh": "读取心率、血氧等健康传感器数据，通常来自穿戴设备。",
+        "en": "Reads heart-rate, SpO2 and similar health sensor data, usually from wearables."
+      }
+    },
+    "android.permission.ACTIVITY_RECOGNITION": {
+      "label": {
+        "zh": "活动识别",
+        "en": "Activity recognition"
+      },
+      "group": "hardware",
+      "risk": "medium",
+      "explain": {
+        "zh": "识别走路、跑步、骑车、乘车等状态，可推断生活规律。",
+        "en": "Detects walking, running, cycling or driving; reveals daily routines."
+      }
+    },
+    "android.permission.READ_CALL_LOG": {
+      "label": {
+        "zh": "读取通话记录",
+        "en": "Read call log"
+      },
+      "group": "communication",
+      "risk": "critical",
+      "explain": {
+        "zh": "读取全部通话记录（号码、时间、时长、类型）。",
+        "en": "Reads the complete call history (number, time, duration, type)."
+      }
+    },
+    "android.permission.WRITE_CALL_LOG": {
+      "label": {
+        "zh": "修改通话记录",
+        "en": "Write call log"
+      },
+      "group": "communication",
+      "risk": "high",
+      "explain": {
+        "zh": "写入或删除通话记录。",
+        "en": "Writes or deletes call log entries."
+      }
+    },
+    "android.permission.CALL_PHONE": {
+      "label": {
+        "zh": "拨打电话",
+        "en": "Make phone calls"
+      },
+      "group": "communication",
+      "risk": "high",
+      "explain": {
+        "zh": "不经过拨号界面直接拨出电话，可能产生费用。",
+        "en": "Places calls directly without the dialer UI; may incur charges."
+      }
+    },
+    "android.permission.ANSWER_PHONE_CALLS": {
+      "label": {
+        "zh": "接听电话",
+        "en": "Answer calls"
+      },
+      "group": "communication",
+      "risk": "high",
+      "explain": {
+        "zh": "自动接听来电。",
+        "en": "Answers incoming calls automatically."
+      }
+    },
+    "android.permission.READ_PHONE_STATE": {
+      "label": {
+        "zh": "读取电话状态",
+        "en": "Read phone state"
+      },
+      "group": "device",
+      "risk": "high",
+      "explain": {
+        "zh": "读取通话状态、网络运营商、SIM 卡信息；旧版本还会暴露 IMEI 等设备标识。",
+        "en": "Reads call state, carrier and SIM info; older versions also exposed device identifiers such as IMEI."
+      }
+    },
+    "android.permission.READ_PHONE_NUMBERS": {
+      "label": {
+        "zh": "读取本机号码",
+        "en": "Read phone numbers"
+      },
+      "group": "device",
+      "risk": "high",
+      "explain": {
+        "zh": "读取本机手机号（若 SIM 卡写入）。",
+        "en": "Reads the device's own phone number when stored on the SIM."
+      }
+    },
+    "android.permission.SEND_SMS": {
+      "label": {
+        "zh": "发送短信",
+        "en": "Send SMS"
+      },
+      "group": "communication",
+      "risk": "critical",
+      "explain": {
+        "zh": "直接发送短信，可能产生扣费，也是短信木马的核心权限。",
+        "en": "Sends SMS directly, can incur charges; the core permission of SMS trojans."
+      }
+    },
+    "android.permission.RECEIVE_SMS": {
+      "label": {
+        "zh": "接收短信",
+        "en": "Receive SMS"
+      },
+      "group": "communication",
+      "risk": "critical",
+      "explain": {
+        "zh": "监听收到的短信（包括验证码）。",
+        "en": "Listens for incoming SMS, including one-time passwords."
+      }
+    },
+    "android.permission.READ_SMS": {
+      "label": {
+        "zh": "读取短信",
+        "en": "Read SMS"
+      },
+      "group": "communication",
+      "risk": "critical",
+      "explain": {
+        "zh": "读取历史短信内容，可用于窃取验证码和银行通知。",
+        "en": "Reads stored messages, useful for stealing OTPs and bank notifications."
+      }
+    },
+    "android.permission.RECEIVE_MMS": {
+      "label": {
+        "zh": "接收彩信",
+        "en": "Receive MMS"
+      },
+      "group": "communication",
+      "risk": "high",
+      "explain": {
+        "zh": "监听彩信接收事件。",
+        "en": "Listens for incoming MMS."
+      }
+    },
+    "android.permission.BLUETOOTH_CONNECT": {
+      "label": {
+        "zh": "连接蓝牙设备",
+        "en": "Connect Bluetooth devices"
+      },
+      "group": "hardware",
+      "risk": "medium",
+      "explain": {
+        "zh": "Android 12+ 权限，用于连接已配对的蓝牙设备。",
+        "en": "Android 12+ permission to connect paired Bluetooth devices."
+      }
+    },
+    "android.permission.BLUETOOTH_SCAN": {
+      "label": {
+        "zh": "扫描蓝牙设备",
+        "en": "Scan Bluetooth"
+      },
+      "group": "hardware",
+      "risk": "medium",
+      "explain": {
+        "zh": "扫描附近蓝牙设备。结合已知设备位置可用于室内定位。",
+        "en": "Scans nearby Bluetooth devices; combined with known device positions this enables indoor tracking."
+      }
+    },
+    "android.permission.BLUETOOTH_ADVERTISE": {
+      "label": {
+        "zh": "蓝牙广播",
+        "en": "Advertise over Bluetooth"
+      },
+      "group": "hardware",
+      "risk": "low",
+      "explain": {
+        "zh": "向附近设备广播自身，用于配对或近距离交互。",
+        "en": "Advertises the device to nearby peers for pairing or proximity features."
+      }
+    },
+    "android.permission.NFC": {
+      "label": {
+        "zh": "NFC",
+        "en": "NFC"
+      },
+      "group": "hardware",
+      "risk": "medium",
+      "explain": {
+        "zh": "读写 NFC 标签、进行近场支付交互。",
+        "en": "Reads/writes NFC tags and interacts with contactless payments."
+      }
+    },
+    "android.permission.SYSTEM_ALERT_WINDOW": {
+      "label": {
+        "zh": "悬浮窗 / 显示在其他应用上层",
+        "en": "Display over other apps"
+      },
+      "group": "special",
+      "risk": "critical",
+      "explain": {
+        "zh": "可在其他应用之上绘制窗口。正常用途是悬浮球、录屏控制条；滥用可做“覆盖式钓鱼”，诱导你点错按钮（点击劫持）。",
+        "en": "Draws windows on top of other apps. Legitimate for floating widgets or screen-recorder controls; abused for overlay phishing (tapjacking)."
+      },
+      "grant": {
+        "zh": "设置 → 应用 → 特殊权限 → 显示在其他应用上层（各家名称略有不同）。",
+        "en": "Settings → Apps → Special access → Display over other apps (naming varies by OEM)."
+      }
+    },
+    "android.permission.WRITE_SETTINGS": {
+      "label": {
+        "zh": "修改系统设置",
+        "en": "Modify system settings"
+      },
+      "group": "special",
+      "risk": "high",
+      "explain": {
+        "zh": "修改亮度、铃声、超时等系统设置。需在系统设置中单独授权。",
+        "en": "Changes brightness, ringtone, screen timeout and other settings. Requires a separate grant in system settings."
+      }
+    },
+    "android.permission.PACKAGE_USAGE_STATS": {
+      "label": {
+        "zh": "使用情况访问",
+        "en": "Usage access"
+      },
+      "group": "special",
+      "risk": "critical",
+      "explain": {
+        "zh": "读取你打开了哪些应用、使用了多久，可精确刻画行为习惯。以 appops 形式授权，不在普通权限列表里。",
+        "en": "Reads which apps you open and for how long, precisely profiling habits. Granted via appops, not a normal runtime dialog."
+      },
+      "grant": {
+        "zh": "设置 → 应用 → 特殊权限 → 使用情况访问。",
+        "en": "Settings → Apps → Special access → Usage access."
+      }
+    },
+    "android.permission.QUERY_ALL_PACKAGES": {
+      "label": {
+        "zh": "查询所有已安装应用",
+        "en": "Query all installed apps"
+      },
+      "group": "device",
+      "risk": "high",
+      "explain": {
+        "zh": "Android 11+ 引入。声明后可枚举设备上所有应用包名，常被用于画像、广告归因和风控。",
+        "en": "Introduced in Android 11: enumerate every installed package. Commonly used for profiling, ad attribution and risk control."
+      }
+    },
+    "android.permission.REQUEST_INSTALL_PACKAGES": {
+      "label": {
+        "zh": "安装其他应用",
+        "en": "Install other apps"
+      },
+      "group": "special",
+      "risk": "critical",
+      "explain": {
+        "zh": "可拉起系统安装器安装 APK（需用户确认），也是“应用内更新/热更新”和流氓推广的常用手段。",
+        "en": "Triggers the system installer for APKs (with user confirmation); used by in-app updates and by aggressive distribution."
+      }
+    },
+    "android.permission.REQUEST_DELETE_PACKAGES": {
+      "label": {
+        "zh": "请求卸载应用",
+        "en": "Request app removal"
+      },
+      "group": "device",
+      "risk": "medium",
+      "explain": {
+        "zh": "发起卸载其他应用的系统请求。",
+        "en": "Asks the system to uninstall other apps."
+      }
+    },
+    "android.permission.BIND_ACCESSIBILITY_SERVICE": {
+      "label": {
+        "zh": "无障碍服务",
+        "en": "Accessibility service"
+      },
+      "group": "special",
+      "risk": "critical",
+      "explain": {
+        "zh": "声明无障碍服务后，应用可以读取屏幕内容并模拟点击，权限几乎等于“操控整台手机”。必须由用户在设置中手动开启。",
+        "en": "An accessibility service can read the screen and simulate taps - effectively remote-controlling the device. Must be enabled manually in settings."
+      },
+      "abuse": {
+        "zh": "绝大多数恶意软件靠它自动点击、读取验证码、阻止卸载。除输入法、辅助工具外应高度警惕。",
+        "en": "Most malware uses it to auto-click, read OTPs and block uninstallation. Except for IMEs and accessibility tools, treat it as a red flag."
+      }
+    },
+    "android.permission.BIND_DEVICE_ADMIN": {
+      "label": {
+        "zh": "设备管理器",
+        "en": "Device administrator"
+      },
+      "group": "special",
+      "risk": "critical",
+      "explain": {
+        "zh": "设备管理权限可设置锁屏密码、远程锁定/擦除、阻止卸载。企业管控属正常用途。",
+        "en": "Device admin can set lock passwords, remote-lock/wipe and block uninstall. Normal for enterprise management."
+      },
+      "abuse": {
+        "zh": "被滥用时应用难以卸载，需要先在设置里取消激活。",
+        "en": "When abused, the app becomes hard to remove until admin is deactivated in settings."
+      }
+    },
+    "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE": {
+      "label": {
+        "zh": "通知使用权",
+        "en": "Notification access"
+      },
+      "group": "special",
+      "risk": "critical",
+      "explain": {
+        "zh": "可读取所有应用的通知内容（含聊天消息、验证码），也可自动清除通知。",
+        "en": "Reads notifications from every app (chats, OTPs) and can dismiss them."
+      },
+      "abuse": {
+        "zh": "常被用于“通知助手”类功能，但同样是窃取验证码的捷径。",
+        "en": "Powers 'notification assistant' features, but is also a shortcut to stealing OTPs."
+      }
+    },
+    "android.permission.SCHEDULE_EXACT_ALARM": {
+      "label": {
+        "zh": "精确闹钟",
+        "en": "Exact alarms"
+      },
+      "group": "special",
+      "risk": "medium",
+      "explain": {
+        "zh": "在精确时刻唤醒应用（闹钟、日历提醒）。Android 12+ 需要用户授权。",
+        "en": "Wakes the app at an exact time (alarms, reminders). Requires a grant on Android 12+."
+      }
+    },
+    "android.permission.USE_EXACT_ALARM": {
+      "label": {
+        "zh": "精确闹钟（免申请）",
+        "en": "Exact alarms (auto-granted)"
+      },
+      "group": "special",
+      "risk": "medium",
+      "explain": {
+        "zh": "仅闹钟/日历类应用可用，安装即获得，用于精确到分钟的提醒。",
+        "en": "For alarm/calendar apps only; granted at install and used for minute-accurate reminders."
+      }
+    },
+    "android.permission.USE_FULL_SCREEN_INTENT": {
+      "label": {
+        "zh": "全屏通知",
+        "en": "Full-screen notifications"
+      },
+      "group": "system",
+      "risk": "medium",
+      "explain": {
+        "zh": "来电或闹钟式全屏提醒，可在锁屏上覆盖显示。",
+        "en": "Full-screen alerts like incoming calls or alarms; can appear over the lock screen."
+      }
+    },
+    "android.permission.RECEIVE_USER_PRESENT": {
+      "label": {
+        "zh": "解锁广播",
+        "en": "User-present broadcast"
+      },
+      "group": "system",
+      "risk": "low",
+      "explain": {
+        "zh": "在用户解锁屏幕时收到广播，常配合推送 SDK 使用。",
+        "en": "Broadcast sent when the user unlocks the device; often used by push SDKs."
+      }
+    },
+    "android.permission.FOREGROUND_SERVICE_LOCATION": {
+      "label": {
+        "zh": "前台服务：定位类型",
+        "en": "Foreground service: location"
+      },
+      "group": "special",
+      "risk": "high",
+      "explain": {
+        "zh": "Android 14+ 必须声明前台服务类型，定位类型意味着可见的持续定位。",
+        "en": "Android 14+ requires declaring a foreground-service type; the location type means visible continuous tracking."
+      }
+    },
+    "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK": {
+      "label": {
+        "zh": "前台服务：媒体播放",
+        "en": "Foreground service: media playback"
+      },
+      "group": "system",
+      "risk": "low",
+      "explain": {
+        "zh": "音乐/视频在后台播放的标准声明，属于合理用途。",
+        "en": "Standard declaration for background audio/video playback."
+      }
+    },
+    "android.permission.FOREGROUND_SERVICE_DATA_SYNC": {
+      "label": {
+        "zh": "前台服务：数据同步",
+        "en": "Foreground service: data sync"
+      },
+      "group": "system",
+      "risk": "medium",
+      "explain": {
+        "zh": "用于长时间上传/下载/同步，Android 15 起有每日时长限制。",
+        "en": "For long uploads/downloads/syncs; Android 15 imposes a daily time limit."
+      }
+    },
+    "android.permission.READ_PRIVILEGED_PHONE_STATE": {
+      "label": {
+        "zh": "读取特权电话状态（系统）",
+        "en": "Read privileged phone state (system)"
+      },
+      "group": "device",
+      "risk": "critical",
+      "explain": {
+        "zh": "仅预装/系统应用可获得的签名级权限，可读取 IMEI 等不可重置标识。普通应用申请后会被系统静默拒绝。",
+        "en": "Signature-level permission reserved for preinstalled/system apps; exposes non-resettable identifiers such as IMEI. Silently denied to normal apps."
+      }
+    },
+    "android.permission.READ_LOGS": {
+      "label": {
+        "zh": "读取系统日志（签名级）",
+        "en": "Read system logs (signature)"
+      },
+      "group": "system",
+      "risk": "critical",
+      "explain": {
+        "zh": "读取 logcat 全局日志，可能包含其他应用泄露的敏感信息。Android 4.1 起普通应用无法获得。",
+        "en": "Reads the global logcat, which may contain sensitive data leaked by other apps. Unavailable to normal apps since Android 4.1."
+      }
+    },
+    "android.permission.WRITE_SECURE_SETTINGS": {
+      "label": {
+        "zh": "修改安全设置（签名级）",
+        "en": "Write secure settings (signature)"
+      },
+      "group": "system",
+      "risk": "critical",
+      "explain": {
+        "zh": "签名级权限，可修改系统级安全配置，仅系统或 adb 授权应用可用。",
+        "en": "Signature-level permission to change system security configuration; only system or adb-granted apps can use it."
+      }
+    },
+    "android.permission.PACKAGE_USAGE_STATS_LEGACY": {
+      "label": {
+        "zh": "使用情况访问（旧接口）",
+        "en": "Usage access (legacy)"
+      },
+      "group": "special",
+      "risk": "high",
+      "explain": {
+        "zh": "旧版本使用情况接口，仍以 appops 形式授权。",
+        "en": "Legacy usage-access API, still granted through appops."
+      }
+    },
+    "android.permission.BLUETOOTH": {
+      "label": {
+        "zh": "蓝牙",
+        "en": "Bluetooth"
+      },
+      "group": "nearby",
+      "risk": "low",
+      "explain": {
+        "zh": "允许应用连接已配对的蓝牙设备（经典蓝牙）。Android 12 起拆分为新的运行时权限。",
+        "en": "Allows connecting to paired Bluetooth devices (classic). Split into runtime permissions since Android 12."
+      },
+      "abuse": {
+        "zh": "需结合是否长期后台运行、是否随广告/统计 SDK 一起出现来判断。",
+        "en": "Judge together with background behaviour and ad/analytics SDK presence."
+      },
+      "grant": {
+        "zh": "系统设置 → 应用 → 权限，或首次使用时弹窗。",
+        "en": "System settings -> Apps -> Permissions, or a runtime prompt."
+      }
+    },
+    "android.permission.BLUETOOTH_ADMIN": {
+      "label": {
+        "zh": "管理蓝牙",
+        "en": "Bluetooth admin"
+      },
+      "group": "nearby",
+      "risk": "low",
+      "explain": {
+        "zh": "允许发现设备、开关蓝牙，通常与蓝牙权限一起出现。",
+        "en": "Allows device discovery and toggling Bluetooth; usually paired with BLUETOOTH."
+      },
+      "abuse": {
+        "zh": "需结合是否长期后台运行、是否随广告/统计 SDK 一起出现来判断。",
+        "en": "Judge together with background behaviour and ad/analytics SDK presence."
+      },
+      "grant": {
+        "zh": "系统设置 → 应用 → 权限，或首次使用时弹窗。",
+        "en": "System settings -> Apps -> Permissions, or a runtime prompt."
+      }
+    },
+    "android.permission.NEARBY_WIFI_DEVICES": {
+      "label": {
+        "zh": "附近 Wi-Fi 设备",
+        "en": "Nearby Wi-Fi devices"
+      },
+      "group": "nearby",
+      "risk": "medium",
+      "explain": {
+        "zh": "Android 13+ 允许发现附近 Wi-Fi 设备（如 IoT 配网），也可用于推断位置。",
+        "en": "Android 13+ permission to discover nearby Wi-Fi devices; can also be used to infer location."
+      },
+      "abuse": {
+        "zh": "需结合是否长期后台运行、是否随广告/统计 SDK 一起出现来判断。",
+        "en": "Judge together with background behaviour and ad/analytics SDK presence."
+      },
+      "grant": {
+        "zh": "系统设置 → 应用 → 权限，或首次使用时弹窗。",
+        "en": "System settings -> Apps -> Permissions, or a runtime prompt."
+      }
+    },
+    "android.permission.BROADCAST_STICKY": {
+      "label": {
+        "zh": "发送粘性广播",
+        "en": "Send sticky broadcasts"
+      },
+      "group": "system",
+      "risk": "low",
+      "explain": {
+        "zh": "允许发送粘性广播，历史遗留能力，可能被用于组件间隐式通信。",
+        "en": "Allows sending sticky broadcasts; legacy capability sometimes used for implicit IPC."
+      },
+      "abuse": {
+        "zh": "需结合是否长期后台运行、是否随广告/统计 SDK 一起出现来判断。",
+        "en": "Judge together with background behaviour and ad/analytics SDK presence."
+      },
+      "grant": {
+        "zh": "系统设置 → 应用 → 权限，或首次使用时弹窗。",
+        "en": "System settings -> Apps -> Permissions, or a runtime prompt."
+      }
+    },
+    "android.permission.ACCESS_LOCATION_EXTRA_COMMANDS": {
+      "label": {
+        "zh": "额外定位指令",
+        "en": "Extra location commands"
+      },
+      "group": "location",
+      "risk": "low",
+      "explain": {
+        "zh": "允许向定位服务发送额外指令（如重置 GPS），本身不获取位置。",
+        "en": "Allows sending extra commands to the location provider; does not read location by itself."
+      },
+      "abuse": {
+        "zh": "需结合是否长期后台运行、是否随广告/统计 SDK 一起出现来判断。",
+        "en": "Judge together with background behaviour and ad/analytics SDK presence."
+      },
+      "grant": {
+        "zh": "系统设置 → 应用 → 权限，或首次使用时弹窗。",
+        "en": "System settings -> Apps -> Permissions, or a runtime prompt."
+      }
+    }
+  },
+  "signatureOnly": [
+    "android.permission.READ_PRIVILEGED_PHONE_STATE",
+    "android.permission.READ_LOGS",
+    "android.permission.WRITE_SECURE_SETTINGS",
+    "android.permission.MODIFY_PHONE_STATE",
+    "android.permission.CAPTURE_AUDIO_OUTPUT",
+    "android.permission.DUMP",
+    "android.permission.INSTALL_PACKAGES",
+    "android.permission.DELETE_PACKAGES"
+  ],
+  "riskWeights": {
+    "low": 1,
+    "medium": 4,
+    "high": 10,
+    "critical": 20
+  }
+}

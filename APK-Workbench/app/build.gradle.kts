@@ -8,12 +8,13 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "dev.apkworkbench"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.5.0-runtime"
+        versionCode = 5
+        versionName = "0.6.0-unified"
     }
     buildFeatures { compose = true }
+    packaging { resources { excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -27,6 +28,14 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.jsoup:jsoup:1.18.3")
+    implementation("com.google.code.gson:gson:2.11.0")
     implementation("org.smali:baksmali:2.5.2")
     implementation("org.smali:dexlib2:2.5.2")
     implementation("org.json:json:20240303")

@@ -57,6 +57,8 @@ import org.json.JSONArray
 import java.io.FileOutputStream
 
 class MainActivity : ComponentActivity() {
+    companion object { const val EXTRA_PROJECT_ID = "project_id" }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { MaterialTheme { WorkbenchScreen() } }
@@ -317,6 +319,27 @@ class MainActivity : ComponentActivity() {
                     )
                     busy = false
                 }
+            }
+        }
+        // Opened from the project hub: continue with the same artifact instead of asking for it again.
+        LaunchedEffect(Unit) {
+            val projectId = intent.getStringExtra(EXTRA_PROJECT_ID) ?: return@LaunchedEffect
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val data = dev.apkworkbench.hub.HubData(applicationContext)
+                    val sha = data.store.load(projectId).sha256
+                    Triple(sha, runtimeEventDatabase.getAnalysisSnapshot(sha), data.sourceFile(projectId))
+                }.getOrNull()
+            } ?: return@LaunchedEffect
+            val (sha, snapshot, source) = loaded
+            if (snapshot != null) {
+                currentArtifactSha = sha
+                selectedName = snapshot.displayName
+                report = snapshot.report
+                entries = snapshot.entries
+                endpoints = snapshot.endpoints
+                if (source.isFile) importedUri = Uri.fromFile(source)
+                snapshotStatus = "已从项目中心载入 · SHA-256 ${sha.take(16)}…"
             }
         }
         Scaffold(topBar = {
