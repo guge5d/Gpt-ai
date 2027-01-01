@@ -147,9 +147,9 @@ object PageContextBuilder {
     }
 
     private fun fallbackRedactUrl(raw: String): String {
-        var safe = Regex("""(?i)(https?://)[^/@\\s]+@""").replace(raw) { it.groupValues[1] + "[REDACTED]@" }
+        var safe = Regex("""(?i)(https?://)[^/@\s]+@""").replace(raw) { it.groupValues[1] + "[REDACTED]@" }
         sensitiveQueryKeys.forEach { key ->
-            val pattern = Regex("""(?i)([?&]${Regex.escape(key)}=)[^&#\\s]*""")
+            val pattern = Regex("""(?i)([?&]${Regex.escape(key)}=)[^&#\s]*""")
             safe = pattern.replace(safe) { it.groupValues[1] + "[REDACTED]" }
         }
         return safe.take(1200)
