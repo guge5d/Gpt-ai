@@ -39,7 +39,7 @@ internal object PageContextJsonBounds {
             }
             page.put("htmlSnapshot", originalHtml.substring(0, best))
             page.put("htmlSnapshotAvailable", best > 0)
-            page.put("htmlTruncated", best < originalHtml.length || originalHtml.isNotEmpty())
+            page.put("htmlTruncated", best < originalHtml.length)
         }
 
         fitHtml()
@@ -54,6 +54,7 @@ internal object PageContextJsonBounds {
             context.remove("capabilities")
             context.remove("securityNotes")
             context.put("capabilitiesOmitted", true)
+            fitHtml()
         }
         return context
     }
