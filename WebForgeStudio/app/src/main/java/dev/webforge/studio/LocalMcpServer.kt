@@ -232,10 +232,13 @@ class LocalMcpServer(
                 "get_page_context", "get_page_capabilities", "get_network_events", "get_console_logs", "get_archive_history" -> provider.read(name, args)
                 else -> throw IllegalArgumentException("Tool is not available: $name")
             }
-            rpcResult(id, JSONObject()
-                .put("content", JSONArray().put(JSONObject().put("type", "text").put("text", result.toString())))
-                .put("structuredContent", result)
-                .put("isError", result.has("error")))
+            val serializedResult = result.toString()
+            val toolResult = JSONObject()
+                .put("content", JSONArray().put(JSONObject().put("type", "text").put("text", serializedResult)))
+                .put("isError", result.has("error"))
+            // Avoid holding a second full copy of large page contexts in structuredContent.
+            if (serializedResult.length <= 262_144) toolResult.put("structuredContent", result)
+            rpcResult(id, toolResult)
         }
         "resources/list" -> rpcResult(id, JSONObject().put("resources", JSONArray()
             .put(resource("webforge://page/current", "Current page context", "application/json"))
