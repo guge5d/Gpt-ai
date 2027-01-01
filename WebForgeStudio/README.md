@@ -14,13 +14,13 @@ WebForge Studio is a native Android Kotlin + Jetpack Compose browser and best-ef
 
 ### Site security and capability assessment
 - Per-Origin policy controls for JavaScript, CSS, images, third-party HTTP(S) resources, popups, DOM Storage, third-party cookies and media autoplay gesture requirements.
-- Default-deny popup creation and third-party cookies; camera, microphone and geolocation permission requests are explicitly denied. File/content access stays disabled and mixed content remains blocked.
+- Compatibility defaults retain JavaScript, CSS, images, third-party resources and DOM Storage; popup creation and third-party cookies default to denied, media requires a user gesture, and camera/microphone/geolocation permission requests are explicitly denied. File/content access stays disabled and mixed content remains blocked.
 - Static bounded HTML capability scan reports inline/external scripts, style blocks, stylesheets, inline event handlers, forms, frames, third-party origins, WebSocket, WebAssembly, Service Worker, eval/Function and sensitive permission/device API references.
 - Capability findings are heuristic indicators only; they are not malware detection and cannot prove a site safe. JavaScript is configured per WebView, so it affects all frames in that WebView; CSS injection targets the inspected document, not every cross-origin frame. If JavaScript is disabled at the same time, external stylesheets are still blocked but some inline styles may remain.
 
 ### AI context and MCP
 - Shared versioned page context JSON combines the bounded HTML snapshot, per-site policy, capability report, Network metadata, Console messages, selected DOM node and archive history. JSON HTML is capped at 2 MiB and reports its original size and truncation state.
-- Common credential-bearing URL parameters, userinfo, Cookie/Set-Cookie, Authorization values, password input values and textarea contents are redacted. Network response previews are excluded by default and require explicit opt-in.
+- Common credential-bearing and personal-data URL parameters, URL userinfo, Cookie/Set-Cookie, Authorization values, sensitive meta tags, password input values and textarea contents are redacted on a best-effort basis. Visible page text may still contain personal data; users should review it before sharing. Network response previews are excluded by default and require explicit opt-in.
 - The AI Tools panel accepts a batch of model-generated JSON tool requests, validates them against a strict read-only allowlist, requires a user click before execution, and caps input/output size.
 - A user-started local MCP Streamable HTTP endpoint exposes read-only tools, resources and page/security review prompts. It binds only to 127.0.0.1, uses a fresh Bearer token, validates Origin, and limits request size/concurrency. See [MCP setup](docs/MCP_SETUP.md) and [AI tool requests](docs/AI_TOOL_REQUESTS.md).
 - For desktop access over USB, use `adb forward tcp:8765 tcp:8765`; the app must remain running. The current MCP endpoint responds with JSON and does not implement a GET SSE subscription stream.
