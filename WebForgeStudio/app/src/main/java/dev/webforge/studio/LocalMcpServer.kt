@@ -13,6 +13,7 @@ import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Semaphore
 
 fun interface McpSnapshotProvider {
     fun read(toolName: String, arguments: JSONObject): JSONObject
@@ -33,6 +34,7 @@ class LocalMcpServer(
 
     private val running = AtomicBoolean(false)
     private val sessions = ConcurrentHashMap.newKeySet<String>()
+    private val clientSlots = Semaphore(4)
     @Volatile private var socket: ServerSocket? = null
     @Volatile private var serverThread: Thread? = null
 
@@ -49,7 +51,14 @@ class LocalMcpServer(
                 while (running.get()) {
                     try {
                         val client = server.accept()
-                        Thread({ handle(client) }, "WebForge-MCP-Client").start()
+                        if (!clientSlots.tryAcquire()) {
+                            respond(client, 503, "Service Unavailable")
+                            client.close()
+                        } else {
+                            Thread({
+                                try { handle(client) } finally { clientSlots.release() }
+                            }, "WebForge-MCP-Client").apply { isDaemon = true; start() }
+                        }
                     } catch (_: Exception) {
                         if (running.get()) status = "服务连接异常"
                     }
@@ -106,12 +115,14 @@ class LocalMcpServer(
                 return
             }
             if (method == "DELETE") {
+                if (!authorized(headers["authorization"])) { respond(connection, 401, "Unauthorized"); return }
                 val session = headers["mcp-session-id"].orEmpty()
                 sessions.remove(session)
                 respond(connection, 200, "OK", JSONObject().put("jsonrpc", "2.0").put("result", JSONObject()).toString())
                 return
             }
             if (method != "POST") { respond(connection, 405, "Method Not Allowed", "", mapOf("Allow" to "POST, DELETE, OPTIONS")); return }
+            if (!headers["content-type"].orEmpty().lowercase().startsWith("application/json")) { respond(connection, 415, "Unsupported Media Type"); return }
             val accept = headers["accept"].orEmpty()
             if (!accept.contains("application/json") || !accept.contains("text/event-stream")) {
                 respond(connection, 406, "Not Acceptable"); return
@@ -131,6 +142,7 @@ class LocalMcpServer(
             val methodName = request.optString("method")
             val id = request.opt("id")
             if (methodName == "initialize") {
+                if (sessions.size >= 16) sessions.clear()
                 val session = UUID.randomUUID().toString()
                 sessions.add(session)
                 val result = JSONObject()
@@ -144,12 +156,12 @@ class LocalMcpServer(
                 respond(connection, 200, "OK", response.toString(), mapOf("MCP-Session-Id" to session))
                 return
             }
-            if (methodName == "notifications/initialized" || id == null) {
-                respond(connection, 202, "Accepted")
-                return
-            }
             val session = headers["mcp-session-id"].orEmpty()
             if (session !in sessions) { respond(connection, 400, "Missing or invalid MCP session"); return }
+            if (methodName == "notifications/initialized" || id == null) {
+                respond(connection, 202, "Accepted", "", mapOf("MCP-Session-Id" to session))
+                return
+            }
             val params = request.optJSONObject("params") ?: JSONObject()
             val response = runCatching { dispatch(methodName, params, id) }.getOrElse { error ->
                 rpcError(id, -32603, error.message ?: "Internal error")
