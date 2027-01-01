@@ -1485,6 +1485,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        mainHandler.postDelayed({
+            if (!callbackDelivered.get()) {
+                latestHtmlSnapshot = ""
+                latestHtmlCharacters = 0
+                latestHtmlTruncated = true
+                clearSnapshotCache()
+                complete()
+            }
+        }, 12_000L)
         if (!view.settings.javaScriptEnabled) {
             android.widget.Toast.makeText(this, "当前站点已禁用 JavaScript，无法通过脚本读取 DOM 快照", android.widget.Toast.LENGTH_LONG).show()
             complete()
@@ -1564,6 +1573,7 @@ class MainActivity : ComponentActivity() {
         """.trimIndent()
         runCatching {
             view.evaluateJavascript(serializer) { raw ->
+                if (callbackDelivered.get()) { clearSnapshotCache(); return@evaluateJavascript }
                 if (view !== activeWebView() || view.url != requestedUrl) { clearSnapshotCache(); complete(); return@evaluateJavascript }
                 runCatching {
                     val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: error("页面快照元数据无效")
@@ -1599,6 +1609,7 @@ class MainActivity : ComponentActivity() {
                         val script = "(function(){const p=window.__wfSnapshotPayloads&&window.__wfSnapshotPayloads['$snapshotId'];return p&&typeof p.html==='string'?p.html.slice($offset,$end):null})()"
                         runCatching {
                             view.evaluateJavascript(script) { chunkRaw ->
+                                if (callbackDelivered.get()) { clearSnapshotCache(); return@evaluateJavascript }
                                 if (view !== activeWebView() || view.url != requestedUrl) { clearSnapshotCache(); complete(); return@evaluateJavascript }
                                 runCatching {
                                     val chunk = JSONTokener(chunkRaw ?: "null").nextValue() as? String
