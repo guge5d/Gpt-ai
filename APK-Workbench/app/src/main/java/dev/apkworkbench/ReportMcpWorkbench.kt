@@ -129,8 +129,15 @@ fun ReportMcpWorkbench(
                             if (batch.status in setOf("INTERRUPTED", "PARTIAL", "FAILED")) {
                                 OutlinedButton(onClick = {
                                     scope.launch {
-                                        executionResult = onResumeBatch(batch.batchId)
-                                        onRefreshBatchHistory()
+                                        executing = true
+                                        try {
+                                            executionResult = onResumeBatch(batch.batchId)
+                                        } catch (error: Exception) {
+                                            executionResult = "恢复失败：${error.message ?: error.javaClass.simpleName}"
+                                        } finally {
+                                            executing = false
+                                            onRefreshBatchHistory()
+                                        }
                                     }
                                 }, enabled = !executing) { Text("恢复未完成 / 重试失败项") }
                             }
