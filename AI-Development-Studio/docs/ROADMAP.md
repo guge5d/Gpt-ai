@@ -7,7 +7,8 @@
 - [ ] CI typecheck and production build (run only when explicitly requested)
 
 ## Phase 1 — Workspace and editor
-- [x] Native project-folder open, bounded file listing/search and safe file read (Tauri desktop only)\n- [ ] Full file tree, multi-tab workspace and diagnostics
+- [x] Native project-folder open, bounded file listing/search and safe file read (Tauri desktop only)
+- [ ] Full file tree, multi-tab workspace and diagnostics
 - [x] Monaco editor integration with controlled buffer, nine-language mode mapping and desktop file loading
 - [ ] Git status/diff view backed by a local project host
 
@@ -17,8 +18,10 @@
 - [x] Separate read-only, proposal, approval-required and blocked decisions
 - [x] Per-tool argument allow-list and strict required/optional field validation (JSON Schema export still pending)
 - [x] In-memory file proposals with diff preview and separate native-confirm apply command (create/update only)
-- [x] Canonical-path checks, symlink rejection and original-content revalidation in Rust host (race-resistant handle-relative access remains pending)\n- [ ] Write-time hash conflict detection and snapshots
-- [x] OS Yes/No confirmation, 10-minute expiry, exact-original-content conflict checks and update snapshots\n- [ ] Persistent approval queue, audit history and user-facing rollback
+- [x] Canonical-path checks, symlink rejection and original-content revalidation in Rust host (race-resistant handle-relative access remains pending)
+- [x] Write-time original-byte conflict detection and update snapshots (hash index and rollback UI remain pending)
+- [x] OS Yes/No confirmation, 10-minute expiry, exact-original-content conflict checks and update snapshots
+- [ ] Persistent approval queue, audit history and user-facing rollback
 
 ## Phase 3 — Manual AI Bridge
 - [x] Protocol envelope parser with version, size, ID and dependency checks
@@ -43,11 +46,11 @@
 - [ ] Secret storage and redaction
 
 ## Phase 6 — Desktop runtime and hardening
-- [x] Tauri 2 host and Rust core scaffold (status command only; no filesystem or process permissions)
+- [x] Tauri 2 Rust host with native folder selection, bounded project reads and approved create/update writes
 - [ ] Process supervision and OS sandbox
 - [ ] Symlink-safe filesystem boundary and resource quotas
 - [ ] Accessibility, performance and large-project tests
 - [ ] Release packaging and signed updates
 
 ## Current boundary
-The current browser UI can parse and preflight a pasted batch only. It has no filesystem, terminal, MCP or model-provider executor. A passing preflight is not an execution grant. All real operations must move into a trusted local host with fresh user approval.
+The browser UI can parse and preflight batches. In the Tauri desktop host, users can open a project, read bounded text files, generate create/update proposals, inspect the diff, and approve a write through a native OS confirmation dialog. Terminal/process execution, delete, MCP, model-provider API integration, persistent audit and rollback UI are not implemented. A passing preflight is not an execution grant.
