@@ -15,17 +15,17 @@ class LocalMcpServerTest {
         val bytes = body.toString().toByteArray(Charsets.UTF_8)
         Socket("127.0.0.1", server.boundPort).use { socket ->
             val headers = buildString {
-                append("POST /mcp HTTP/1.1\\r\\n")
-                append("Host: 127.0.0.1:${server.boundPort}\\r\\n")
-                append("Authorization: Bearer ${server.authToken}\\r\\n")
-                append("Content-Type: application/json\\r\\n")
-                append("Accept: application/json, text/event-stream\\r\\n")
-                append("Content-Length: ${bytes.size}\\r\\n")
+                append("POST /mcp HTTP/1.1\r\n")
+                append("Host: 127.0.0.1:${server.boundPort}\r\n")
+                append("Authorization: Bearer ${server.authToken}\r\n")
+                append("Content-Type: application/json\r\n")
+                append("Accept: application/json, text/event-stream\r\n")
+                append("Content-Length: ${bytes.size}\r\n")
                 if (session != null) {
-                    append("MCP-Session-Id: $session\\r\\n")
-                    append("MCP-Protocol-Version: 2025-11-25\\r\\n")
+                    append("MCP-Session-Id: $session\r\n")
+                    append("MCP-Protocol-Version: 2025-11-25\r\n")
                 }
-                append("Connection: close\\r\\n\\r\\n")
+                append("Connection: close\r\n\r\n")
             }
             socket.getOutputStream().apply {
                 write(headers.toByteArray(Charsets.ISO_8859_1))
@@ -33,7 +33,7 @@ class LocalMcpServerTest {
                 flush()
             }
             val response = socket.getInputStream().readBytes().toString(Charsets.UTF_8)
-            val split = response.indexOf("\\r\\n\\r\\n")
+            val split = response.indexOf("\r\n\r\n")
             assertTrue("HTTP response must contain header separator", split >= 0)
             val responseHeaders = response.substring(0, split)
             val status = responseHeaders.lineSequence().first().split(" ").getOrNull(1)?.toInt()
@@ -46,20 +46,20 @@ class LocalMcpServerTest {
         val bytes = body.toString().toByteArray(Charsets.UTF_8)
         Socket("127.0.0.1", server.boundPort).use { socket ->
             val headers = buildString {
-                append("POST /mcp HTTP/1.1\\r\\n")
+                append("POST /mcp HTTP/1.1\r\n")
                 if (extraHeaders.lineSequence().none { it.substringBefore(':').equals("Host", true) }) {
-                    append("Host: 127.0.0.1:${server.boundPort}\\r\\n")
+                    append("Host: 127.0.0.1:${server.boundPort}\r\n")
                 }
-                append("Authorization: Bearer ${server.authToken}\\r\\n")
+                append("Authorization: Bearer ${server.authToken}\r\n")
                 if (extraHeaders.lineSequence().none { it.substringBefore(':').equals("Content-Type", true) }) {
-                    append("Content-Type: application/json\\r\\n")
+                    append("Content-Type: application/json\r\n")
                 }
                 if (extraHeaders.lineSequence().none { it.substringBefore(':').equals("Accept", true) }) {
-                    append("Accept: application/json, text/event-stream\\r\\n")
+                    append("Accept: application/json, text/event-stream\r\n")
                 }
                 append(extraHeaders)
-                append("Content-Length: ${bytes.size}\\r\\n")
-                append("Connection: close\\r\\n\\r\\n")
+                append("Content-Length: ${bytes.size}\r\n")
+                append("Connection: close\r\n\r\n")
             }
             socket.getOutputStream().apply {
                 write(headers.toByteArray(Charsets.ISO_8859_1))
@@ -67,7 +67,7 @@ class LocalMcpServerTest {
                 flush()
             }
             val response = socket.getInputStream().readBytes().toString(Charsets.UTF_8)
-            val split = response.indexOf("\\r\\n\\r\\n")
+            val split = response.indexOf("\r\n\r\n")
             assertTrue(split >= 0)
             val responseHeaders = response.substring(0, split)
             val status = responseHeaders.lineSequence().first().split(" ").getOrNull(1)?.toInt()
