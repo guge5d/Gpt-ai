@@ -19,7 +19,7 @@ http://127.0.0.1:8765/mcp
 Authorization: Bearer <应用中显示的随机令牌>
 ```
 
-应用中的 **复制连接配置** 会生成通用 JSON 配置片段。不同 MCP 客户端的远程服务器配置格式可能不同，请按客户端文档放入 URL 与 headers。
+应用中的 **复制连接配置** 会生成通用 JSON 配置片段。仓库同时提供 `mcp/server-manifest.json` 与 `mcp/client-config.example.json`。不同 MCP 客户端的远程服务器配置格式可能不同，请按客户端文档放入 URL 与 headers。
 
 ## 已注册的 MCP 工具
 
