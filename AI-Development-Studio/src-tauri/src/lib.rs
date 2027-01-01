@@ -22,6 +22,7 @@ struct WorkspaceState {
 
 #[derive(Clone)]
 struct FileProposal {
+    project_root: PathBuf,
     path: String,
     reason: String,
     original: Option<Vec<u8>>,
@@ -125,7 +126,7 @@ fn safe_relative_path(raw: &str) -> Result<PathBuf, String> {
 fn ensure_parent_inside(root: &Path, target: &Path) -> Result<PathBuf, String> {
     let parent = target.parent().ok_or_else(|| "目标路径没有父目录".to_string())?;
     let canonical_parent = parent.canonicalize().map_err(|e| format!("目标父目录不可用：{e}"))?;
-    if !canonical_parent.starts_with(root) || canonical_parent != parent {
+    if !canonical_parent.starts_with(root) || canonical_parent.as_path() != parent {
         return Err("目标父目录包含符号链接或越过项目根目录".into());
     }
     Ok(canonical_parent)
@@ -272,7 +273,7 @@ fn propose_file_write(relative_path: String, expected_action: String, content: S
         diff_preview: make_diff_preview(original.as_deref(), &proposed),
         expires_in_seconds: PROPOSAL_TTL.as_secs(),
     };
-    proposals.insert(id, FileProposal { path: relative_path, reason, original, original_permissions, proposed, created_at: now });
+    proposals.insert(id, FileProposal { project_root: root.clone(), path: relative_path, reason, original, original_permissions, proposed, created_at: now });
     Ok(preview)
 }
 
@@ -287,6 +288,7 @@ fn apply_file_proposal(proposal_id: String, app: tauri::AppHandle, state: State<
         return Err("提案已过期，请重新生成".into());
     }
     let root = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
+    if root != proposal.project_root { return Err("提案所属项目已切换，必须重新生成提案".into()); }
     let relative = safe_relative_path(&proposal.path)?;
     let target = root.join(relative);
     ensure_parent_inside(&root, &target)?;
@@ -314,7 +316,7 @@ fn apply_file_proposal(proposal_id: String, app: tauri::AppHandle, state: State<
     if !confirmed { return Err("用户取消了文件变更".into()); }
 
     let root_now = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
-    if root_now != root { return Err("审批期间项目根目录发生变化，已取消写入".into()); }
+    if root_now != root || root_now != proposal.project_root { return Err("审批期间项目根目录发生变化，已取消写入".into()); }
     let target_now = root_now.join(safe_relative_path(&proposal.path)?);
     ensure_parent_inside(&root_now, &target_now)?;
     let current_now = match fs::symlink_metadata(&target_now) {
