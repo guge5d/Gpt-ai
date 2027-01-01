@@ -9,7 +9,6 @@ const RULES: Record<string, Rule> = {
   'language.diagnostics': { optionalStrings: ['path'] },
   'file.propose_create': { required: ['path','content','reason'], strings: ['path','content','reason'] },
   'file.propose_update': { required: ['path','content','reason'], strings: ['path','content','reason'], optionalStrings: ['expected_hash'] },
-  'file.propose_delete': { required: ['path','reason'], strings: ['path','reason'] },
   'file.diff': { required: ['path'], strings: ['path'] },
   'build.propose': { required: ['reason'], strings: ['reason'], optionalStrings: ['target'] },
   'test.propose': { required: ['reason'], strings: ['reason'], optionalStrings: ['target'] },
