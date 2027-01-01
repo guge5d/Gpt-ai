@@ -8,14 +8,27 @@ data class PageCapabilityReport(
     val externalScripts: Int,
     val inlineStyleBlocks: Int,
     val stylesheets: Int,
+    val inlineStyleAttributes: Int,
     val inlineEventHandlers: Int,
     val forms: Int,
+    val passwordFields: Int,
     val frames: Int,
+    val downloadLinks: Int,
     val thirdPartyHosts: List<String>,
     val usesWebSocket: Boolean,
     val usesWebAssembly: Boolean,
     val referencesServiceWorker: Boolean,
     val usesEvalLikeCode: Boolean,
+    val usesWorkerApis: Boolean,
+    val usesWebRtc: Boolean,
+    val usesIndexedDb: Boolean,
+    val usesWebGl: Boolean,
+    val usesBroadcastChannel: Boolean,
+    val usesClipboard: Boolean,
+    val usesGeolocation: Boolean,
+    val usesMediaDevices: Boolean,
+    val usesNotifications: Boolean,
+    val usesPaymentRequest: Boolean,
     val requestsSensitivePermissions: Boolean,
     val snapshotAvailable: Boolean,
     val scannedCharacters: Int,
@@ -29,21 +42,34 @@ data class PageCapabilityReport(
         .put("reviewLevel", when {
             !snapshotAvailable -> "无快照，无法判断"
             usesEvalLikeCode || requestsSensitivePermissions || thirdPartyHosts.size >= 5 || inlineEventHandlers >= 10 -> "重点检查"
-            inlineScripts + externalScripts + frames + forms > 0 -> "存在可执行或交互能力"
-            else -> "静态快照未发现明显能力信号"
+            inlineScripts + externalScripts + frames + forms + usesWorkerApis.toInt() > 0 -> "存在可执行或交互能力"
+            else -> "静态快照未发现明显高风险能力信号"
         })
         .put("inlineScripts", inlineScripts)
         .put("externalScripts", externalScripts)
         .put("inlineStyleBlocks", inlineStyleBlocks)
         .put("stylesheets", stylesheets)
+        .put("inlineStyleAttributes", inlineStyleAttributes)
         .put("inlineEventHandlers", inlineEventHandlers)
         .put("forms", forms)
+        .put("passwordFields", passwordFields)
         .put("frames", frames)
+        .put("downloadLinks", downloadLinks)
         .put("thirdPartyHosts", JSONArray(thirdPartyHosts))
         .put("usesWebSocket", usesWebSocket)
         .put("usesWebAssembly", usesWebAssembly)
         .put("referencesServiceWorker", referencesServiceWorker)
         .put("usesEvalLikeCode", usesEvalLikeCode)
+        .put("usesWorkerApis", usesWorkerApis)
+        .put("usesWebRtc", usesWebRtc)
+        .put("usesIndexedDb", usesIndexedDb)
+        .put("usesWebGl", usesWebGl)
+        .put("usesBroadcastChannel", usesBroadcastChannel)
+        .put("usesClipboard", usesClipboard)
+        .put("usesGeolocation", usesGeolocation)
+        .put("usesMediaDevices", usesMediaDevices)
+        .put("usesNotifications", usesNotifications)
+        .put("usesPaymentRequest", usesPaymentRequest)
         .put("requestsSensitivePermissions", requestsSensitivePermissions)
         .put("warnings", JSONArray(warnings))
 
@@ -53,16 +79,31 @@ data class PageCapabilityReport(
             val scripts = Regex("""(?is)<script\b([^>]*)>(.*?)</script\s*>""").findAll(html).toList()
             val styles = Regex("""(?is)<style\b""").findAll(html).count()
             val links = Regex("""(?is)<link\b[^>]*rel\s*=\s*['"][^'"]*stylesheet""").findAll(html).count()
+            val inlineStyles = Regex("""(?is)\sstyle\s*=""").findAll(html).count()
             val inlineEvents = Regex("""(?is)\son[a-z]+\s*=""").findAll(html).count()
             val forms = Regex("""(?is)<form\b""").findAll(html).count()
+            val passwords = Regex("""(?is)<input\b[^>]*type\s*=\s*['"]?password""").findAll(html).count()
             val frames = Regex("""(?is)<(?:iframe|frame)\b""").findAll(html).count()
+            val downloads = Regex("""(?is)<a\b[^>]*\bdownload(?:\s|=|>)""").findAll(html).count()
             val hosts = Regex("""(?is)(?:src|href)\s*=\s*['"](https?://[^'"/#?]+)""").findAll(html)
                 .mapNotNull { SiteOrigin.fromUrl(it.groupValues[1]) }
                 .filter { it != base }
                 .distinct().take(50).toList()
             val serviceWorker = Regex("""(?is)navigator\.serviceWorker|serviceWorker\.register""").containsMatchIn(html)
             val evalLike = Regex("""(?is)\b(eval|new\s+Function)\s*\(""").containsMatchIn(html)
-            val sensitivePermissions = Regex("""(?is)getUserMedia|geolocation\.getCurrentPosition|Notification\.requestPermission|navigator\.clipboard|PaymentRequest""").containsMatchIn(html)
+            val workers = Regex("""(?is)\bnew\s+(?:Shared)?Worker\s*\(""").containsMatchIn(html)
+            val webRtc = Regex("""(?is)\bRTCPeerConnection\b|\bgetUserMedia\b""").containsMatchIn(html)
+            val indexedDb = Regex("""(?is)\bindexedDB\b""").containsMatchIn(html)
+            val webGl = Regex("""(?is)\bWebGL(?:2)?RenderingContext\b|\bgetContext\s*\(\s*['"]webgl""").containsMatchIn(html)
+            val broadcast = Regex("""(?is)\bBroadcastChannel\b""").containsMatchIn(html)
+            val clipboard = Regex("""(?is)navigator\.clipboard""").containsMatchIn(html)
+            val geolocation = Regex("""(?is)navigator\.geolocation""").containsMatchIn(html)
+            val mediaDevices = Regex("""(?is)navigator\.mediaDevices|getUserMedia""").containsMatchIn(html)
+            val notifications = Regex("""(?is)Notification\.requestPermission|new\s+Notification""").containsMatchIn(html)
+            val payment = Regex("""(?is)\bPaymentRequest\b""").containsMatchIn(html)
+            val websocket = Regex("""(?is)\bWebSocket\s*\(""").containsMatchIn(html)
+            val webAssembly = Regex("""(?is)\bWebAssembly\b""").containsMatchIn(html)
+            val sensitivePermissions = clipboard || geolocation || mediaDevices || notifications || payment
             val warnings = mutableListOf<String>()
             if (html.isBlank()) warnings += "当前没有可分析的 HTML 快照；未发现信号不能视为没有风险。"
             if (scripts.isNotEmpty()) warnings += "页面包含 JavaScript；静态扫描不能证明脚本行为安全。"
@@ -70,22 +111,37 @@ data class PageCapabilityReport(
             if (frames > 0) warnings += "页面包含 iframe/frame，子页面具有独立来源与权限边界。"
             if (hosts.isNotEmpty()) warnings += "发现第三方来源：${hosts.size} 个；静态 URL 统计不等于实际请求统计。"
             if (forms > 0) warnings += "页面包含表单；提交可能向远端发送用户输入。"
-            if (serviceWorker) warnings += "页面引用 Service Worker 注册能力。"
+            if (passwords > 0) warnings += "发现密码输入框；导出时会遮蔽 input value，但页面可见信息仍需人工复核。"
+            if (serviceWorker || workers) warnings += "页面引用 Service Worker 或 Worker 能力。"
             if (evalLike) warnings += "发现 eval/Function 类动态代码入口。"
-            if (sensitivePermissions) warnings += "发现敏感权限或设备能力 API 引用；是否实际获权仍由 WebView/系统权限控制。"
+            if (sensitivePermissions) warnings += "发现剪贴板、地理位置、媒体设备、通知或支付 API 引用；是否实际获权仍由 WebView/系统权限控制。"
+            if (websocket || webAssembly || webRtc || indexedDb || webGl || broadcast || downloads > 0) warnings += "页面引用网络连接、存储、图形、实时通信或下载能力；静态引用不等于实际使用。"
             return PageCapabilityReport(
                 inlineScripts = scripts.count { !Regex("""(?i)\bsrc\s*=""").containsMatchIn(it.groupValues[1]) },
                 externalScripts = scripts.count { Regex("""(?i)\bsrc\s*=""").containsMatchIn(it.groupValues[1]) },
                 inlineStyleBlocks = styles,
                 stylesheets = links,
+                inlineStyleAttributes = inlineStyles,
                 inlineEventHandlers = inlineEvents,
                 forms = forms,
+                passwordFields = passwords,
                 frames = frames,
+                downloadLinks = downloads,
                 thirdPartyHosts = hosts,
-                usesWebSocket = Regex("""(?i)\bWebSocket\s*\(""").containsMatchIn(html),
-                usesWebAssembly = Regex("""(?i)\bWebAssembly\b""").containsMatchIn(html),
+                usesWebSocket = websocket,
+                usesWebAssembly = webAssembly,
                 referencesServiceWorker = serviceWorker,
                 usesEvalLikeCode = evalLike,
+                usesWorkerApis = workers,
+                usesWebRtc = webRtc,
+                usesIndexedDb = indexedDb,
+                usesWebGl = webGl,
+                usesBroadcastChannel = broadcast,
+                usesClipboard = clipboard,
+                usesGeolocation = geolocation,
+                usesMediaDevices = mediaDevices,
+                usesNotifications = notifications,
+                usesPaymentRequest = payment,
                 requestsSensitivePermissions = sensitivePermissions,
                 snapshotAvailable = html.isNotBlank(),
                 scannedCharacters = html.length,
@@ -94,3 +150,5 @@ data class PageCapabilityReport(
         }
     }
 }
+
+private fun Boolean.toInt(): Int = if (this) 1 else 0
