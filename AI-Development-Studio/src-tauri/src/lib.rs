@@ -256,6 +256,8 @@ fn propose_file_write(relative_path: String, expected_action: String, content: S
     let actual_action = if original.is_some() { "update" } else { "create" };
     if expected_action != actual_action { return Err(format!("AI 请求的是 {expected_action}，但文件当前状态要求 {actual_action}；请重新读取项目后生成提案")); }
     let mut proposals = state.proposals.lock().map_err(|_| "提案状态锁不可用".to_string())?;
+    proposals.retain(|_, item| item.created_at.elapsed().unwrap_or_default() <= PROPOSAL_TTL);
+    if proposals.len() >= 20 { return Err("待审批提案已达到 20 项上限，请先处理现有提案".into()); }
     if proposals.values().any(|item| item.path == relative_path) {
         return Err("该文件已有待审批提案，请先处理旧提案".into());
     }
