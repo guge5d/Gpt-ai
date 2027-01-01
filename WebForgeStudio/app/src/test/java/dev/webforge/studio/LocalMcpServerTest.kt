@@ -231,12 +231,10 @@ class LocalMcpServerTest {
             val initialized = post(server, initializeRequest(1))
             val session = initialized.header("MCP-Session-Id") ?: error("Missing session header")
             val pending = (1..4).map { id ->
-                pool.submit<java.util.concurrent.Callable<HttpResult>> {
-                    java.util.concurrent.Callable {
-                        post(server, JSONObject().put("jsonrpc", "2.0").put("id", id)
-                            .put("method", "tools/call").put("params", JSONObject()
-                                .put("name", "get_console_logs").put("arguments", JSONObject())), session)
-                    }.call()
+                pool.submit<HttpResult> {
+                    post(server, JSONObject().put("jsonrpc", "2.0").put("id", id)
+                        .put("method", "tools/call").put("params", JSONObject()
+                            .put("name", "get_console_logs").put("arguments", JSONObject())), session)
                 }
             }
             assertTrue("Four clients should occupy all worker slots", entered.await(2, java.util.concurrent.TimeUnit.SECONDS))
