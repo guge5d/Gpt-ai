@@ -18,7 +18,8 @@ export default function BridgeConsole({ prompt, projectName, projectId, revision
   const batch = parsed?.batch;
   const policy = useMemo(() => batch ? validateBatchPolicy(batch.operations) : undefined, [batch]);
   const schedule = useMemo(() => batch ? topologicalOrder(batch.operations) : undefined, [batch]);
-  const projectMatches = !!batch && !!projectId && batch.project.project_id === projectId && batch.project.revision === String(revision);\n  const valid = !!batch && !parsed?.issues.length && !policy?.issues.length && !schedule?.cycle && projectMatches;
+  const projectMatches = !!batch && !!projectId && batch.project.project_id === projectId && batch.project.revision === String(revision);
+  const valid = !!batch && !parsed?.issues.length && !policy?.issues.length && !schedule?.cycle && projectMatches;
   const projectContext = [
     '项目文件列表（相对路径）：\n' + files.slice(0, 300).join('\n'),
     activeFile ? '当前打开文件：' + activeFile + '\nSHA-256：' + activeFileHash + '\n' + code.slice(0, 30000) : '当前没有打开文件内容。请先基于文件列表提出最小方案。',
