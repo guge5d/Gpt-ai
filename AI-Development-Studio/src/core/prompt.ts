@@ -7,7 +7,6 @@ const TOOL_CATALOG = [
   'language.detect(arguments:{})', 'language.diagnostics(arguments:{path?:string})',
   'file.propose_create(arguments:{path:string,content:string,reason:string})',
   'file.propose_update(arguments:{path:string,content:string,reason:string,expected_hash?:string})',
-  'file.propose_delete(arguments:{path:string,reason:string})',
   'file.diff(arguments:{path:string})',
   'build.propose(arguments:{target?:string,reason:string})',
   'test.propose(arguments:{target?:string,reason:string})',
