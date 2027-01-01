@@ -41,4 +41,18 @@ class McpSessionRegistryTest {
         assertEquals(0, registry.size())
         assertTrue(registry.create("third"))
     }
+    @Test fun activeRequestsRefreshIdleExpiryAndExpiredSessionsReleaseCapacity() {
+        var now = 0L
+        val registry = McpSessionRegistry(maxSessions = 1, maxIdleMillis = 100L) { now }
+        assertTrue(registry.create("first"))
+        now = 90L
+        assertTrue(registry.contains("first"))
+        now = 150L
+        assertFalse(registry.create("second"))
+        now = 190L
+        assertTrue(registry.create("second"))
+        assertFalse(registry.contains("first"))
+        assertTrue(registry.contains("second"))
+    }
+
 }
