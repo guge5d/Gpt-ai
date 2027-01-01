@@ -928,7 +928,7 @@ class MainActivity : ComponentActivity() {
                     val config = JSONObject().put("mcpServers", JSONObject().put("webforge-studio",
                         JSONObject().put("url", "http://127.0.0.1:8765/mcp")
                             .put("headers", JSONObject().put("Authorization", "Bearer ${mcpServer.authToken}")))).toString(2)
-                    copyToClipboard("WebForge MCP 客户端配置", "电脑端先执行：adb reverse tcp:8765 tcp:8765\n然后将以下配置加入支持 Streamable HTTP 的 MCP 客户端：\n$config")
+                    copyToClipboard("WebForge MCP 客户端配置", "电脑端先执行：adb forward tcp:8765 tcp:8765\n然后将以下配置加入支持 Streamable HTTP 的 MCP 客户端：\n$config")
                 }) { Text("复制连接配置") }
             }
             if (mcpServerRunning) {
@@ -937,7 +937,7 @@ class MainActivity : ComponentActivity() {
                 OutlinedButton(onClick = { copyToClipboard("MCP Bearer Token", mcpServer.authToken) }) { Text("复制令牌") }
             }
             Text("已注册工具：get_page_context、get_page_capabilities、get_network_events、get_console_logs、get_archive_history；资源：当前页面、能力诊断、最近网络事件；提示词：页面审查、安全审查。全部只读。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-            Text("桌面端通过 USB 调试执行 adb reverse tcp:8765 tcp:8765 后，可连接 127.0.0.1:8765。令牌等同访问凭据，不要发给不可信模型或网站。", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
+            Text("桌面端通过 USB 调试执行 adb forward tcp:8765 tcp:8765 后，可连接 127.0.0.1:8765。令牌等同访问凭据，不要发给不可信模型或网站。", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
         }
     }
 
