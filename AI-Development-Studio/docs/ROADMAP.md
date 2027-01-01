@@ -19,7 +19,7 @@
 - [x] Per-tool argument allow-list and strict required/optional field validation (JSON Schema export still pending)
 - [x] In-memory file proposals with diff preview and separate native-confirm apply command (create/update only)
 - [x] Canonical-path checks, symlink rejection and original-content revalidation in Rust host (race-resistant handle-relative access remains pending)
-- [x] Write-time original-byte conflict detection and update snapshots (hash index and rollback UI remain pending)
+- [x] SHA-256-bound update proposals, project-session/revision checks, write-time original-byte conflict detection and update snapshots (hash index and rollback UI remain pending)
 - [x] OS Yes/No confirmation, 10-minute expiry, exact-original-content conflict checks and update snapshots
 - [ ] Persistent approval queue, audit history and user-facing rollback
 
@@ -53,4 +53,4 @@
 - [ ] Release packaging and signed updates
 
 ## Current boundary
-The browser UI can parse and preflight batches. In the Tauri desktop host, users can open a project, read bounded text files, generate create/update proposals, inspect the diff, and approve a write through a native OS confirmation dialog. Terminal/process execution, delete, MCP, model-provider API integration, persistent audit and rollback UI are not implemented. A passing preflight is not an execution grant.
+The browser UI can parse and preflight batches. In the Tauri desktop host, users can open a project, read bounded text files, generate create/update proposals tied to the active project revision and file SHA-256, inspect the diff, and approve a write through a native OS confirmation dialog. Terminal/process execution, delete, MCP, model-provider API integration, persistent audit and rollback UI are not implemented. A passing preflight is not an execution grant.
