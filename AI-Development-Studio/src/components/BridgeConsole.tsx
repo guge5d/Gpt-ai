@@ -6,7 +6,7 @@ import { parseToolBatch, topologicalOrder } from '../core/protocol';
 import { validateBatchPolicy } from '../core/policy';
 import { buildBridgePrompt } from '../core/prompt';
 
-type Props = { prompt: string; onApplied?: (path: string, content: string) => void };
+type Props = { prompt: string; projectName: string; activeFile: string; code: string; files: string[]; onApplied?: (path: string, content: string) => void };
 type ProposalPreview = { id: string; path: string; action: 'create' | 'update'; reason: string; diffPreview: string; expiresInSeconds: number };
 const SAMPLE = JSON.stringify({
   protocol: 'ads.tool-batch', protocol_version: '0.1', task_id: 'task_demo', batch_id: 'batch_demo',
@@ -18,7 +18,7 @@ const SAMPLE = JSON.stringify({
   ]
 }, null, 2);
 
-export default function BridgeConsole({ prompt, onApplied }: Props) {
+export default function BridgeConsole({ prompt, projectName, activeFile, code, files, onApplied }: Props) {
   const [payload, setPayload] = useState('');
   const [showSample, setShowSample] = useState(false);
   const [proposals, setProposals] = useState<ProposalPreview[]>([]);
@@ -29,7 +29,7 @@ export default function BridgeConsole({ prompt, onApplied }: Props) {
   const policy = useMemo(() => batch ? validateBatchPolicy(batch.operations) : undefined, [batch]);
   const schedule = useMemo(() => batch ? topologicalOrder(batch.operations) : undefined, [batch]);
   const valid = !!batch && !parsed?.issues.length && !policy?.issues.length && !schedule?.cycle;
-  const fullPrompt = buildBridgePrompt('Untitled Project (尚未连接)', prompt, '当前尚未连接本地项目。请先提出 project.inspect 请求，不要假设文件结构、依赖或可用命令。');
+  const projectContext = [\n    '项目文件列表（相对路径）：\\n' + files.slice(0, 300).join('\\n'),\n    activeFile ? '当前打开文件：' + activeFile + '\\n' + code.slice(0, 30000) : '当前没有打开文件内容。请先基于文件列表提出最小方案。',\n  ].join('\\n\\n');\n  const fullPrompt = buildBridgePrompt(projectName, prompt, projectContext);
   const copyPrompt = async () => { try { await navigator.clipboard.writeText(fullPrompt); } catch { /* Clipboard permission may be unavailable. */ } };
   const copySample = () => { setPayload(SAMPLE); setShowSample(false); setBridgeMessage('已载入示例；现有待审批提案仍保留在下方。'); };
   const proposalOperations = (batch?.operations ?? []).filter(op => op.tool === 'file.propose_create' || op.tool === 'file.propose_update');
