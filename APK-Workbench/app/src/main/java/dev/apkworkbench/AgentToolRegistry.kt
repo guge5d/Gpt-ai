@@ -2,6 +2,9 @@ package dev.apkworkbench
 
 import org.json.JSONArray
 import org.json.JSONObject
+import dev.apkworkbench.runtime.model.RuntimeEvent
+import dev.apkworkbench.runtime.report.SmartEventAggregator
+import dev.apkworkbench.runtime.store.StoredSandboxSession
 
 /**
  * Model-agnostic local tool registry.
@@ -16,7 +19,14 @@ object AgentToolRegistry {
         val report: String = "",
         val entries: List<String> = emptyList(),
         val endpoints: List<String> = emptyList(),
-        val operationExecutor: ((String, String, String) -> JSONObject)? = null
+        val operationExecutor: ((String, String, String) -> JSONObject)? = null,
+        val runtimeSessions: List<StoredSandboxSession> = emptyList(),
+        val runtimeEvents: List<RuntimeEvent> = emptyList(),
+        val activeSessionId: String? = null,
+        val runtimeEventSequence: (() -> Sequence<RuntimeEvent>)? = null,
+        val runtimeEventCount: Long = runtimeEvents.size.toLong(),
+        val runtimeEventSequenceForSession: ((String) -> Sequence<RuntimeEvent>)? = null,
+        val runtimeEventCountForSession: ((String) -> Long)? = null
     )
 
     private data class Tool(
@@ -35,6 +45,16 @@ object AgentToolRegistry {
     private val tools: List<Tool> by lazy {
         listOf(
             Tool("get_analysis_summary", "获取当前 APK/文件的分析摘要。", schema(JSONObject())),
+            Tool("list_runtime_sessions", "列出本地保存的动态分析会话。", schema(JSONObject())),
+            Tool("get_runtime_event_summary", "获取指定或当前动态会话的事件统计与无损聚合数量。", schema(
+                JSONObject().put("session_id", JSONObject().put("type", "string").put("description", "可选；省略时使用当前会话。"))
+            )),
+            Tool("list_runtime_events", "分页读取指定或当前动态会话的事件；相同操作的重复事件按完整参数签名聚合，原始事件 ID 和时间范围保留。", schema(
+                JSONObject().put("session_id", JSONObject().put("type", "string").put("description", "可选；省略时使用当前会话。"))
+                    .put("offset", JSONObject().put("type", "integer"))
+                    .put("limit", JSONObject().put("type", "integer").put("description", "每页最多 200 条，默认 50。")),
+                emptyList()
+            )),
             Tool("list_analyzed_files", "列出分析得到的 APK 条目或 Smali 文件。可用 limit 限制数量。", schema(
                 JSONObject().put("limit", JSONObject().put("type", "integer").put("description", "最多返回多少项，默认 200，最大 2000。"))
             )),
@@ -83,6 +103,14 @@ object AgentToolRegistry {
         }
     }
 
+    /** MCP schema uses name/description/inputSchema and intentionally omits file-mutating operations. */
+    fun mcpToolsJson(): JSONArray = JSONArray().also { array ->
+        tools.filter { it.name != "run_apk_operation" }.forEach { tool ->
+            array.put(JSONObject().put("name", tool.name).put("description", tool.description)
+                .put("inputSchema", tool.parameters))
+        }
+    }
+
     fun toolNames(): List<String> = tools.map { it.name }
  
     /** Convenience adapter for an OpenAI-style tool_call object. */
@@ -115,9 +143,76 @@ object AgentToolRegistry {
                 "get_analysis_summary" -> JSONObject()
                     .put("ok", true)
                     .put("fileName", context.fileName)
-                    .put("report", context.report)
+                    .put("reportPreview", context.report.take(12000))
+                    .put("reportLength", context.report.length)
+                    .put("reportTruncated", context.report.length > 12000)
                     .put("fileCount", context.entries.size)
                     .put("endpointCount", context.endpoints.size)
+                    .put("runtimeSessionCount", context.runtimeSessions.size)
+                    .put("activeSessionId", context.activeSessionId)
+                    .put("runtimeEventCount", context.runtimeEventCount)
+                "list_runtime_sessions" -> JSONObject().put("ok", true)
+                    .put("total", context.runtimeSessions.size)
+                    .put("items", JSONArray().apply {
+                        context.runtimeSessions.take(100).forEach { session ->
+                            put(JSONObject().put("sessionId", session.sessionId)
+                                .put("packageName", session.packageName).put("apkSha256", session.apkSha256)
+                                .put("state", session.state.name).put("createdAtEpochMs", session.createdAtEpochMs))
+                        }
+                    })
+                "get_runtime_event_summary" -> {
+                    val sessionId = args.optString("session_id", context.activeSessionId.orEmpty()).ifBlank { context.activeSessionId.orEmpty() }
+                    if (sessionId.isBlank()) return JSONObject().put("ok", true).put("sessionId", JSONObject.NULL)
+                        .put("rawEventCount", 0).put("operationGroupCount", 0)
+                    if (context.runtimeSessions.none { it.sessionId == sessionId }) return error("UNKNOWN_SESSION", "未找到指定动态会话。")
+                    val sequence = context.runtimeEventSequenceForSession?.invoke(sessionId)
+                        ?: (if (sessionId == context.activeSessionId) context.runtimeEventSequence?.invoke() else null)
+                        ?: context.runtimeEvents.asSequence()
+                    val groupCount = SmartEventAggregator.aggregateOrdered(sequence).count()
+                    val categoriesSequence = context.runtimeEventSequenceForSession?.invoke(sessionId)
+                        ?: (if (sessionId == context.activeSessionId) context.runtimeEventSequence?.invoke() else null)
+                        ?: context.runtimeEvents.asSequence()
+                    val categories = categoriesSequence.groupingBy { it.category.name }.eachCount()
+                    val total = context.runtimeEventCountForSession?.invoke(sessionId)
+                        ?: if (sessionId == context.activeSessionId) context.runtimeEventCount else context.runtimeEvents.size.toLong()
+                    JSONObject().put("ok", true).put("sessionId", sessionId)
+                        .put("rawEventCount", total).put("operationGroupCount", groupCount)
+                        .put("categories", JSONObject().apply { categories.forEach { (key, value) -> put(key, value) } })
+                }
+                "list_runtime_events" -> {
+                    val offset = args.optInt("offset", 0).coerceAtLeast(0)
+                    val limit = args.optInt("limit", 50).coerceIn(1, 200)
+                    val sessionId = args.optString("session_id", context.activeSessionId.orEmpty()).ifBlank { context.activeSessionId.orEmpty() }
+                    if (sessionId.isBlank()) return JSONObject().put("ok", true).put("sessionId", JSONObject.NULL).put("items", JSONArray())
+                    if (context.runtimeSessions.none { it.sessionId == sessionId }) return error("UNKNOWN_SESSION", "未找到指定动态会话。")
+                    val sequence = context.runtimeEventSequenceForSession?.invoke(sessionId)
+                        ?: (if (sessionId == context.activeSessionId) context.runtimeEventSequence?.invoke() else null)
+                        ?: context.runtimeEvents.asSequence()
+                    val pageGroups = SmartEventAggregator.aggregateOrdered(sequence).drop(offset).take(limit + 1).toList()
+                    val hasMore = pageGroups.size > limit
+                    val groups = pageGroups.take(limit)
+                    val total = context.runtimeEventCountForSession?.invoke(sessionId)
+                        ?: if (sessionId == context.activeSessionId) context.runtimeEventCount else context.runtimeEvents.size.toLong()
+                    JSONObject().put("ok", true).put("sessionId", sessionId)
+                        .put("rawEventCount", total)
+                        .put("offset", offset).put("limit", limit)
+                        .put("nextOffset", offset + groups.size).put("hasMore", hasMore)
+                        .put("items", JSONArray().apply {
+                            groups.forEach { group ->
+                                val e = group.representative
+                                put(JSONObject().put("count", group.count)
+                                    .put("firstTimestampEpochMs", group.firstTimestampEpochMs)
+                                    .put("lastTimestampEpochMs", group.lastTimestampEpochMs)
+                                    .put("durationMs", group.durationMs)
+                                    .put("eventIds", JSONArray(group.eventIds)).put("eventIdsTruncated", group.eventIdsTruncated)
+                                    .put("category", e.category.name).put("action", e.action)
+                                    .put("packageName", e.packageName).put("processId", e.processId).put("threadId", e.threadId)
+                                    .put("subject", e.subject).put("attributes", JSONObject().apply { e.attributes.forEach { (k, v) -> put(k, v) } })
+                                    .put("collector", e.collector).put("coverage", e.coverage.name).put("confidence", e.confidence.name)
+                                    .put("note", e.note))
+                            }
+                        })
+                }
                 "list_analyzed_files" -> {
                     val limit = args.optInt("limit", 200).coerceIn(1, 2000)
                     JSONObject().put("ok", true).put("total", context.entries.size)
@@ -129,7 +224,7 @@ object AgentToolRegistry {
                     val limit = args.optInt("limit", 100).coerceIn(1, 500)
                     val matches = (context.report.lines().mapIndexed { i, line -> "报告第 ${i + 1} 行：$line" } +
                         context.entries.map { "文件：$it" })
-                        .filter { it.contains(query, ignoreCase = true) }.take(limit)
+                        .filter { it.contains(query, ignoreCase = true) }.take(limit).map { it.take(500) }
                     JSONObject().put("ok", true).put("query", query)
                         .put("totalMatches", matches.size).put("matches", JSONArray(matches))
                 }
