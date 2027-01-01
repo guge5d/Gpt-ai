@@ -3,6 +3,7 @@ package dev.webforge.studio
 import android.content.Context
 import android.net.Uri
 import java.util.Locale
+import java.net.IDN
 import org.json.JSONObject
 
 data class SitePolicy(
@@ -47,8 +48,9 @@ object SiteOrigin {
 
     internal fun normalize(schemeRaw: String?, hostRaw: String?, port: Int): String? {
         val scheme = schemeRaw?.lowercase(Locale.ROOT) ?: return null
-        val host = hostRaw?.lowercase(Locale.ROOT) ?: return null
+        val rawHost = hostRaw?.lowercase(Locale.ROOT) ?: return null
         if (scheme != "http" && scheme != "https") return null
+        val host = if (rawHost.contains(":")) rawHost else IDN.toASCII(rawHost, IDN.USE_STD3_ASCII_RULES).lowercase(Locale.ROOT)
         val hostPart = if (host.contains(":") && !host.startsWith("[")) "[$host]" else host
         val defaultPort = (scheme == "http" && port == 80) || (scheme == "https" && port == 443) || port == -1
         return "$scheme://$hostPart" + if (defaultPort) "" else ":$port"
