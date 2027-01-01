@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
         var reportEvents by remember { mutableStateOf(emptyList<dev.apkworkbench.runtime.model.RuntimeEvent>()) }
         var reportEventTotal by remember { mutableStateOf(0L) }
         var batchHistory by remember { mutableStateOf(emptyList<StoredToolBatch>()) }
+        var batchHistoryReady by remember { mutableStateOf(false) }
         var sandboxStatus by remember { mutableStateOf("尚未创建分析会话。") }
         var sandboxSessions by remember { mutableStateOf<List<StoredSandboxSession>>(emptyList()) }
         var activeSandboxConfig by remember { mutableStateOf<SandboxSessionConfig?>(null) }
@@ -197,7 +198,10 @@ class MainActivity : ComponentActivity() {
             withContext(Dispatchers.IO) {
                 repository.recoverInterruptedToolBatches()
                 toolBatchHistoryStore.listBatches()
-            }.also { batchHistory = it }
+            }.also {
+                batchHistory = it
+                batchHistoryReady = true
+            }
         }
         DisposableEffect(usageCollector, networkStatsCollector, mcpServer, repository) {
             onDispose { usageCollector.stop(); networkStatsCollector.stop(); mcpServer.stop(); repository.close() }
@@ -339,6 +343,7 @@ class MainActivity : ComponentActivity() {
                         eventTotalCount = reportEventTotal,
                         sessions = sandboxSessions,
                         batchHistory = batchHistory,
+                        batchHistoryReady = batchHistoryReady,
                         activeSessionId = activeSandboxConfig?.sessionId,
                         mcpEndpoint = mcpEndpoint,
                         mcpToken = mcpToken,
