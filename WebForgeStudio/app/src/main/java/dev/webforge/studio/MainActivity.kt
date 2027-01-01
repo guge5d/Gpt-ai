@@ -426,7 +426,7 @@ class MainActivity : ComponentActivity() {
         if (scheme != "http" && scheme != "https") return false
         val topOrigin = webViewOrigins[view] ?: SiteOrigin.fromUrl(view.url) ?: return false
         val targetOrigin = SiteOrigin.fromUrl(request.url.toString()) ?: return false
-        return targetOrigin != topOrigin && !sitePolicyStore.get(view.url ?: topOrigin).thirdPartyResourcesEnabled
+        return targetOrigin != topOrigin && !sitePolicyStore.get(topOrigin).thirdPartyResourcesEnabled
     }
 
     private fun blockedResourceResponse() = WebResourceResponse(
