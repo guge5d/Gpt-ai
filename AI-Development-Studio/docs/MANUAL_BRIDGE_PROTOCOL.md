@@ -9,7 +9,7 @@ The bridge transports structured requests between an external AI and the local w
   "protocol_version": "0.1",
   "task_id": "task_xxx",
   "batch_id": "batch_xxx",
-  "project": { "project_id": "project_xxx", "revision": "git-or-snapshot-id" },
+  "project": { "project_id": "project-session-id", "revision": "0" },
   "operations": [{
     "operation_id": "op_001",
     "tool": "project.inspect",
@@ -39,7 +39,7 @@ The bridge transports structured requests between an external AI and the local w
 file.apply and file.rollback are not exposed to the external AI request protocol. They must be invoked only by the trusted local host after a separate approval record, matching diff hash, revision check and path revalidation. The model cannot create or supply its own approval token.
 
 ## Scheduling and execution rules
-- Validate each operation against its registered argument schema.
+- Require project_id and revision to match the currently selected local project session. Reject stale requests before creating proposals.\n- file.propose_update must include the SHA-256 of the exact file content supplied to the AI; the host recomputes it before accepting the proposal.\n- Validate each operation against its registered argument schema.
 - Resolve dependencies as a DAG; reject cycles and missing dependencies.
 - Parallelize only independent read-only operations. Mutations execute in approved order.
 - A failed prerequisite blocks dependent operations.
