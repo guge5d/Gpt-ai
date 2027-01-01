@@ -1089,7 +1089,18 @@ class MainActivity : ComponentActivity() {
 
     private fun applySitePolicy(view: WebView?, rawUrl: String?) {
         if (view == null) return
-        val origin = SiteOrigin.fromUrl(rawUrl) ?: return
+        val origin = SiteOrigin.fromUrl(rawUrl)
+        if (origin == null) {
+            val scheme = runCatching { Uri.parse(rawUrl.orEmpty()).scheme?.lowercase(java.util.Locale.ROOT) }.getOrNull()
+            if (scheme == "data" || scheme == "file" || scheme == "content") {
+                webViewOrigins.remove(view)
+                if (view === activeWebView()) {
+                    currentSiteOrigin = ""
+                    sitePolicy = SitePolicy()
+                }
+            }
+            return
+        }
         val policy = sitePolicyStore.get(rawUrl)
         webViewOrigins[view] = origin
         view.settings.javaScriptEnabled = policy.javaScriptEnabled
