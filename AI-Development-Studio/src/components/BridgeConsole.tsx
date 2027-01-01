@@ -6,7 +6,7 @@ import { parseToolBatch, topologicalOrder } from '../core/protocol';
 import { validateBatchPolicy } from '../core/policy';
 import { buildBridgePrompt } from '../core/prompt';
 
-type Props = { prompt: string; projectName: string; activeFile: string; code: string; files: string[]; onApplied?: (path: string, content: string) => void };
+type Props = { prompt: string; projectName: string; activeFile: string; activeFileHash: string; code: string; files: string[]; onApplied?: (path: string, content: string, sha256: string) => void };
 type ProposalPreview = { id: string; path: string; action: 'create' | 'update'; reason: string; diffPreview: string; expiresInSeconds: number };
 const SAMPLE = JSON.stringify({
   protocol: 'ads.tool-batch', protocol_version: '0.1', task_id: 'task_demo', batch_id: 'batch_demo',
@@ -18,7 +18,7 @@ const SAMPLE = JSON.stringify({
   ]
 }, null, 2);
 
-export default function BridgeConsole({ prompt, projectName, activeFile, code, files, onApplied }: Props) {
+export default function BridgeConsole({ prompt, projectName, activeFile, activeFileHash, code, files, onApplied }: Props) {
   const [payload, setPayload] = useState('');
   const [showSample, setShowSample] = useState(false);
   const [proposals, setProposals] = useState<ProposalPreview[]>([]);
@@ -31,7 +31,7 @@ export default function BridgeConsole({ prompt, projectName, activeFile, code, f
   const valid = !!batch && !parsed?.issues.length && !policy?.issues.length && !schedule?.cycle;
   const projectContext = [
     '项目文件列表（相对路径）：\n' + files.slice(0, 300).join('\n'),
-    activeFile ? '当前打开文件：' + activeFile + '\n' + code.slice(0, 30000) : '当前没有打开文件内容。请先基于文件列表提出最小方案。',
+    activeFile ? '当前打开文件：' + activeFile + '\nSHA-256：' + activeFileHash + '\n' + code.slice(0, 30000) : '当前没有打开文件内容。请先基于文件列表提出最小方案。',
   ].join('\n\n');
   const fullPrompt = buildBridgePrompt(projectName, prompt, projectContext);
   const copyPrompt = async () => { try { await navigator.clipboard.writeText(fullPrompt); } catch { /* Clipboard permission may be unavailable. */ } };
@@ -43,7 +43,7 @@ export default function BridgeConsole({ prompt, projectName, activeFile, code, f
     setBusy(true); setBridgeMessage('正在向本地宿主提交变更提案…');
     try {
       for (const op of proposalOperations) {
-        const preview = await invoke<ProposalPreview>('propose_file_write', { relativePath: op.arguments.path, expectedAction: op.tool === 'file.propose_create' ? 'create' : 'update', content: op.arguments.content, reason: op.arguments.reason });
+        const preview = await invoke<ProposalPreview>('propose_file_write', { relativePath: op.arguments.path, expectedAction: op.tool === 'file.propose_create' ? 'create' : 'update', expectedHash: op.arguments.expected_hash, content: op.arguments.content, reason: op.arguments.reason });
         setProposals(previous => [...previous, preview]);
       }
       setBridgeMessage('本地 Diff 提案已生成；尚未写入任何文件。');
@@ -56,8 +56,8 @@ export default function BridgeConsole({ prompt, projectName, activeFile, code, f
       const result = await invoke<{path:string;snapshotId:string|null}>('apply_file_proposal', { proposalId: id });
       setProposals(previous => previous.filter(item => item.id !== id));
       try {
-        const refreshed = await invoke<string>('read_project_file', { relativePath: result.path });
-        onApplied?.(result.path, refreshed);
+        const refreshed = await invoke<{content:string;sha256:string}>('read_project_file', { relativePath: result.path });
+        onApplied?.(result.path, refreshed.content, refreshed.sha256);
         setBridgeMessage('已写入 ' + result.path + (result.snapshotId ? '；写入前快照已保存。' : '。'));
       } catch (refreshError) {
         setBridgeMessage('文件已成功写入 ' + result.path + '，但编辑器刷新失败：' + String(refreshError));
