@@ -293,7 +293,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                    if (view != null && request != null && shouldBlockThirdParty(view, request)) return blockedResourceResponse()
+                    if (view != null && request != null && shouldBlockSiteResource(view, request)) return blockedResourceResponse()
                     if (captureNativeRequests) request?.let {
                         val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
                             .take(12).joinToString(",")
@@ -421,13 +421,21 @@ class MainActivity : ComponentActivity() {
         """.trimIndent(), null)
     }
 
-    private fun shouldBlockThirdParty(view: WebView, request: WebResourceRequest): Boolean {
+    private fun shouldBlockSiteResource(view: WebView, request: WebResourceRequest): Boolean {
         if (request.isForMainFrame) return false
         val scheme = request.url.scheme?.lowercase() ?: return false
         if (scheme != "http" && scheme != "https") return false
         val topOrigin = webViewOrigins[view] ?: SiteOrigin.fromUrl(view.url) ?: return false
+        val policy = sitePolicyStore.get(topOrigin)
         val targetOrigin = SiteOrigin.fromUrl(request.url.toString()) ?: return false
-        return targetOrigin != topOrigin && !sitePolicyStore.get(topOrigin).thirdPartyResourcesEnabled
+        if (targetOrigin != topOrigin && !policy.thirdPartyResourcesEnabled) return true
+        val accept = request.requestHeaders.entries.firstOrNull { it.key.equals("Accept", true) }?.value.orEmpty().lowercase()
+        val path = request.url.path.orEmpty().lowercase()
+        if (!policy.cssEnabled && (accept.contains("text/css") || path.endsWith(".css"))) return true
+        if (!policy.imagesEnabled && (accept.contains("image/") || path.endsWith(".png") || path.endsWith(".jpg") ||
+                path.endsWith(".jpeg") || path.endsWith(".gif") || path.endsWith(".webp") || path.endsWith(".svg") ||
+                path.endsWith(".avif") || path.endsWith(".ico"))) return true
+        return false
     }
 
     private fun blockedResourceResponse() = WebResourceResponse(
@@ -1537,7 +1545,7 @@ class MainActivity : ComponentActivity() {
                 if (view === activeWebView() && (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools")) refreshPageDiagnostics(view)
             }
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                if (view != null && request != null && shouldBlockThirdParty(view, request)) return blockedResourceResponse()
+                if (view != null && request != null && shouldBlockSiteResource(view, request)) return blockedResourceResponse()
                 if (captureNativeRequests) request?.let {
                     val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
                         .take(12).joinToString(",")
