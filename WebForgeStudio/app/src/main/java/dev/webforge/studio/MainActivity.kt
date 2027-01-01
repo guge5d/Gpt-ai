@@ -921,6 +921,8 @@ class MainActivity : ComponentActivity() {
             Text("站点权限与网页能力", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
             Text(currentSiteOrigin.ifBlank { SiteOrigin.fromUrl(url) ?: "当前页面不是 HTTP(S) 来源" }, color = Color.LightGray)
             Text("以下策略按站点 Origin 单独保存，不会自动放宽其他网站的权限。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            if (!canApply) Text("当前页面不是 HTTP(S) 站点，无法保存站点策略。", color = Color(0xFFFFC58A))
+            if (sourceLines.isEmpty()) Text("当前尚无可分析的 HTML 快照；如果站点禁用了 JavaScript，DOM 快照将不可用。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
             SitePolicyToggle("允许 JavaScript", "关闭后脚本和依赖脚本的交互可能失效；修改后建议重新加载。", sitePolicy.javaScriptEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(javaScriptEnabled = it)) }
             SitePolicyToggle("允许 CSS 样式", "关闭后页面样式表、内联样式和动态新增样式会被禁用。", sitePolicy.cssEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(cssEnabled = it)) }
