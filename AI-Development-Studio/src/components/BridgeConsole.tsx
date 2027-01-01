@@ -72,6 +72,14 @@ export default function BridgeConsole({ prompt }: Props) {
         <p>{decision.reasons.join(' ')}</p>
       </div>)}
       {valid && <div className="schedule-line">依赖顺序：{schedule?.order.join(' → ')}</div>}
+      {valid && proposalOperations.length > 0 && <button className="proposal-create" disabled={busy} onClick={()=>void createProposals()}>{busy ? '处理中…' : '生成本地文件变更提案'} · {proposalOperations.length} 项</button>}
+      {bridgeMessage && <div className="bridge-message">{bridgeMessage}</div>}
+      {proposals.map(proposal=><div className="proposal-card" key={proposal.id}>
+        <div className="proposal-card-head"><b>{proposal.path}</b><span>{proposal.action==='create'?'新建文件':'修改文件'} · {Math.floor(proposal.expiresInSeconds/60)} 分钟内有效</span></div>
+        <p>{proposal.reason}</p>
+        <pre>{proposal.diffPreview}</pre>
+        <button disabled={busy} onClick={()=>void applyProposal(proposal.id)}>在本机确认并写入</button>
+      </div>)}
       <div className="bridge-notice">安全边界：当前版本不会调用 MCP、终端或文件系统。审批执行器尚未接入；预检通过不等于获得写入授权。</div>
     </div>}
   </section>;
