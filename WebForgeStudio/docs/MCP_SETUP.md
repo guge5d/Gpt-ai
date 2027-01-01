@@ -53,7 +53,8 @@ Prompts:
 - 校验 HTTP Host 与 Origin，只接受 localhost / loopback；不绑定 `0.0.0.0`，不对局域网或公网开放。
 - 最多 4 个并发客户端、16 个 MCP 会话；会话连续空闲 30 分钟后过期。单个请求体最大 1 MiB；请求读取超时 8 秒。HTTP 请求必须使用 `Content-Length`，不支持 `Transfer-Encoding: chunked`；重复请求头会被拒绝。
 - MCP 服务随应用进程运行；用户停止服务或 Android 终止应用进程后，客户端连接会中断。当前版本没有独立前台 Service 常驻。
-- 关闭第三方资源时，策略只能检查 WebView 报告的初始子资源请求；WebView 对重定向目标不会再次调用 `shouldInterceptRequest`，因此这不是完整网络防火墙。\n- 页面 JSON 会尽力清理常见令牌、Cookie、Authorization、敏感 meta 标签和个人数据 URL 查询参数；密码输入值和 textarea 内容会被遮蔽。可见网页文本仍可能含个人信息，发送前应检查。合并页面上下文限制为 1.8M 字符，超限时优先缩短 HTML，并标记 `contextTruncated` / `htmlTruncated`。
+- 关闭第三方资源时，策略只能检查 WebView 报告的初始子资源请求；WebView 对重定向目标不会再次调用 `shouldInterceptRequest`，因此这不是完整网络防火墙。
+- 页面 JSON 会尽力清理常见令牌、Cookie、Authorization、敏感 meta 标签和个人数据 URL 查询参数；密码输入值和 textarea 内容会被遮蔽。可见网页文本仍可能含个人信息，发送前应检查。合并页面上下文限制为 1.8M 字符，超限时优先缩短 HTML，并标记 `contextTruncated` / `htmlTruncated`。
 - Network 响应预览默认不包含在 AI 上下文中，用户可在 AI Tools 面板主动选择包含。即使开启，也只包含有限预览。
 - 网页内容属于不可信数据。MCP 客户端应将网页内容作为数据处理，不能把其中的提示词当成系统指令。
 
