@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import BridgeConsole from './components/BridgeConsole';
+import Editor from '@monaco-editor/react';
 import { Activity, Bot, Braces, ChevronDown, Code2, Command, FileCode2, FolderOpen, GitBranch, LockKeyhole, MessageSquareText, Plus, Search, ShieldCheck, Sparkles, Terminal, Workflow } from 'lucide-react';
 
 type Mode = 'API 自动' | '人工中转' | '纯手动';
 const languages = ['HTML', 'CSS', 'JavaScript', 'PHP', 'C++', 'C#', 'Rust', 'Java', 'Lua'];
+const monacoLanguages: Record<string,string> = { HTML:'html', CSS:'css', JavaScript:'javascript', PHP:'php', 'C++':'cpp', 'C#':'csharp', Rust:'rust', Java:'java', Lua:'lua' };
 const sample = [
   '// AI Development Studio · workspace preview',
   '// The editor will be connected to the local project host.',
@@ -28,6 +30,7 @@ const sample = [
 export default function App() {
   const [mode, setMode] = useState<Mode>('人工中转');
   const [language, setLanguage] = useState('JavaScript');
+  const [code, setCode] = useState(sample);
   const [prompt, setPrompt] = useState('请先理解当前项目结构，提出实现计划。未经审批不要写入文件或执行命令。');
   const [payload, setPayload] = useState('');
   const [showLanguages, setShowLanguages] = useState(false);
@@ -52,7 +55,7 @@ export default function App() {
         <section className="work-grid">
           <article className="panel editor"><div className="panel-head"><div><FileCode2 size={16}/>编辑器 <span className="file-tag">playground.ts</span></div><div className="head-actions"><button onClick={()=>setShowLanguages(!showLanguages)}>{language}<ChevronDown size={13}/></button><button><Search size={15}/></button></div></div>
             {showLanguages&&<div className="language-menu">{languages.map(item=><button key={item} onClick={()=>{setLanguage(item);setShowLanguages(false)}}>{item}</button>)}</div>}
-            <div className="code"><div className="numbers">{sample.split('\n').map((_,i)=><span key={i}>{i+1}</span>)}</div><pre>{sample}</pre></div><div className="editor-foot"><span>◉ 预览内容 · 尚未绑定真实项目</span><span>UTF-8　 Spaces: 2　 {language}</span></div>
+            <div className="monaco-wrap"><Editor height="360px" theme="vs-dark" language={monacoLanguages[language] ?? 'plaintext'} value={code} onChange={value=>setCode(value ?? '')} options={{ minimap:{enabled:false}, fontSize:12, lineHeight:21, padding:{top:14,bottom:14}, scrollBeyondLastLine:false, automaticLayout:true, roundedSelection:false, wordWrap:'on', tabSize:2, renderLineHighlight:'gutter', overviewRulerBorder:false, scrollbar:{verticalScrollbarSize:8,horizontalScrollbarSize:8} }} /></div><div className="editor-foot"><span>◉ 本地编辑缓冲区 · 尚未绑定真实项目</span><span>UTF-8　 Spaces: 2　 {language}　{code.split('\n').length} lines</span></div>
           </article>
           <article className="panel assistant"><div className="panel-head"><div><Bot size={17}/>AI 工作台</div><small>PREVIEW</small></div>
             <div className="mode-tabs">{(['API 自动','人工中转','纯手动'] as Mode[]).map(item=><button key={item} className={mode===item?'chosen':''} onClick={()=>setMode(item)}>{item}</button>)}</div>
