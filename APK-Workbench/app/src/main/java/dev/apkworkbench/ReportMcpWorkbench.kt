@@ -43,7 +43,7 @@ fun ReportMcpWorkbench(
     var executing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val groups = remember(runtimeEvents) { SmartEventAggregator.aggregate(runtimeEvents) }
-    val prompt = """你是 APK Workbench 的分析助手。请先通过可用工具读取当前 APK 静态分析摘要和动态事件摘要；需要大量数据时必须分页调用 list_runtime_events，不要一次请求全部事件。
+    val prompt = """你是 APK Workbench 的分析助手。请先通过可用工具读取当前 APK 静态分析摘要和动态事件摘要；需要历史会话时先调用 list_runtime_sessions，再将 session_id 传给 get_runtime_event_summary 和 list_runtime_events；大量数据必须分页，不要一次请求全部事件。
 对重复操作按完整参数判断：参数不同必须分开报告；不要把静态发现写成动态实测，不要把 PCAP/UID 统计/离线 Logcat 自动归因到目标进程。
 如需调用工具，请只输出合法 JSON，格式为 OpenAI-compatible {"tool_calls":[{"id":"call-1","type":"function","function":{"name":"工具名","arguments":"{\"limit\":50}"}}]}。不要执行破坏性操作，不要猜测工具不存在的字段。对每条证据保留时间、来源、置信度和覆盖范围。"""
 
