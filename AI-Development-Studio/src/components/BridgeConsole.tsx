@@ -1,11 +1,13 @@
 import './bridge-console.css';
 import { useMemo, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, CheckCircle2, Clipboard, FileJson2, ShieldAlert } from 'lucide-react';
 import { parseToolBatch, topologicalOrder } from '../core/protocol';
 import { validateBatchPolicy } from '../core/policy';
 import { buildBridgePrompt } from '../core/prompt';
 
 type Props = { prompt: string };
+type ProposalPreview = { id: string; path: string; action: 'create' | 'update'; reason: string; diffPreview: string; expiresInSeconds: number };
 const SAMPLE = JSON.stringify({
   protocol: 'ads.tool-batch', protocol_version: '0.1', task_id: 'task_demo', batch_id: 'batch_demo',
   project: { project_id: 'project_unbound', revision: 'unbound' },
@@ -19,6 +21,9 @@ const SAMPLE = JSON.stringify({
 export default function BridgeConsole({ prompt }: Props) {
   const [payload, setPayload] = useState('');
   const [showSample, setShowSample] = useState(false);
+  const [proposals, setProposals] = useState<ProposalPreview[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [bridgeMessage, setBridgeMessage] = useState('');
   const parsed = useMemo(() => payload.trim() ? parseToolBatch(payload) : undefined, [payload]);
   const batch = parsed?.batch;
   const policy = useMemo(() => batch ? validateBatchPolicy(batch.operations) : undefined, [batch]);
@@ -26,7 +31,30 @@ export default function BridgeConsole({ prompt }: Props) {
   const valid = !!batch && !parsed?.issues.length && !policy?.issues.length && !schedule?.cycle;
   const fullPrompt = buildBridgePrompt('Untitled Project (尚未连接)', prompt, '当前尚未连接本地项目。请先提出 project.inspect 请求，不要假设文件结构、依赖或可用命令。');
   const copyPrompt = async () => { try { await navigator.clipboard.writeText(fullPrompt); } catch { /* Clipboard permission may be unavailable. */ } };
-  const copySample = () => { setPayload(SAMPLE); setShowSample(false); };
+  const copySample = () => { setPayload(SAMPLE); setShowSample(false); setProposals([]); setBridgeMessage(''); };
+  const proposalOperations = (batch?.operations ?? []).filter(op => op.tool === 'file.propose_create' || op.tool === 'file.propose_update');
+  const createProposals = async () => {
+    if (!valid || !proposalOperations.length) return;
+    setBusy(true); setBridgeMessage('正在向本地宿主提交变更提案…');
+    try {
+      const created: ProposalPreview[] = [];
+      for (const op of proposalOperations) {
+        const preview = await invoke<ProposalPreview>('propose_file_write', { relativePath: op.arguments.path, expectedAction: op.tool === 'file.propose_create' ? 'create' : 'update', content: op.arguments.content, reason: op.arguments.reason });
+        created.push(preview);
+      }
+      setProposals(previous => [...previous, ...created]); setBridgeMessage('本地 Diff 提案已生成；尚未写入任何文件。');
+    } catch (error) { setBridgeMessage('提案生成失败：' + String(error)); }
+    finally { setBusy(false); }
+  };
+  const applyProposal = async (id: string) => {
+    setBusy(true); setBridgeMessage('等待本机确认…');
+    try {
+      const result = await invoke<{path:string;snapshotId:string|null}>('apply_file_proposal', { proposalId: id });
+      setProposals(previous => previous.filter(item => item.id !== id));
+      setBridgeMessage('已写入 ' + result.path + (result.snapshotId ? '；写入前快照已保存。' : '。'));
+    } catch (error) { setBridgeMessage('未写入：' + String(error)); }
+    finally { setBusy(false); }
+  };
   return <section className="bridge-console">
     <div className="bridge-title"><div><FileJson2 size={15}/>人工中转 · 请求解析器</div><span>LOCAL VALIDATION</span></div>
     <p className="bridge-help">粘贴外部 AI 返回的 JSON。此处只做协议、依赖与安全策略预检，不会执行工具或写入项目。</p>
