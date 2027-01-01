@@ -1004,7 +1004,11 @@ class MainActivity : ComponentActivity() {
             Text("事件处理器：${report.inlineEventHandlers} · 表单：${report.forms} · 框架：${report.frames}")
             Text("第三方来源：${report.thirdPartyHosts.joinToString().ifBlank { "未在快照中识别" }}")
             Text("WebSocket：${report.usesWebSocket} · WebAssembly：${report.usesWebAssembly} · Service Worker：${report.referencesServiceWorker} · eval/Function：${report.usesEvalLikeCode}")
-            Text("敏感权限 API 引用：${report.requestsSensitivePermissions}")
+            Text("DOM Storage：${report.usesDomStorage} · IndexedDB：${report.usesIndexedDb} · Worker：${report.usesWorkerApis} · BroadcastChannel：${report.usesBroadcastChannel}")
+            Text("WebRTC：${report.usesWebRtc} · WebGL：${report.usesWebGl} · 下载链接：${report.downloadLinks}")
+            Text("剪贴板：${report.usesClipboard} · 地理位置：${report.usesGeolocation} · 媒体设备：${report.usesMediaDevices} · 通知：${report.usesNotifications} · 支付：${report.usesPaymentRequest}")
+            Text("密码输入框：${report.passwordFields} · 内联样式属性：${report.inlineStyleAttributes}")
+            Text("敏感权限/设备能力 API 引用：${report.requestsSensitivePermissions}")
             report.warnings.forEach { Text("• $it", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall) }
             Text("注意：这是静态能力识别，不是恶意代码检测，也不能证明页面安全。动态脚本、跨域 iframe、Worker、混淆代码和运行时加载内容可能无法完整识别。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
         }
