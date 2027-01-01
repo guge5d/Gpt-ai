@@ -58,9 +58,13 @@ fn is_protected(path: &Path) -> bool {
     }).any(|part| {
         let lower = part.to_ascii_lowercase();
         lower == ".git" || lower == "node_modules" || lower == ".ssh" ||
-        lower == ".aws" || lower == ".config" || lower == ".kube" || lower == ".docker" ||\n        lower == ".azure" || lower == ".npmrc" || lower == ".pypirc" || lower == ".netrc" ||\n        lower == ".git-credentials" || lower == "credentials" || lower == "secret" ||
+        lower == ".aws" || lower == ".config" || lower == ".kube" || lower == ".docker" ||
+        lower == ".azure" || lower == ".npmrc" || lower == ".pypirc" || lower == ".netrc" ||
+        lower == ".git-credentials" || lower == "credentials" || lower == "secret" ||
         lower == "secrets" || lower == ".env" || lower.starts_with(".env.") ||
-        lower == "id_rsa" || lower == "id_ecdsa" || lower == "id_ed25519" ||\n        lower.ends_with(".pem") || lower.ends_with(".key") || lower.ends_with(".p12") ||\n        lower.ends_with(".pfx") || lower.ends_with(".keystore")
+        lower == "id_rsa" || lower == "id_ecdsa" || lower == "id_ed25519" ||
+        lower.ends_with(".pem") || lower.ends_with(".key") || lower.ends_with(".p12") ||
+        lower.ends_with(".pfx") || lower.ends_with(".keystore")
     })
 }
 
