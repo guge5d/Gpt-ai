@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import dev.apkworkbench.runtime.engine.RuntimeCaptureSelection
 import dev.apkworkbench.runtime.engine.SandboxSessionConfig
 import dev.apkworkbench.runtime.engine.SandboxSessionState
 import dev.apkworkbench.runtime.model.*
@@ -26,7 +27,7 @@ data class StoredAnalysisSnapshot(
 
 /** Dependency-free SQLite evidence store. All SQL values are parameter-bound. */
 class RuntimeEventDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "runtime_sandbox.db", null, 2) {
+    SQLiteOpenHelper(context.applicationContext, "runtime_sandbox.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE sessions (
@@ -47,12 +48,26 @@ class RuntimeEventDatabase(context: Context) :
             artifact_sha256 TEXT PRIMARY KEY NOT NULL, display_name TEXT NOT NULL,
             report TEXT NOT NULL, entries_json TEXT NOT NULL, endpoints_json TEXT NOT NULL,
             updated_at INTEGER NOT NULL)""")
+        db.execSQL("""CREATE TABLE capture_selections (
+            session_id TEXT PRIMARY KEY NOT NULL,
+            app_lifecycle INTEGER NOT NULL, uid_network_stats INTEGER NOT NULL,
+            offline_logcat_import INTEGER NOT NULL, offline_pcap_import INTEGER NOT NULL,
+            guest_screen_frames INTEGER NOT NULL, java_method_calls INTEGER NOT NULL,
+            native_calls INTEGER NOT NULL, file_operations INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL)""")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("""CREATE TABLE IF NOT EXISTS analysis_snapshots (
             artifact_sha256 TEXT PRIMARY KEY NOT NULL, display_name TEXT NOT NULL,
             report TEXT NOT NULL, entries_json TEXT NOT NULL, endpoints_json TEXT NOT NULL,
+            updated_at INTEGER NOT NULL)""")
+        if (oldVersion < 3) db.execSQL("""CREATE TABLE IF NOT EXISTS capture_selections (
+            session_id TEXT PRIMARY KEY NOT NULL,
+            app_lifecycle INTEGER NOT NULL, uid_network_stats INTEGER NOT NULL,
+            offline_logcat_import INTEGER NOT NULL, offline_pcap_import INTEGER NOT NULL,
+            guest_screen_frames INTEGER NOT NULL, java_method_calls INTEGER NOT NULL,
+            native_calls INTEGER NOT NULL, file_operations INTEGER NOT NULL,
             updated_at INTEGER NOT NULL)""")
     }
 
@@ -79,6 +94,40 @@ class RuntimeEventDatabase(context: Context) :
             return StoredAnalysisSnapshot(c.getString(c.getColumnIndexOrThrow("artifact_sha256")),
                 c.getString(c.getColumnIndexOrThrow("display_name")), c.getString(c.getColumnIndexOrThrow("report")),
                 readArray("entries_json"), readArray("endpoints_json"), c.getLong(c.getColumnIndexOrThrow("updated_at")))
+        }
+    }
+
+    fun saveCaptureSelection(sessionId: String, selection: RuntimeCaptureSelection, now: Long = System.currentTimeMillis()) {
+        val values = ContentValues().apply {
+            put("session_id", sessionId)
+            put("app_lifecycle", if (selection.appLifecycle) 1 else 0)
+            put("uid_network_stats", if (selection.uidNetworkStats) 1 else 0)
+            put("offline_logcat_import", if (selection.offlineLogcatImport) 1 else 0)
+            put("offline_pcap_import", if (selection.offlinePcapImport) 1 else 0)
+            put("guest_screen_frames", if (selection.guestScreenFrames) 1 else 0)
+            put("java_method_calls", if (selection.javaMethodCalls) 1 else 0)
+            put("native_calls", if (selection.nativeCalls) 1 else 0)
+            put("file_operations", if (selection.fileOperations) 1 else 0)
+            put("updated_at", now)
+        }
+        writableDatabase.insertWithOnConflict("capture_selections", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun getCaptureSelection(sessionId: String): RuntimeCaptureSelection? {
+        readableDatabase.query("capture_selections", null, "session_id = ?", arrayOf(sessionId),
+            null, null, null, "1").use { c ->
+            if (!c.moveToFirst()) return null
+            fun enabled(column: String) = c.getInt(c.getColumnIndexOrThrow(column)) != 0
+            return RuntimeCaptureSelection(
+                appLifecycle = enabled("app_lifecycle"),
+                uidNetworkStats = enabled("uid_network_stats"),
+                offlineLogcatImport = enabled("offline_logcat_import"),
+                offlinePcapImport = enabled("offline_pcap_import"),
+                guestScreenFrames = enabled("guest_screen_frames"),
+                javaMethodCalls = enabled("java_method_calls"),
+                nativeCalls = enabled("native_calls"),
+                fileOperations = enabled("file_operations")
+            )
         }
     }
 
