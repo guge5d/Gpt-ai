@@ -14,7 +14,10 @@ data class ToolCallParseResult(val calls: List<ParsedToolCall>, val format: Stri
 
 object ToolCallBatchParser {
     fun parse(raw: String): ToolCallParseResult {
-        val root = raw.trim().let {
+        val cleaned = raw.trim()
+            .removePrefix("```json").removePrefix("```")
+            .removeSuffix("```").trim()
+        val root = cleaned.let {
             require(it.isNotEmpty()) { "请输入 AI 生成的工具调用 JSON。" }
             when (it.first()) {
                 '{' -> JSONObject(it)
@@ -25,9 +28,14 @@ object ToolCallBatchParser {
         val calls = when (root) {
             is JSONArray -> (0 until root.length()).map { parseOne(root.getJSONObject(it), it) }
             is JSONObject -> {
+                val choices = root.optJSONArray("choices")
+                val wrappedCalls = choices?.optJSONObject(0)?.optJSONObject("message")?.optJSONArray("tool_calls")
+                val messageCalls = root.optJSONObject("message")?.optJSONArray("tool_calls")
                 val array = root.optJSONArray("tool_calls")
                     ?: root.optJSONArray("toolCalls")
                     ?: root.optJSONArray("calls")
+                    ?: wrappedCalls
+                    ?: messageCalls
                 if (array != null) {
                     (0 until array.length()).map { parseOne(array.getJSONObject(it), it) }
                 } else if (root.optString("method") == "tools/call") {
@@ -51,6 +59,11 @@ object ToolCallBatchParser {
     }
 
     private fun parseOne(item: JSONObject, index: Int): ParsedToolCall {
+        if (item.optString("method") == "tools/call") {
+            val params = item.optJSONObject("params") ?: error("第 ${index + 1} 项 MCP tools/call 缺少 params。")
+            val args = params.optJSONObject("arguments") ?: JSONObject()
+            return ParsedToolCall(item.optString("id", "call-$index"), params.optString("name"), args.toString(), index)
+        }
         val function = item.optJSONObject("function")
         val name = function?.optString("name").orEmpty().ifBlank { item.optString("name") }
         val args = function?.opt("arguments") ?: item.opt("arguments")
