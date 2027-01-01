@@ -10,11 +10,9 @@ type Props = { prompt: string; projectName: string; activeFile: string; activeFi
 type ProposalPreview = { id: string; path: string; action: 'create' | 'update'; reason: string; diffPreview: string; expiresInSeconds: number };
 const SAMPLE = JSON.stringify({
   protocol: 'ads.tool-batch', protocol_version: '0.1', task_id: 'task_demo', batch_id: 'batch_demo',
-  project: { project_id: 'project_unbound', revision: 'unbound' },
+  project: { project_id: 'replace-with-current-project-id', revision: 'replace-with-current-revision' },
   operations: [
-    { operation_id: 'op_001', tool: 'project.inspect', arguments: { include: ['tree', 'manifest'] } },
-    { operation_id: 'op_002', tool: 'project.search', arguments: { query: 'TODO' }, depends_on: ['op_001'] },
-    { operation_id: 'op_003', tool: 'file.propose_create', arguments: { path: 'docs/bridge-demo.md', content: '# Bridge proposal demo\\n\\nThis is only a preview.', reason: '演示提案，不会写入文件' }, depends_on: ['op_002'] }
+    { operation_id: 'op_001', tool: 'file.propose_create', arguments: { path: 'docs/bridge-demo.md', content: '# Bridge proposal demo\\n\\nThis is only a preview.', reason: '演示提案，不会写入文件' } }
   ]
 }, null, 2);
 
