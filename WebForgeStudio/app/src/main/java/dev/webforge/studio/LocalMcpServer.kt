@@ -329,7 +329,7 @@ class LocalMcpServer(
         if (host.lowercase(Locale.ROOT) !in setOf("localhost", "127.0.0.1", "::1")) return false
         if (portText != null) {
             val portValue = portText.toIntOrNull() ?: return false
-            if (portValue !in 1..65535) return false
+            if (portValue !in 1..65535 || portValue != boundPort) return false
         }
         return true
     }
@@ -341,6 +341,7 @@ class LocalMcpServer(
             val scheme = uri.scheme?.lowercase(Locale.ROOT)
             val host = uri.host?.lowercase(Locale.ROOT)?.removePrefix("[")?.removeSuffix("]")
             scheme in setOf("http", "https") && host in setOf("localhost", "127.0.0.1", "::1") &&
+                (uri.port == -1 || uri.port == boundPort) &&
                 uri.rawUserInfo == null && uri.rawPath.isNullOrEmpty() && uri.rawQuery == null && uri.rawFragment == null
         }.getOrDefault(false)
     }
