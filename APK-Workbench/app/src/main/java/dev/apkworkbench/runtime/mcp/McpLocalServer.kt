@@ -10,6 +10,8 @@ import java.net.Socket
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Semaphore
+import java.security.MessageDigest
 
 data class McpServerEndpoint(val host: String, val port: Int, val bearerToken: String) {
     val url: String get() = "http://$host:$port/mcp"
@@ -25,6 +27,7 @@ class McpLocalServer(
     private val callHandler: (String, JSONObject) -> JSONObject
 ) {
     private val running = AtomicBoolean(false)
+    private val clientSlots = Semaphore(4)
     @Volatile private var socket: ServerSocket? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var endpoint: McpServerEndpoint? = null
@@ -57,7 +60,14 @@ class McpLocalServer(
         while (running.get()) {
             try {
                 val client = server.accept()
-                Thread({ client.use { handle(it, token) } }, "apk-mcp-client").apply { isDaemon = true; start() }
+                if (!clientSlots.tryAcquire()) {
+                    client.close()
+                } else {
+                    Thread({
+                        try { client.use { handle(it, token) } }
+                        finally { clientSlots.release() }
+                    }, "apk-mcp-client").apply { isDaemon = true; start() }
+                }
             } catch (_: Exception) {
                 if (running.get()) continue else break
             }
@@ -78,7 +88,13 @@ class McpLocalServer(
             if (i <= 0) null else line.substring(0, i).trim().lowercase() to line.substring(i + 1).trim()
         }.toMap()
         if (method != "POST" || path != "/mcp") { respond(client, 404, JSONObject().put("error", "POST /mcp only")); return }
-        if (headers["authorization"] != "Bearer $token") { respond(client, 401, JSONObject().put("error", "unauthorized")); return }
+        val expectedAuth = "Bearer $token".toByteArray(Charsets.UTF_8)
+        val actualAuth = headers["authorization"].orEmpty().toByteArray(Charsets.UTF_8)
+        if (!MessageDigest.isEqual(expectedAuth, actualAuth)) { respond(client, 401, JSONObject().put("error", "unauthorized")); return }
+        if (!headers["content-type"].orEmpty().lowercase().startsWith("application/json")) {
+            respond(client, 400, JSONObject().put("error", "application/json required")); return
+        }
+        if (headers.containsKey("transfer-encoding")) { respond(client, 400, JSONObject().put("error", "chunked transfer is unsupported")); return }
         val length = headers["content-length"]?.toIntOrNull() ?: run { respond(client, 411, JSONObject().put("error", "content-length required")); return }
         if (length !in 1..1_048_576) { respond(client, 413, JSONObject().put("error", "request too large")); return }
         val body = ByteArray(length)
