@@ -98,5 +98,43 @@ class LocalMcpServerTest {
         } finally {
             server.stop()
         }
+    }    
+    @Test fun servesIndependentClientsConcurrentlyWithinConfiguredLimit() {
+        val active = java.util.concurrent.atomic.AtomicInteger(0)
+        val maximum = java.util.concurrent.atomic.AtomicInteger(0)
+        val entered = java.util.concurrent.CountDownLatch(4)
+        val server = LocalMcpServer(McpSnapshotProvider { _, _ ->
+            val now = active.incrementAndGet()
+            maximum.updateAndGet { previous -> maxOf(previous, now) }
+            entered.countDown()
+            entered.await(2, java.util.concurrent.TimeUnit.SECONDS)
+            active.decrementAndGet()
+            JSONObject().put("ok", true)
+        }, port = 0)
+        assertTrue(server.start())
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val initialized = post(server, initializeRequest(1))
+            val session = initialized.header("MCP-Session-Id") ?: error("Missing session header")
+            val calls = (1..4).map { index ->
+                java.util.concurrent.Callable {
+                    post(server, JSONObject()
+                        .put("jsonrpc", "2.0")
+                        .put("id", index)
+                        .put("method", "tools/call")
+                        .put("params", JSONObject()
+                            .put("name", "get_console_logs")
+                            .put("arguments", JSONObject())), session)
+                }
+            }
+            val results = pool.invokeAll(calls).map { it.get() }
+            assertTrue(results.all { it.status == 200 })
+            assertTrue("Requests should overlap across client workers", maximum.get() >= 2)
+            assertTrue("Concurrency must not exceed four worker slots", maximum.get() <= 4)
+        } finally {
+            pool.shutdownNow()
+            server.stop()
+        }
     }
+
 }
