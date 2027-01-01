@@ -628,12 +628,19 @@ class MainActivity : ComponentActivity() {
                         "Sources" -> sourceLines.joinToString("\n")
                         "Elements" -> (listOf("URL: ${activeWebView()?.url ?: pageUrl}", "Title: ${activeWebView()?.title ?: pageTitle}", "选择器：$selectedElementSelector") + selectedElementLines + elementLines).joinToString("\n")
                         "Network" -> buildString {
-                            appendLine("# Network (${filteredNetwork.size} 条匹配记录)")
-                            filteredNetwork.forEach { entry -> appendLine("${entry.kind} | ${entry.status} | ${entry.durationMs}ms | ${entry.url}"); if (entry.pageUrl.isNotBlank()) appendLine("page: ${entry.pageUrl}"); if (entry.headers.isNotBlank()) appendLine("headers: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("preview: ${entry.preview}") }
-                            appendLine("\n# Native requests")
+                            appendLine("# Network（全部保留记录：${networkEntries.size} 条；不受当前筛选/搜索/分页影响）")
+                            networkEntries.toList().asReversed().forEach { entry -> appendLine("${entry.kind} | ${entry.status} | ${entry.durationMs}ms | ${entry.url}"); if (entry.pageUrl.isNotBlank()) appendLine("page: ${entry.pageUrl}"); if (entry.headers.isNotBlank()) appendLine("headers: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("preview: ${entry.preview}") }
+                            appendLine("\n# Native requests（全部保留记录）")
                             requestLines.forEach { appendLine(it) }
                         }
-                        "Archives" -> (listOf(archiveStatus, archiveProgress) + taskLines + archiveLines).joinToString("\n")
+                        "Archives" -> buildString {
+                            appendLine(archiveStatus)
+                            appendLine(archiveProgress)
+                            appendLine("# 全部任务记录")
+                            taskStore.list().forEach { task -> appendLine("${task.updatedAt} | ${task.status} | ${task.saved}/${task.processed} saved | ${task.pageUrl} | ${task.error.orEmpty()}") }
+                            appendLine("\n# 全部归档历史")
+                            ArchiveLibrary(this@MainActivity).list().forEach { archive -> appendLine("${archive.fileName} | ${archive.fileBytes} bytes | ${archive.pageUrl}") }
+                        }
                         else -> lines.joinToString("\n")
                     }
                     copyToClipboard("WebForge $panel", payload)
