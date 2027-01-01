@@ -69,6 +69,7 @@ data class NetworkEntry(
 )
 
 class MainActivity : ComponentActivity() {
+    private data class PageCapabilitiesInput(val html: String, val url: String, val policy: SitePolicy)
     private lateinit var browser: WebView
     private val consoleLines = mutableStateListOf<String>()
     private val requestLines = mutableStateListOf<String>()
@@ -505,6 +506,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun currentPageContext(): JSONObject = PageContextBuilder.build(capturePageContextInput())
+    private fun capturePageCapabilitiesInput(): PageCapabilitiesInput {
+        val target = activeWebView()
+        val url = target?.url ?: pageUrl
+        return PageCapabilitiesInput(
+            html = latestHtmlSnapshot.take(262_144),
+            url = url,
+            policy = sitePolicyStore.get(url)
+        )
+    }
+
 
     private fun readMcpToolOnMain(name: String, arguments: JSONObject): JSONObject {
         if (activityTearingDown) return JSONObject().put("error", "WebForge Activity is shutting down")
@@ -517,11 +528,11 @@ class MainActivity : ComponentActivity() {
                 if (target != null && target.settings.javaScriptEnabled && !activityTearingDown) {
                     val snapshotLimit = if (name == "get_page_context") 2_097_152 else 262_144
                     refreshPageDiagnostics(target, maxHtmlChars = snapshotLimit) {
-                        result.set(if (name == "get_page_context") capturePageContextInput() else readMcpTool(name, arguments))
+                        result.set(if (name == "get_page_context") capturePageContextInput() else capturePageCapabilitiesInput())
                         latch.countDown()
                     }
                 } else {
-                    result.set(if (name == "get_page_context") capturePageContextInput() else readMcpTool(name, arguments))
+                    result.set(if (name == "get_page_context") capturePageContextInput() else capturePageCapabilitiesInput())
                     latch.countDown()
                 }
             } else {
@@ -535,6 +546,9 @@ class MainActivity : ComponentActivity() {
         if (!latch.await(waitSeconds, java.util.concurrent.TimeUnit.SECONDS)) return JSONObject().put("error", "Main-thread snapshot timed out")
         return when (val captured = result.get()) {
             is PageContextInput -> PageContextBuilder.build(captured)
+            is PageCapabilitiesInput -> JSONObject()
+                .put("sitePolicy", captured.policy.toJson())
+                .put("capabilities", PageCapabilityAnalyzer.analyze(captured.html, captured.url).toJson())
             is JSONObject -> captured
             else -> JSONObject().put("error", "No tool result")
         }
