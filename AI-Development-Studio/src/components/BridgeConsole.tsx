@@ -27,7 +27,7 @@ export default function BridgeConsole({ prompt, projectName, projectId, revision
   const valid = !!batch && !parsed?.issues.length && !policy?.issues.length && !schedule?.cycle && projectMatches;
   const makeProjectContext = (bufferHash: string) => [
     '项目文件列表（相对路径）：\n' + files.slice(0, 300).join('\n'),
-    activeFile ? '当前打开文件：' + activeFile + '\n磁盘 SHA-256：' + activeFileHash + '\n当前编辑器缓冲区 SHA-256：' + bufferHash + '\n' + code.slice(0, 30000) : '当前没有打开文件内容。请先基于文件列表提出最小方案。',
+    activeFile ? '当前打开文件：' + activeFile + '\n磁盘 SHA-256：' + activeFileHash + '\n当前编辑器缓冲区 SHA-256：' + bufferHash + '\n完整缓冲区长度：' + code.length + '；上下文是否截断：' + (code.length > 30000 ? '是' : '否') + '\n' + code.slice(0, 30000) : '当前没有打开文件内容。请先基于文件列表提出最小方案。',
   ].join('\n\n');
   const copyPrompt = async () => {
     try {
@@ -47,6 +47,7 @@ export default function BridgeConsole({ prompt, projectName, projectId, revision
       for (const op of proposalOperations) {
         if (op.tool === 'file.propose_update') {
           if (op.arguments.path !== activeFile) throw new Error('更新操作必须针对当前已打开的文件；请先打开目标文件并重新导出上下文。');
+          if (code.length > 30000) throw new Error('当前文件上下文超过 30,000 字符，提示词未包含完整文件；请缩小目标或拆分任务后再更新。');
           const currentBufferHash = await sha256Text(code);
           if (currentBufferHash !== activeFileHash) throw new Error('编辑器缓冲区存在未保存修改。请先保存或放弃修改，再让 AI 生成更新提案。');
           if (op.arguments.expected_hash !== activeFileHash) throw new Error('AI 使用的文件版本已过期。请重新复制提示词。');
