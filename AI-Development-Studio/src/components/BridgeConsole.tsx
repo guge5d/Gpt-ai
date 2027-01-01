@@ -51,9 +51,13 @@ export default function BridgeConsole({ prompt, onApplied }: Props) {
     try {
       const result = await invoke<{path:string;snapshotId:string|null}>('apply_file_proposal', { proposalId: id });
       setProposals(previous => previous.filter(item => item.id !== id));
-      const refreshed = await invoke<string>('read_project_file', { relativePath: result.path });
-      onApplied?.(result.path, refreshed);
-      setBridgeMessage('已写入 ' + result.path + (result.snapshotId ? '；写入前快照已保存。' : '。'));
+      try {
+        const refreshed = await invoke<string>('read_project_file', { relativePath: result.path });
+        onApplied?.(result.path, refreshed);
+        setBridgeMessage('已写入 ' + result.path + (result.snapshotId ? '；写入前快照已保存。' : '。'));
+      } catch (refreshError) {
+        setBridgeMessage('文件已成功写入 ' + result.path + '，但编辑器刷新失败：' + String(refreshError));
+      }
     } catch (error) { setBridgeMessage('未写入：' + String(error)); }
     finally { setBusy(false); }
   };
