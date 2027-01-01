@@ -58,7 +58,7 @@ export default function App() {
       const selected = await invoke<ProjectSummary | null>('select_project_root');
       if (!selected) return;
       const tree = await invoke<ProjectTree>('list_project_files');
-      setProjectName(selected.name); setFiles(tree.entries); setTreeTruncated(tree.truncated); setActiveFile(''); setHostError('');
+      setProjectName(selected.name); setFiles(tree.entries); setTreeTruncated(tree.truncated); setActiveFile(''); setFileFilter(''); setCode(sample); setLanguage('JavaScript'); setHostError('');
       setHostStatus(await invoke<HostStatus>('get_host_status'));
     } catch (error) { setHostError(String(error)); }
   };
@@ -89,7 +89,7 @@ export default function App() {
         <section className="work-grid">
           <article className="panel editor"><div className="panel-head"><div><FileCode2 size={16}/>编辑器 <span className="file-tag">{activeFile || "playground.ts"}</span></div><div className="head-actions"><button onClick={()=>setShowLanguages(!showLanguages)}>{language}<ChevronDown size={13}/></button><button><Search size={15}/></button></div></div>
             {showLanguages&&<div className="language-menu">{languages.map(item=><button key={item} onClick={()=>{setLanguage(item);setShowLanguages(false)}}>{item}</button>)}</div>}
-            {files.length > 0 && <div className="file-picker"><span><FolderOpen size={13}/>{files.filter(file=>file.kind==='file').length} 个可读文件{treeTruncated ? ' · 列表已截断，请缩小项目范围' : ''}</span><input aria-label="筛选项目文件" value={fileFilter} onChange={event=>setFileFilter(event.target.value)} placeholder="筛选文件路径…"/><select value={activeFile} onChange={event=>void openFile(event.target.value)}><option value="">选择项目文件…</option>{files.filter(file=>file.kind==='file' && file.path.toLowerCase().includes(fileFilter.toLowerCase())).slice(0,300).map(file=><option key={file.path} value={file.path}>{file.path}</option>)}</select></div>}
+            {files.length > 0 && <div className="file-picker"><span><FolderOpen size={13}/>{files.filter(file=>file.kind==='file').length} 个可读文件{treeTruncated ? ' · 列表已截断' : ''} · 最多显示 300 项</span><input aria-label="筛选项目文件" value={fileFilter} onChange={event=>setFileFilter(event.target.value)} placeholder="筛选文件路径…"/><select value={activeFile} onChange={event=>void openFile(event.target.value)}><option value="">选择项目文件…</option>{files.filter(file=>file.kind==='file' && file.path.toLowerCase().includes(fileFilter.toLowerCase())).slice(0,300).map(file=><option key={file.path} value={file.path}>{file.path}</option>)}</select></div>}
             {hostError && <div className="host-error">{hostError}</div>}
             <div className="monaco-wrap"><Editor height="360px" theme="vs-dark" language={monacoLanguages[language] ?? 'plaintext'} value={code} onChange={value=>setCode(value ?? '')} options={{ minimap:{enabled:false}, fontSize:12, lineHeight:21, padding:{top:14,bottom:14}, scrollBeyondLastLine:false, automaticLayout:true, roundedSelection:false, wordWrap:'on', tabSize:2, renderLineHighlight:'gutter', overviewRulerBorder:false, scrollbar:{verticalScrollbarSize:8,horizontalScrollbarSize:8} }} /></div><div className="editor-foot"><span>◉ 本地编辑缓冲区 · 尚未绑定真实项目</span><span>UTF-8　 Spaces: 2　 {language}　{code.split('\n').length} lines</span></div>
           </article>
