@@ -1862,7 +1862,8 @@ class MainActivity : ComponentActivity() {
         selectedElementLines.clear()
         selectedElementSelector = ""
         if (active != null && !activityTearingDown && !isFinishing && !isDestroyed) {
-            applySitePolicy(active, active.url)
+            val activeOrigin = webViewOrigins[active] ?: SiteOrigin.fromUrl(active.url)
+            applySitePolicy(active, activeOrigin ?: active.url)
             if (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools") refreshPageDiagnostics(active)
         }
     }
