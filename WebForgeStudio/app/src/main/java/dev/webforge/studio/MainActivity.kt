@@ -265,8 +265,8 @@ class MainActivity : ComponentActivity() {
                 override fun onReceivedTitle(view: WebView?, title: String?) { if (view === browser) pageTitle = title ?: "Untitled" }
                 override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean =
                     createPopupWindow(isUserGesture, resultMsg, view)
-                override fun onPermissionRequest(request: PermissionRequest?) { request?.deny() }
-                override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) { callback?.invoke(origin, false, false) }
+                override fun onPermissionRequest(request: PermissionRequest?) { denyWebPermission(request) }
+                override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) { denyGeolocation(origin, callback) }
                 override fun onCloseWindow(window: WebView?) {
                     window?.let(::closePopupWindow)
                 }
@@ -362,6 +362,21 @@ class MainActivity : ComponentActivity() {
             }
         }
         @JavascriptInterface fun element(selector: String, summary: String) = elementSink(selector.take(600), summary.take(4000))
+    }
+
+    private fun denyWebPermission(request: PermissionRequest?) {
+        if (request == null) return
+        val deny = { runCatching { request.deny() } }
+        if (Looper.myLooper() == Looper.getMainLooper()) deny() else mainHandler.post { deny() }
+    }
+
+    private fun denyGeolocation(
+        origin: String?,
+        callback: android.webkit.GeolocationPermissions.Callback?
+    ) {
+        if (callback == null) return
+        val deny = { runCatching { callback.invoke(origin, false, false) } }
+        if (Looper.myLooper() == Looper.getMainLooper()) deny() else mainHandler.post { deny() }
     }
 
     private fun applySitePolicy(view: WebView?, rawUrl: String?) {
