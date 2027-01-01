@@ -22,11 +22,13 @@ class PageContextRedactionTest {
 
     @Test fun redactsAuthorizationCookiesAndTokenAssignments() {
         val safe = PageContextBuilder.redact(
-            "Authorization: Bearer abc123\nCookie: sid=private\naccess_token=secret-value"
+            "Authorization: Bearer abc123\nCookie: sid=private\naccess_token=secret-value\nemail=person@example.com\nuser_id=12345"
         )
         assertFalse(safe.contains("abc123"))
         assertFalse(safe.contains("sid=private"))
         assertFalse(safe.contains("secret-value"))
+        assertFalse(safe.contains("person@example.com"))
+        assertFalse(safe.contains("12345"))
         assertTrue(safe.contains("[REDACTED]"))
     }
 }
