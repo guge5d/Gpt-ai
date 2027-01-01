@@ -524,6 +524,11 @@ class MainActivity : ComponentActivity() {
         val latch = java.util.concurrent.CountDownLatch(1)
         val result = java.util.concurrent.atomic.AtomicReference<Any?>()
         mainHandler.post {
+            if (activityTearingDown) {
+                result.set(JSONObject().put("error", "WebForge Activity is shutting down"))
+                latch.countDown()
+                return@post
+            }
             if (name == "get_page_context" || name == "get_page_capabilities") {
                 val target = activeWebView()
                 if (target != null && target.settings.javaScriptEnabled && !activityTearingDown) {
