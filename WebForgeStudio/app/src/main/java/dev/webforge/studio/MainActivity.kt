@@ -1526,8 +1526,20 @@ class MainActivity : ComponentActivity() {
             }
         }
         val parent = popupWindows.lastOrNull()
+        val active = parent ?: if (::browser.isInitialized) browser else null
         popupUrl = parent?.url ?: browser.url ?: pageUrl
         popupTitle = parent?.title ?: pageTitle
+        latestHtmlSnapshot = ""
+        latestHtmlCharacters = 0
+        latestHtmlTruncated = false
+        sourceLines.clear()
+        elementLines.clear()
+        selectedElementLines.clear()
+        selectedElementSelector = ""
+        if (active != null) {
+            applySitePolicy(active, active.url)
+            if (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools") refreshPageDiagnostics(active)
+        }
     }
 
     private fun routeGoogleOAuthFromPageStart(view: WebView?, rawUrl: String?): Boolean {
