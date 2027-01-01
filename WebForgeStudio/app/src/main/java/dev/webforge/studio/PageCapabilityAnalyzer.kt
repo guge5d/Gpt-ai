@@ -30,6 +30,7 @@ data class PageCapabilityReport(
     val usesMediaDevices: Boolean,
     val usesNotifications: Boolean,
     val usesPaymentRequest: Boolean,
+    val usesDeviceApis: Boolean,
     val requestsSensitivePermissions: Boolean,
     val snapshotAvailable: Boolean,
     val scannedCharacters: Int,
@@ -72,6 +73,7 @@ data class PageCapabilityReport(
         .put("usesMediaDevices", usesMediaDevices)
         .put("usesNotifications", usesNotifications)
         .put("usesPaymentRequest", usesPaymentRequest)
+        .put("usesDeviceApis", usesDeviceApis)
         .put("requestsSensitivePermissions", requestsSensitivePermissions)
         .put("warnings", JSONArray(warnings))
 
@@ -104,9 +106,10 @@ data class PageCapabilityReport(
             val mediaDevices = Regex("""(?is)navigator\.mediaDevices|getUserMedia""").containsMatchIn(html)
             val notifications = Regex("""(?is)Notification\.requestPermission|new\s+Notification""").containsMatchIn(html)
             val payment = Regex("""(?is)\bPaymentRequest\b""").containsMatchIn(html)
+            val deviceApis = Regex("""(?is)navigator\.(bluetooth|usb|serial|hid|nfc|credentials|wakeLock)|showOpenFilePicker|showSaveFilePicker|requestMIDIAccess""").containsMatchIn(html)
             val websocket = Regex("""(?is)\bWebSocket\s*\(""").containsMatchIn(html)
             val webAssembly = Regex("""(?is)\bWebAssembly\b""").containsMatchIn(html)
-            val sensitivePermissions = clipboard || geolocation || mediaDevices || notifications || payment
+            val sensitivePermissions = clipboard || geolocation || mediaDevices || notifications || payment || deviceApis
             val warnings = mutableListOf<String>()
             if (html.isBlank()) warnings += "当前没有可分析的 HTML 快照；未发现信号不能视为没有风险。"
             if (scripts.isNotEmpty()) warnings += "页面包含 JavaScript；静态扫描不能证明脚本行为安全。"
@@ -117,7 +120,7 @@ data class PageCapabilityReport(
             if (passwords > 0) warnings += "发现密码输入框；导出时会遮蔽 input value，但页面可见信息仍需人工复核。"
             if (serviceWorker || workers) warnings += "页面引用 Service Worker 或 Worker 能力。"
             if (evalLike) warnings += "发现 eval/Function 类动态代码入口。"
-            if (sensitivePermissions) warnings += "发现剪贴板、地理位置、媒体设备、通知或支付 API 引用；是否实际获权仍由 WebView/系统权限控制。"
+            if (sensitivePermissions) warnings += "发现剪贴板、地理位置、媒体设备、通知、支付或其他设备能力 API 引用；是否实际获权仍由 WebView/系统权限控制。"
             if (websocket || webAssembly || webRtc || indexedDb || domStorage || webGl || broadcast || downloads > 0) warnings += "页面引用网络连接、存储、图形、实时通信或下载能力；静态引用不等于实际使用。"
             return PageCapabilityReport(
                 inlineScripts = scripts.count { !Regex("""(?i)\bsrc\s*=""").containsMatchIn(it.groupValues[1]) },
@@ -146,6 +149,7 @@ data class PageCapabilityReport(
                 usesMediaDevices = mediaDevices,
                 usesNotifications = notifications,
                 usesPaymentRequest = payment,
+                usesDeviceApis = deviceApis,
                 requestsSensitivePermissions = sensitivePermissions,
                 snapshotAvailable = html.isNotBlank(),
                 scannedCharacters = html.length,
