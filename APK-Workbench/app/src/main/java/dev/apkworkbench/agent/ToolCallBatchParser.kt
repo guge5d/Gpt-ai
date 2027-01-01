@@ -86,7 +86,7 @@ object ToolCallBatchParser {
                         item.optString("type") == "tool_use" -> calls += parseAnthropic(item, calls.size)
                         item.has("functionCall") -> calls += parseGemini(item.optJSONObject("functionCall") ?: JSONObject(), calls.size)
                         item.optString("type") == "function_call" -> calls += parseGemini(item, calls.size)
-                        item.optString("type") == "function" -> calls += parseGemini(item, calls.size)
+                        item.optString("type") == "function" -> calls += parseOne(item, calls.size)
                         item.optString("type") == "text" -> Unit
                         else -> calls += parseOne(item, calls.size)
                     }
@@ -121,7 +121,10 @@ object ToolCallBatchParser {
         if (item.optString("method") == "tools/call") return parseMcp(item, index)
         val function = item.optJSONObject("function")
         val name = function?.optString("name").orEmpty().ifBlank { item.optString("name") }
-        val args = function?.opt("arguments") ?: item.opt("arguments") ?: item.opt("input")
+        val args = function?.opt("arguments")
+            ?: item.opt("arguments")
+            ?: item.opt("args")
+            ?: item.opt("input")
         return ParsedToolCall(item.optString("id", "call-$index"), name, normalizeArguments(args, index), index)
     }
 
