@@ -78,8 +78,18 @@ data class PageCapabilityReport(
         .put("warnings", JSONArray(warnings))
 
     companion object {
+        private fun originOf(raw: String): String? = runCatching {
+            val uri = java.net.URI(raw)
+            val scheme = uri.scheme?.lowercase() ?: return null
+            val host = uri.host?.lowercase() ?: return null
+            if (scheme != "http" && scheme != "https") return null
+            val port = uri.port
+            val defaultPort = port == -1 || (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+            "$scheme://$host" + if (defaultPort) "" else ":$port"
+        }.getOrNull()
+
         fun analyze(html: String, pageUrl: String): PageCapabilityReport {
-            val base = SiteOrigin.fromUrl(pageUrl)
+            val base = originOf(pageUrl)
             val scripts = Regex("""(?is)<script\b([^>]*)>(.*?)</script\s*>""").findAll(html).toList()
             val styles = Regex("""(?is)<style\b""").findAll(html).count()
             val links = Regex("""(?is)<link\b[^>]*rel\s*=\s*['"][^'"]*stylesheet""").findAll(html).count()
@@ -95,7 +105,7 @@ data class PageCapabilityReport(
             Regex("""(?is)url\(\s*['"]?(https?://[^)'"]+)""").findAll(html).take(100).forEach { hostCandidates += it.groupValues[1] }
             val hosts = hostCandidates.mapNotNull { raw ->
                 val normalized = raw.replaceFirst(Regex("""(?i)^wss://"""), "https://").replaceFirst(Regex("""(?i)^ws://"""), "http://")
-                SiteOrigin.fromUrl(normalized)
+                originOf(normalized)
             }.filter { it != base }.distinct().take(50)
             val serviceWorker = Regex("""(?is)navigator\.serviceWorker|serviceWorker\.register""").containsMatchIn(html)
             val evalLike = Regex("""(?is)\b(eval|new\s+Function)\s*\(""").containsMatchIn(html)
