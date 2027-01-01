@@ -92,6 +92,8 @@ class MainActivity : ComponentActivity() {
     private var popupTitle by mutableStateOf("新窗口")
     private val selectedElementLines = mutableStateListOf<String>()
     private var sourceQuery by mutableStateOf("")
+    private var latestHtmlSnapshot by mutableStateOf("")
+    private var includeNetworkPreviews by mutableStateOf(false)
     private var selectedElementSelector by mutableStateOf("")
     private var panel by mutableStateOf("Browser")
     private var pageTitle by mutableStateOf("New tab")
@@ -261,6 +263,7 @@ class MainActivity : ComponentActivity() {
                 }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     if (routeGoogleOAuthFromPageStart(view, url)) return
+                    if (view === activeWebView()) { latestHtmlSnapshot = ""; sourceLines.clear(); elementLines.clear(); selectedElementLines.clear(); selectedElementSelector = "" }
                     applySitePolicy(view, url)
                     if (view === browser) pageUrl = url ?: pageUrl
                 }
@@ -415,7 +418,7 @@ class MainActivity : ComponentActivity() {
         val target = activeWebView()
         val url = target?.url ?: pageUrl
         val title = target?.title ?: pageTitle
-        val html = sourceLines.joinToString("\n")
+        val html = latestHtmlSnapshot
         val tasks = if (::taskStore.isInitialized) taskStore.list().map { task ->
             "${task.status} | ${task.saved}/${task.processed} | ${task.pageUrl} | ${task.error.orEmpty()}"
         } else emptyList()
@@ -433,7 +436,8 @@ class MainActivity : ComponentActivity() {
             archiveStatus = archiveStatus,
             archiveProgress = archiveProgress,
             archiveTasks = tasks,
-            archiveHistory = archives
+            archiveHistory = archives,
+            includeNetworkPreviews = includeNetworkPreviews
         )
     }
 
@@ -465,7 +469,7 @@ class MainActivity : ComponentActivity() {
                     .put("status", entry.status).put("durationMs", entry.durationMs)
                     .put("sourcePage", PageContextBuilder.safeUrl(entry.pageUrl))
                     .put("headers", PageContextBuilder.redact(entry.headers))
-                    .put("preview", PageContextBuilder.redact(entry.preview)).put("failed", entry.failed)
+                    .put("preview", if (includeNetworkPreviews) PageContextBuilder.redact(entry.preview) else JSONObject.NULL).put("failed", entry.failed)
             }))
             "get_console_logs" -> JSONObject().put("logs", org.json.JSONArray(consoleLines.toList().takeLast(limit).map { PageContextBuilder.redact(it) }))
             "get_archive_history" -> JSONObject()
@@ -497,7 +501,7 @@ class MainActivity : ComponentActivity() {
                 }
                 .onFailure { android.widget.Toast.makeText(this, "页面 JSON 生成失败：${it.message}", android.widget.Toast.LENGTH_LONG).show() }
         }
-        if (sourceLines.isEmpty()) refreshPageDiagnostics(target) { export() } else export()
+        refreshPageDiagnostics(target, maxHtmlChars = 2_097_152) { export() }
     }
 
     private fun copyToClipboard(label: String, content: String) {
@@ -587,14 +591,15 @@ class MainActivity : ComponentActivity() {
 
         """.trimIndent(), null)
     }
-    private fun refreshPageDiagnostics(view: WebView?, onComplete: (() -> Unit)? = null) {
+    private fun refreshPageDiagnostics(view: WebView?, maxHtmlChars: Int = 262_144, onComplete: (() -> Unit)? = null) {
         if (view == null) { onComplete?.invoke(); return }
         if (!view.settings.javaScriptEnabled) {
             android.widget.Toast.makeText(this, "当前站点已禁用 JavaScript，无法通过脚本读取 DOM 快照", android.widget.Toast.LENGTH_LONG).show()
             onComplete?.invoke()
             return
         }
-        view?.evaluateJavascript("""
+        val boundedChars = maxHtmlChars.coerceIn(262_144, 2_097_152)
+        view.evaluateJavascript("""
             (function(){
               const elements=[];
               const root=document.body||document.documentElement;
@@ -609,13 +614,14 @@ class MainActivity : ComponentActivity() {
                   elements.push(e.tagName.toLowerCase()+id+cls+(attrs?'  '+attrs:''));
                 }
               }
-              return JSON.stringify({html:'<!doctype html>\\n'+document.documentElement.outerHTML.slice(0,262144),elements:elements,total:total});
+              return JSON.stringify({html:'<!doctype html>\\n'+document.documentElement.outerHTML.slice(0,${boundedChars}),elements:elements,total:total});
             })();
         """.trimIndent()) { raw ->
             runCatching {
                 val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: raw ?: return@runCatching
                 val payload = JSONObject(decoded)
                 val html = payload.optString("html")
+                latestHtmlSnapshot = html
                 sourceLines.clear()
                 sourceLines.addAll(html.lineSequence().take(3000).toList())
                 elementLines.clear()
@@ -1381,6 +1387,7 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 if (routeGoogleOAuthFromPageStart(view, url)) return
+                if (view === activeWebView()) { latestHtmlSnapshot = ""; sourceLines.clear(); elementLines.clear(); selectedElementLines.clear(); selectedElementSelector = "" }
                 applySitePolicy(view, url)
                 if (popupWindows.lastOrNull() === view) popupUrl = url.orEmpty()
             }
