@@ -28,10 +28,38 @@ class ToolCallBatchParserTest {
         assertEquals("""{"limit":10}""", parsed.calls.single().argumentsJson)
     }
 
+    @Test fun parsesAnthropicToolUseBlocks() {
+        val parsed = ToolCallBatchParser.parse("""{"content":[{"type":"text","text":"checking"},{"type":"tool_use","id":"toolu_1","name":"list_runtime_sessions","input":{"page":1}}]}""")
+        assertEquals("Anthropic tool_use", parsed.format)
+        assertEquals("toolu_1", parsed.calls.single().id)
+        assertEquals("""{"page":1}""", parsed.calls.single().argumentsJson)
+    }
+
+    @Test fun parsesGeminiFunctionCalls() {
+        val parsed = ToolCallBatchParser.parse("""{"functionCalls":[{"name":"list_runtime_events","args":{"limit":25}}]}""")
+        assertEquals("list_runtime_events", parsed.calls.single().name)
+        assertEquals("""{"limit":25}""", parsed.calls.single().argumentsJson)
+    }
+
     @Test fun rejectsMalformedArguments() {
         try {
             ToolCallBatchParser.parse("""{"name":"x","arguments":"not-json"}""")
             fail("expected parse error")
+        } catch (_: Exception) { }
+    }
+
+    @Test fun rejectsNonObjectArrayItems() {
+        try {
+            ToolCallBatchParser.parse("""[{"name":"ok","arguments":{}}, "not a call"]""")
+            fail("expected parse error")
+        } catch (_: Exception) { }
+    }
+
+    @Test fun enforcesBatchLimit() {
+        val calls = (0..100).joinToString(",") { """{"name":"get_analysis_summary","arguments":{}}""" }
+        try {
+            ToolCallBatchParser.parse("[$calls]")
+            fail("expected batch limit error")
         } catch (_: Exception) { }
     }
 }
