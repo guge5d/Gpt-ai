@@ -32,12 +32,15 @@ class PageContextRedactionTest {
         assertFalse(safe.contains("sid=private"))
         assertFalse(safe.contains("secret-value"))
         assertFalse(safe.contains("person@example.com"))
+        assertFalse(safe.contains("5551234567"))
+        assertFalse(safe.contains("private-user"))
+        assertFalse(safe.contains("id-secret"))
         assertFalse(safe.contains("12345"))
         assertTrue(safe.contains("[REDACTED]"))
     }
     @Test fun redactsQuotedJsonKeysAndValues() {
         val safe = PageContextBuilder.redact(
-            """{"email":"person@example.com","access_token":"token-secret","authorization":"Bearer auth-secret","cookie":"sid=cookie-secret"}"""
+            """{"email":"person@example.com","phone_number":"5551234567","username":"private-user","id_token":"id-secret","access_token":"token-secret","authorization":"Bearer auth-secret","cookie":"sid=cookie-secret"}"""
         )
         assertFalse(safe.contains("person@example.com"))
         assertFalse(safe.contains("token-secret"))
