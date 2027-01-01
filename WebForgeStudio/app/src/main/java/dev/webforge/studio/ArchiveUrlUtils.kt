@@ -55,6 +55,17 @@ internal object ArchiveUrlUtils {
 
     fun resolve(value: String, baseUrl: String): String? = canonicalHttpUrl(value, baseUrl)
 
+    /** Apply the browser's strict-origin-when-cross-origin referrer policy to archive requests. */
+    fun archiveReferer(pageUrl: String, requestUrl: String): String? = runCatching {
+        val sourceText = canonicalHttpUrl(pageUrl) ?: return null
+        val targetText = canonicalHttpUrl(requestUrl) ?: return null
+        val source = URI(sourceText)
+        val target = URI(targetText)
+        if (source.scheme.equals("https", true) && target.scheme.equals("http", true)) return null
+        if (sameOrigin(sourceText, targetText)) return sourceText
+        URI(source.scheme, null, source.host, source.port, "/", null, null).toASCIIString()
+    }.getOrNull()
+
     /** srcset tokenizer that keeps URL commas unless they terminate a candidate. */
     data class SrcsetCandidate(val url: String, val descriptor: String)
 
