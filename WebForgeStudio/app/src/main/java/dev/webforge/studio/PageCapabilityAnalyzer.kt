@@ -90,7 +90,11 @@ data class PageCapabilityReport(
 
         fun analyze(html: String, pageUrl: String): PageCapabilityReport {
             val base = originOf(pageUrl)
-            val scripts = Regex("""(?is)<script\b([^>]*)>(.*?)</script\s*>""").findAll(html).toList()
+            var inlineScripts = 0
+            var externalScripts = 0
+            Regex("""(?is)<script\b([^>]*)>(.*?)</script\s*>""").findAll(html).forEach { match ->
+                if (Regex("""(?i)\bsrc\s*=""").containsMatchIn(match.groupValues[1])) externalScripts++ else inlineScripts++
+            }
             val styles = Regex("""(?is)<style\b""").findAll(html).count()
             val links = Regex("""(?is)<link\b[^>]*rel\s*=\s*['"][^'"]*stylesheet""").findAll(html).count()
             val inlineStyles = Regex("""(?is)\sstyle\s*=""").findAll(html).count()
@@ -137,8 +141,8 @@ data class PageCapabilityReport(
             if (sensitivePermissions) warnings += "发现剪贴板、地理位置、媒体设备、通知、支付或其他设备能力 API 引用；是否实际获权仍由 WebView/系统权限控制。"
             if (websocket || webAssembly || webRtc || indexedDb || domStorage || webGl || broadcast || downloads > 0) warnings += "页面引用网络连接、存储、图形、实时通信或下载能力；静态引用不等于实际使用。"
             return PageCapabilityReport(
-                inlineScripts = scripts.count { !Regex("""(?i)\bsrc\s*=""").containsMatchIn(it.groupValues[1]) },
-                externalScripts = scripts.count { Regex("""(?i)\bsrc\s*=""").containsMatchIn(it.groupValues[1]) },
+                inlineScripts = inlineScripts,
+                externalScripts = externalScripts,
                 inlineStyleBlocks = styles,
                 stylesheets = links,
                 inlineStyleAttributes = inlineStyles,
