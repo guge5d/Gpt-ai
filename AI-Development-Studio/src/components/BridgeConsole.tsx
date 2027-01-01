@@ -59,13 +59,14 @@ export default function BridgeConsole({ prompt, projectName, projectId, revision
   return <section className="bridge-console">
     <div className="bridge-title"><div><FileJson2 size={15}/>人工中转 · 请求解析器</div><span>LOCAL VALIDATION</span></div>
     <p className="bridge-help">粘贴外部 AI 返回的 JSON。工作站会先做协议、依赖和安全预检；文件提案需先查看 Diff，再经本机原生确认后写入。</p>
-    <div className="bridge-actions"><button className="secondary" onClick={copyPrompt}><Clipboard size={13}/>复制当前任务提示词</button><button className="text-button" onClick={()=>setShowSample(v=>!v)}>示例请求</button></div>
+    <div className="bridge-actions"><button className="secondary" onClick={copyPrompt}><Clipboard size={13}/>复制当前任务提示词</button><button className="text-button" disabled={!projectId} onClick={()=>setShowSample(v=>!v)}>示例请求</button></div>
     {showSample && <div className="sample-callout"><span>示例包含只读检查和文件提案，不会触发真实操作。</span><button onClick={copySample}>载入示例</button></div>}
     <textarea className="bridge-input" rows={7} spellCheck={false} value={payload} onChange={e=>setPayload(e.target.value)} placeholder="粘贴 ads.tool-batch JSON…"/>
     {!payload.trim() ? <div className="bridge-idle">等待粘贴工具请求</div> : <div className="validation-result">
       {valid ? <div className="validation-banner ok"><CheckCircle2 size={15}/>协议与本地策略预检通过 <span>{batch?.operations.length} 个操作</span></div> :
         <div className="validation-banner bad"><ShieldAlert size={15}/>请求未通过预检 <span>不可执行</span></div>}
       {parsed?.issues.map((issue,i)=><div className="issue" key={i}><AlertTriangle size={13}/><b>{issue.code}</b><span>{issue.message}</span></div>)}
+      {batch && !projectMatches && <div className="issue"><AlertTriangle size={13}/><b>STALE_PROJECT_CONTEXT</b><span>请求中的项目 ID 或 revision 与当前工作区不一致。请重新复制提示词并让 AI 基于最新上下文生成请求。</span></div>}
       {schedule?.cycle && <div className="issue"><AlertTriangle size={13}/><b>DEPENDENCY_CYCLE</b><span>操作依赖形成循环，无法调度。</span></div>}
       {policy?.decisions.map(decision=><div className="decision" key={decision.operationId}>
         <div><b>{decision.operationId}</b><small>{batch?.operations.find(op=>op.operation_id===decision.operationId)?.tool}</small></div>
