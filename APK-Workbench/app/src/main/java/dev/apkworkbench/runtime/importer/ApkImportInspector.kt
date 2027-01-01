@@ -76,7 +76,7 @@ class ApkImportInspector(private val context: Context) {
         } else {
             PackageManager.GET_SIGNATURES
         }
-        val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
+        val flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
             PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS or
             PackageManager.GET_META_DATA or signingFlag
         return context.packageManager.getPackageArchiveInfo(apk.absolutePath, flags)
