@@ -24,7 +24,9 @@ object AgentToolRegistry {
         val runtimeEvents: List<RuntimeEvent> = emptyList(),
         val activeSessionId: String? = null,
         val runtimeEventSequence: (() -> Sequence<RuntimeEvent>)? = null,
-        val runtimeEventCount: Long = runtimeEvents.size.toLong()
+        val runtimeEventCount: Long = runtimeEvents.size.toLong(),
+        val runtimeEventSequenceForSession: ((String) -> Sequence<RuntimeEvent>)? = null,
+        val runtimeEventCountForSession: ((String) -> Long)? = null
     )
 
     private data class Tool(
@@ -44,9 +46,12 @@ object AgentToolRegistry {
         listOf(
             Tool("get_analysis_summary", "获取当前 APK/文件的分析摘要。", schema(JSONObject())),
             Tool("list_runtime_sessions", "列出本地保存的动态分析会话。", schema(JSONObject())),
-            Tool("get_runtime_event_summary", "获取当前动态会话事件统计与无损聚合数量。", schema(JSONObject())),
-            Tool("list_runtime_events", "分页读取当前动态会话的事件；相同操作的重复事件按完整参数签名聚合，原始事件 ID 和时间范围保留。", schema(
-                JSONObject().put("offset", JSONObject().put("type", "integer"))
+            Tool("get_runtime_event_summary", "获取指定或当前动态会话的事件统计与无损聚合数量。", schema(
+                JSONObject().put("session_id", JSONObject().put("type", "string").put("description", "可选；省略时使用当前会话。"))
+            )),
+            Tool("list_runtime_events", "分页读取指定或当前动态会话的事件；相同操作的重复事件按完整参数签名聚合，原始事件 ID 和时间范围保留。", schema(
+                JSONObject().put("session_id", JSONObject().put("type", "string").put("description", "可选；省略时使用当前会话。"))
+                    .put("offset", JSONObject().put("type", "integer"))
                     .put("limit", JSONObject().put("type", "integer").put("description", "每页最多 200 条，默认 50。")),
                 emptyList()
             )),
@@ -156,23 +161,38 @@ object AgentToolRegistry {
                         }
                     })
                 "get_runtime_event_summary" -> {
-                    val groupCount = context.runtimeEventSequence?.invoke()?.let {
-                        SmartEventAggregator.aggregateOrdered(it).count()
-                    } ?: SmartEventAggregator.aggregate(context.runtimeEvents).size
-                    val categories = context.runtimeEventSequence?.invoke()?.groupingBy { it.category.name }?.eachCount()
-                        ?: context.runtimeEvents.groupingBy { it.category.name }.eachCount()
-                    JSONObject().put("ok", true).put("sessionId", context.activeSessionId)
-                        .put("rawEventCount", context.runtimeEventCount).put("operationGroupCount", groupCount)
+                    val sessionId = args.optString("session_id", context.activeSessionId.orEmpty()).ifBlank { context.activeSessionId.orEmpty() }
+                    if (sessionId.isBlank()) return JSONObject().put("ok", true).put("sessionId", JSONObject.NULL)
+                        .put("rawEventCount", 0).put("operationGroupCount", 0)
+                    if (context.runtimeSessions.none { it.sessionId == sessionId }) return error("UNKNOWN_SESSION", "未找到指定动态会话。")
+                    val sequence = context.runtimeEventSequenceForSession?.invoke(sessionId)
+                        ?: if (sessionId == context.activeSessionId) context.runtimeEventSequence?.invoke() else null
+                        ?: context.runtimeEvents.asSequence()
+                    val groupCount = SmartEventAggregator.aggregateOrdered(sequence).count()
+                    val categoriesSequence = context.runtimeEventSequenceForSession?.invoke(sessionId)
+                        ?: if (sessionId == context.activeSessionId) context.runtimeEventSequence?.invoke() else null
+                        ?: context.runtimeEvents.asSequence()
+                    val categories = categoriesSequence.groupingBy { it.category.name }.eachCount()
+                    val total = context.runtimeEventCountForSession?.invoke(sessionId)
+                        ?: if (sessionId == context.activeSessionId) context.runtimeEventCount else context.runtimeEvents.size.toLong()
+                    JSONObject().put("ok", true).put("sessionId", sessionId)
+                        .put("rawEventCount", total).put("operationGroupCount", groupCount)
                         .put("categories", JSONObject(categories as Map<*, *>))
                 }
                 "list_runtime_events" -> {
                     val offset = args.optInt("offset", 0).coerceAtLeast(0)
                     val limit = args.optInt("limit", 50).coerceIn(1, 200)
-                    val groups = context.runtimeEventSequence?.invoke()?.let {
-                        SmartEventAggregator.aggregateOrdered(it).drop(offset).take(limit).toList()
-                    } ?: SmartEventAggregator.aggregate(context.runtimeEvents).drop(offset).take(limit)
-                    JSONObject().put("ok", true).put("sessionId", context.activeSessionId)
-                        .put("rawEventCount", context.runtimeEventCount)
+                    val sessionId = args.optString("session_id", context.activeSessionId.orEmpty()).ifBlank { context.activeSessionId.orEmpty() }
+                    if (sessionId.isBlank()) return JSONObject().put("ok", true).put("sessionId", JSONObject.NULL).put("items", JSONArray())
+                    if (context.runtimeSessions.none { it.sessionId == sessionId }) return error("UNKNOWN_SESSION", "未找到指定动态会话。")
+                    val sequence = context.runtimeEventSequenceForSession?.invoke(sessionId)
+                        ?: if (sessionId == context.activeSessionId) context.runtimeEventSequence?.invoke() else null
+                        ?: context.runtimeEvents.asSequence()
+                    val groups = SmartEventAggregator.aggregateOrdered(sequence).drop(offset).take(limit).toList()
+                    val total = context.runtimeEventCountForSession?.invoke(sessionId)
+                        ?: if (sessionId == context.activeSessionId) context.runtimeEventCount else context.runtimeEvents.size.toLong()
+                    JSONObject().put("ok", true).put("sessionId", sessionId)
+                        .put("rawEventCount", total)
                         .put("offset", offset).put("limit", limit)
                         .put("items", JSONArray().apply {
                             groups.forEach { group ->
