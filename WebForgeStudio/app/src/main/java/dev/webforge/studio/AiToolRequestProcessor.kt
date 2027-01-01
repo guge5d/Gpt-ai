@@ -21,16 +21,21 @@ object AiToolRequestProcessor {
         val root = JSONTokener(cleaned).nextValue()
         val candidates = when (root) {
             is JSONArray -> (0 until root.length()).map { root.opt(it) }
-            is JSONObject -> when {
-                root.has("tool_calls") -> {
-                    val calls = root.optJSONArray("tool_calls") ?: JSONArray()
-                    (0 until calls.length()).map { calls.opt(it) }
+            is JSONObject -> {
+                val nestedCalls = root.optJSONObject("message")?.optJSONArray("tool_calls")
+                    ?: root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optJSONArray("tool_calls")
+                when {
+                    root.has("tool_calls") -> {
+                        val calls = root.optJSONArray("tool_calls") ?: JSONArray()
+                        (0 until calls.length()).map { calls.opt(it) }
+                    }
+                    nestedCalls != null -> (0 until nestedCalls.length()).map { nestedCalls.opt(it) }
+                    root.has("requests") -> {
+                        val calls = root.optJSONArray("requests") ?: JSONArray()
+                        (0 until calls.length()).map { calls.opt(it) }
+                    }
+                    else -> listOf(root)
                 }
-                root.has("requests") -> {
-                    val calls = root.optJSONArray("requests") ?: JSONArray()
-                    (0 until calls.length()).map { calls.opt(it) }
-                }
-                else -> listOf(root)
             }
             else -> throw IllegalArgumentException("仅接受 JSON 对象或 JSON 数组")
         }
@@ -44,7 +49,7 @@ object AiToolRequestProcessor {
                 obj.optString("name").ifBlank { fn?.optString("name").orEmpty().ifBlank { rpcParams?.optString("name").orEmpty() } }
             }
             require(name in allowed) { "第 ${index + 1} 项工具不在安全白名单：$name" }
-            val rawArgs = obj.opt("arguments") ?: fn?.opt("arguments") ?: rpcParams?.opt("arguments")
+            val rawArgs = obj.opt("arguments") ?: obj.opt("input") ?: fn?.opt("arguments") ?: rpcParams?.opt("arguments")
             val args = when (rawArgs) {
                 is JSONObject -> rawArgs
                 is String -> runCatching { JSONObject(rawArgs) }.getOrElse { throw IllegalArgumentException("第 ${index + 1} 项 arguments 不是有效 JSON") }
