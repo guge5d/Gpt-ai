@@ -648,6 +648,8 @@ class MainActivity : ComponentActivity() {
                 val payload = JSONObject(decoded)
                 val html = payload.optString("html")
                 latestHtmlSnapshot = html
+                latestHtmlCharacters = payload.optInt("htmlCharacters", html.length)
+                latestHtmlTruncated = payload.optBoolean("htmlTruncated", latestHtmlCharacters > html.length)
                 sourceLines.clear()
                 sourceLines.addAll(html.lineSequence().take(3000).toList())
                 elementLines.clear()
