@@ -1,0 +1,64 @@
+package dev.webforge.studio
+
+import android.content.Context
+import android.net.Uri
+import org.json.JSONObject
+
+data class SitePolicy(
+    val javaScriptEnabled: Boolean = true,
+    val cssEnabled: Boolean = true,
+    val imagesEnabled: Boolean = true,
+    val thirdPartyResourcesEnabled: Boolean = true,
+    val popupsEnabled: Boolean = false
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("javascript", javaScriptEnabled)
+        .put("css", cssEnabled)
+        .put("images", imagesEnabled)
+        .put("thirdPartyResources", thirdPartyResourcesEnabled)
+        .put("popups", popupsEnabled)
+
+    companion object {
+        fun fromJson(json: JSONObject) = SitePolicy(
+            javaScriptEnabled = json.optBoolean("javascript", true),
+            cssEnabled = json.optBoolean("css", true),
+            imagesEnabled = json.optBoolean("images", true),
+            thirdPartyResourcesEnabled = json.optBoolean("thirdPartyResources", true),
+            popupsEnabled = json.optBoolean("popups", false)
+        )
+    }
+}
+
+object SiteOrigin {
+    fun fromUrl(raw: String?): String? = runCatching {
+        val uri = Uri.parse(raw ?: return null)
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        if (scheme != "http" && scheme != "https") return null
+        val port = uri.port
+        val defaultPort = (scheme == "http" && port == 80) || (scheme == "https" && port == 443) || port == -1
+        "$scheme://$host" + if (defaultPort) "" else ":$port"
+    }.getOrNull()
+}
+
+class SitePolicyStore(context: Context) {
+    private val prefs = context.getSharedPreferences("webforge_site_policies", Context.MODE_PRIVATE)
+
+    fun get(url: String?): SitePolicy {
+        val origin = SiteOrigin.fromUrl(url) ?: return SitePolicy()
+        val raw = prefs.getString(key(origin), null) ?: return SitePolicy()
+        return runCatching { SitePolicy.fromJson(JSONObject(raw)) }.getOrDefault(SitePolicy())
+    }
+
+    fun put(url: String?, policy: SitePolicy): Boolean {
+        val origin = SiteOrigin.fromUrl(url) ?: return false
+        return prefs.edit().putString(key(origin), policy.toJson().toString()).commit()
+    }
+
+    fun all(): Map<String, SitePolicy> = prefs.all.mapNotNull { (key, value) ->
+        if (!key.startsWith("site_") || value !is String) null
+        else runCatching { key.removePrefix("site_") to SitePolicy.fromJson(JSONObject(value)) }.getOrNull()
+    }.toMap()
+
+    private fun key(origin: String) = "site_$origin"
+}
