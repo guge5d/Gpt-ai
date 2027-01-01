@@ -4,7 +4,7 @@ export type PolicyDecision = { operationId: string; risk: Risk; status: 'allowed
 const READ_TOOLS = new Set(['project.inspect','project.search','project.read_file','git.status','git.diff','language.detect','language.diagnostics']);
 const MUTATION_TOOLS = new Set(['file.propose_create','file.propose_update','file.propose_delete','file.diff','file.apply','file.rollback']);
 const COMMAND_TOOLS = new Set(['build.propose','test.propose','process.run_approved']);
-const PROTECTED = /(^|\/)(\.git|node_modules|\.ssh|\.aws|\.config|secrets?)(\/|$)|(^|\/)(\.env|id_rsa|id_ed25519|.*\.pem)$/i;
+const PROTECTED = /(^|\/)(\.git|node_modules|\.ssh|\.aws|\.config|secrets?)(\/|$)|(^|\/)(\.env(?:\.[^/]*)?|id_rsa|id_ed25519|.*\.pem)$/i;
 export function normalizeProjectPath(input: string): { path?: string; error?: string } {
   if (!input.trim()) return { error: '文件路径不能为空。' };
   if (input.includes('\\') || input.startsWith('/') || /^[a-zA-Z]:/.test(input)) return { error: '只允许使用项目内相对路径。' };
@@ -16,6 +16,8 @@ export function normalizeProjectPath(input: string): { path?: string; error?: st
   return { path };
 }
 export function assessOperation(op: ToolOperation): PolicyDecision {
+  const needsPath = MUTATION_TOOLS.has(op.tool);
+  if (needsPath && typeof op.arguments.path !== 'string') return { operationId: op.operation_id, risk: 'high', status: 'blocked', reasons: ['文件操作缺少 path 参数。'] };
   const path = typeof op.arguments.path === 'string' ? normalizeProjectPath(op.arguments.path) : undefined;
   if (path?.error) return { operationId: op.operation_id, risk: 'high', status: 'blocked', reasons: [path.error] };
   if (READ_TOOLS.has(op.tool)) return { operationId: op.operation_id, risk: 'read', status: 'allowed_read', reasons: ['只读工具，可在本地权限范围内执行。'] };
