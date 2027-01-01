@@ -9,34 +9,43 @@ The bridge transports structured requests between an external AI and the local w
   "protocol_version": "0.1",
   "task_id": "task_xxx",
   "batch_id": "batch_xxx",
-  "project": {"project_id": "project_xxx", "revision": "git-or-snapshot-id"},
+  "project": { "project_id": "project_xxx", "revision": "git-or-snapshot-id" },
   "operations": [{
     "operation_id": "op_001",
     "tool": "project.inspect",
-    "arguments": {},
+    "arguments": { "include": ["tree", "manifest"] },
     "depends_on": [],
     "expected_revision": "git-or-snapshot-id"
   }]
 }
 ```
 
-## Rules
-- Reject unknown protocol versions, tools, malformed arguments and duplicate operation IDs.
-- Validate each tool call against its registered JSON Schema.
+## Implemented preflight
+- Reject malformed JSON, unknown protocol versions, missing envelope fields and batches outside 1–100 operations.
+- Reject payloads larger than 1 MB, duplicate/oversized operation IDs, malformed dependencies and missing dependency IDs.
+- Detect dependency cycles and provide a topological execution order.
+- Validate arguments against a per-tool allow-list; unknown tools and unexpected arguments are blocked.
+- Normalize relative paths and reject traversal, absolute paths, Windows paths and protected paths such as .git, node_modules, .ssh, .env variants and private keys.
+- Classify each operation as read-only, approval-required or blocked.
+
+## External AI tool catalogue
+- project.inspect, project.search, project.read_file
+- git.status, git.diff
+- language.detect, language.diagnostics
+- file.propose_create, file.propose_update, file.propose_delete, file.diff
+- build.propose, test.propose
+
+## Local-host-only capabilities
+file.apply and file.rollback are not exposed to the external AI request protocol. They must be invoked only by the trusted local host after a separate approval record, matching diff hash, revision check and path revalidation. The model cannot create or supply its own approval token.
+
+## Scheduling and execution rules
+- Validate each operation against its registered argument schema.
 - Resolve dependencies as a DAG; reject cycles and missing dependencies.
 - Parallelize only independent read-only operations. Mutations execute in approved order.
 - A failed prerequisite blocks dependent operations.
-- Mutations create proposals first. The user approves the rendered diff and risk summary before application.
-- Each operation has an idempotency key and explicit status.
+- Each operation needs a durable idempotency key and explicit status before execution is enabled.
 - Return actual results, changed paths, hashes, diagnostics and errors. Never fabricate success.
-- Bound batch size, payload bytes, file count and runtime.
+- Bound payload bytes, batch size, file count, output and runtime.
 
-## Initial tool families
-- project.inspect, project.search, project.read_file
-- file.propose_create, file.propose_update, file.propose_delete, file.diff, file.apply, file.rollback
-- git.status, git.diff, git.snapshot
-- language.detect, language.diagnostics
-- build.propose, test.propose, process.run_approved
-- mcp.list_servers, mcp.list_tools, mcp.propose_call
-
-Proposal tools do not mutate files or execute commands. Apply/run tools require workstation-issued approval records.
+## Important limitation
+The current web UI performs preflight only. It does not read project files, call MCP, write files, run commands or persist approval grants. Passing preflight is not an execution grant. Those capabilities belong in the Tauri/Rust local host.
