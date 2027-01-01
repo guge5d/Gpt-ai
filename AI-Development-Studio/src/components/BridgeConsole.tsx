@@ -20,12 +20,18 @@ export default function BridgeConsole({ prompt, projectName, projectId, revision
   const schedule = useMemo(() => batch ? topologicalOrder(batch.operations) : undefined, [batch]);
   const projectMatches = !!batch && !!projectId && batch.project.project_id === projectId && batch.project.revision === String(revision);
   const valid = !!batch && !parsed?.issues.length && !policy?.issues.length && !schedule?.cycle && projectMatches;
-  const projectContext = [
+  const makeProjectContext = (bufferHash: string) => [
     '项目文件列表（相对路径）：\n' + files.slice(0, 300).join('\n'),
-    activeFile ? '当前打开文件：' + activeFile + '\nSHA-256：' + activeFileHash + '\n' + code.slice(0, 30000) : '当前没有打开文件内容。请先基于文件列表提出最小方案。',
+    activeFile ? '当前打开文件：' + activeFile + '\n磁盘 SHA-256：' + activeFileHash + '\n当前编辑器缓冲区 SHA-256：' + bufferHash + '\n' + code.slice(0, 30000) : '当前没有打开文件内容。请先基于文件列表提出最小方案。',
   ].join('\n\n');
-  const fullPrompt = buildBridgePrompt(projectName, projectId, String(revision), prompt, projectContext);
-  const copyPrompt = async () => { try { await navigator.clipboard.writeText(fullPrompt); } catch { /* Clipboard permission may be unavailable. */ } };
+  const copyPrompt = async () => {
+    try {
+      const bufferHash = activeFile ? await sha256Text(code) : '';
+      const fullPrompt = buildBridgePrompt(projectName, projectId, String(revision), prompt, makeProjectContext(bufferHash));
+      await navigator.clipboard.writeText(fullPrompt);
+      setBridgeMessage('已复制当前项目、文件版本与任务上下文。');
+    } catch (error) { setBridgeMessage('复制提示词失败：' + String(error)); }
+  };
   const copySample = () => { setPayload(JSON.stringify({ protocol: 'ads.tool-batch', protocol_version: '0.1', task_id: 'task_demo', batch_id: 'batch_demo', project: { project_id: projectId, revision: String(revision) }, operations: [{ operation_id: 'op_001', tool: 'file.propose_create', arguments: { path: 'docs/bridge-demo.md', content: '# Bridge proposal demo\\n\\nThis is only a preview.', reason: '演示提案，不会写入文件' } }] }, null, 2)); setShowSample(false); setBridgeMessage('已载入当前项目版本的示例；现有待审批提案仍保留在下方。'); };
   const proposalOperations = (batch?.operations ?? []).filter(op => op.tool === 'file.propose_create' || op.tool === 'file.propose_update');
   const proposalBatchSupported = !!batch && batch.operations.every(op => op.tool === 'file.propose_create' || op.tool === 'file.propose_update');
@@ -34,6 +40,12 @@ export default function BridgeConsole({ prompt, projectName, projectId, revision
     setBusy(true); setBridgeMessage('正在向本地宿主提交变更提案…');
     try {
       for (const op of proposalOperations) {
+        if (op.tool === 'file.propose_update') {
+          if (op.arguments.path !== activeFile) throw new Error('更新操作必须针对当前已打开的文件；请先打开目标文件并重新导出上下文。');
+          const currentBufferHash = await sha256Text(code);
+          if (currentBufferHash !== activeFileHash) throw new Error('编辑器缓冲区存在未保存修改。请先保存或放弃修改，再让 AI 生成更新提案。');
+          if (op.arguments.expected_hash !== activeFileHash) throw new Error('AI 使用的文件版本已过期。请重新复制提示词。');
+        }
         const preview = await invoke<ProposalPreview>('propose_file_write', { relativePath: op.arguments.path, expectedAction: op.tool === 'file.propose_create' ? 'create' : 'update', expectedHash: op.arguments.expected_hash, expectedProjectId: projectId, expectedRevision: revision, content: op.arguments.content, reason: op.arguments.reason });
         setProposals(previous => [...previous, preview]);
       }
