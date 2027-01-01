@@ -48,6 +48,7 @@ Prompts:
 
 - 实现 MCP JSON-RPC 初始化、会话 ID、`tools/list`、`tools/call`、`resources/list/read`、`prompts/list/get`、`ping` 和会话 DELETE。 协议版本声明为 `2025-11-25`，客户端所有初始化后的请求都必须携带 `MCP-Protocol-Version: 2025-11-25`。
 - 使用 POST JSON 请求并以 `application/json` 响应；当前未实现独立 GET SSE 订阅流。
+- 超过 256 KiB 的工具结果只通过 `content` 文本返回，不再重复输出 `structuredContent`，降低大页面上下文的内存占用。
 - 每次启动生成新的 256-bit 随机 Bearer Token；比较令牌时使用常量时间比较。
 - 校验 HTTP Host 与 Origin，只接受 localhost / loopback；不绑定 `0.0.0.0`，不对局域网或公网开放。
 - 最多 4 个并发客户端、16 个 MCP 会话；会话连续空闲 30 分钟后过期。单个请求体最大 1 MiB；请求读取超时 8 秒。HTTP 请求必须使用 `Content-Length`，不支持 `Transfer-Encoding: chunked`；重复请求头会被拒绝。
