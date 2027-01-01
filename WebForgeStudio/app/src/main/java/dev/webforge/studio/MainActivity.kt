@@ -1461,7 +1461,7 @@ class MainActivity : ComponentActivity() {
 
         """.trimIndent(), null)
     }
-    private fun refreshPageDiagnostics(view: WebView?, maxHtmlChars: Int = 262_144, onComplete: (() -> Unit)? = null) {
+    private fun refreshPageDiagnostics(view: WebView?, maxHtmlChars: Int = PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS, onComplete: (() -> Unit)? = null) {
         val callbackDelivered = AtomicBoolean(false)
         val complete = { if (callbackDelivered.compareAndSet(false, true)) onComplete?.invoke() }
         if (view == null) { complete(); return }
@@ -1470,11 +1470,11 @@ class MainActivity : ComponentActivity() {
             complete()
             return
         }
-        val boundedChars = maxHtmlChars.coerceIn(262_144, 2_097_152)
+        val boundedChars = maxHtmlChars.coerceIn(PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS, PageSnapshotBounds.MAX_HTML_CHARS)
         val requestedUrl = view.url
-        view.evaluateJavascript("""
+        val serializer = """
             (function(){
-              const maxChars=${boundedChars};
+              const maxChars=\${boundedChars};
               const chunks=[];
               let size=0;
               let truncated=false;
@@ -1522,6 +1522,7 @@ class MainActivity : ComponentActivity() {
               }
               if(stack.length||processed>=maxNodes)truncated=true;
               const html=chunks.join('');
+              window.__wfSnapshotPayload={html:html};
               const elements=[];
               const walker=document.createTreeWalker(document.body||root,NodeFilter.SHOW_ELEMENT);
               let total=0;
@@ -1529,36 +1530,74 @@ class MainActivity : ComponentActivity() {
                 const e=walker.currentNode;total++;
                 if(elements.length<120){
                   const id=e.id?'#'+e.id:'';
-                  const cls=typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,3).join('.'):'';
+                  const cls=typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,3).join('.'):''; 
                   const attrs=['src','href','alt','role'].map(k=>e.getAttribute(k)?k+'='+e.getAttribute(k).slice(0,120):'').filter(Boolean).join(' ');
                   elements.push(e.tagName.toLowerCase()+id+cls+(attrs?'  '+attrs:''));
                 }
               }
               const elementsTruncated=total>=3000&&walker.nextNode()!==null;
-              return JSON.stringify({html:html,htmlCharacters:html.length,htmlTruncated:truncated,elements:elements,total:total,elementsTruncated:elementsTruncated});
+              return JSON.stringify({htmlCharacters:html.length,htmlTruncated:truncated,elements:elements,total:total,elementsTruncated:elementsTruncated});
             })();
-        """.trimIndent()) { raw ->
-            if (view !== activeWebView() || view.url != requestedUrl) { complete(); return@evaluateJavascript }
-            runCatching {
-                val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: raw ?: run {
-                    complete()
-                    return@runCatching
-                }
-                val payload = JSONObject(decoded)
-                val html = payload.optString("html")
-                latestHtmlSnapshot = html
-                latestHtmlCharacters = payload.optInt("htmlCharacters", html.length)
-                latestHtmlTruncated = payload.optBoolean("htmlTruncated", latestHtmlCharacters > html.length)
-                sourceLines.clear()
-                sourceLines.addAll(PageContextBuilder.redactHtmlSnapshot(html).lineSequence().take(3000).toList())
-                elementLines.clear()
-                val elementCount = payload.optInt("total")
-                elementLines.add("DOM 元素采样数：$elementCount" + if (payload.optBoolean("elementsTruncated")) "（达到 3000 项上限）" else "")
-                val elements = payload.optJSONArray("elements")
-                if (elements != null) for (i in 0 until elements.length()) elementLines.add(elements.optString(i))
-                complete()
-            }.onFailure { complete() }
-        }
+        """.trimIndent()
+        runCatching {
+            view.evaluateJavascript(serializer) { raw ->
+                if (view !== activeWebView() || view.url != requestedUrl) { complete(); return@evaluateJavascript }
+                runCatching {
+                    val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: error("页面快照元数据无效")
+                    val metadata = JSONObject(decoded)
+                    val reportedLength = metadata.optInt("htmlCharacters", 0).coerceAtLeast(0)
+                    val expectedLength = reportedLength.coerceAtMost(boundedChars)
+                    val htmlBuilder = StringBuilder(expectedLength)
+                    val chunkSize = 32_768
+
+                    fun finishSnapshot() {
+                        if (view !== activeWebView() || view.url != requestedUrl) { complete(); return }
+                        val html = htmlBuilder.toString()
+                        latestHtmlSnapshot = html
+                        latestHtmlCharacters = reportedLength
+                        latestHtmlTruncated = metadata.optBoolean("htmlTruncated") ||
+                            reportedLength > html.length || htmlBuilder.length < expectedLength
+                        sourceLines.clear()
+                        sourceLines.addAll(PageContextBuilder.redactHtmlSnapshot(html).lineSequence().take(3000).toList())
+                        elementLines.clear()
+                        val elementCount = metadata.optInt("total")
+                        elementLines.add("DOM 元素采样数：$elementCount" + if (metadata.optBoolean("elementsTruncated")) "（达到 3000 项上限）" else "")
+                        val elements = metadata.optJSONArray("elements")
+                        if (elements != null) for (i in 0 until elements.length()) elementLines.add(elements.optString(i))
+                        runCatching { view.evaluateJavascript("window.__wfSnapshotPayload=null", null) }
+                        complete()
+                    }
+
+                    fun fetchNextChunk() {
+                        if (view !== activeWebView() || view.url != requestedUrl) { complete(); return }
+                        if (htmlBuilder.length >= expectedLength) { finishSnapshot(); return }
+                        val offset = htmlBuilder.length
+                        val end = (offset + chunkSize).coerceAtMost(expectedLength)
+                        val script = "(function(){const p=window.__wfSnapshotPayload;return p&&typeof p.html==='string'?p.html.slice($offset,$end):null})()"
+                        runCatching {
+                            view.evaluateJavascript(script) { chunkRaw ->
+                                if (view !== activeWebView() || view.url != requestedUrl) { complete(); return@evaluateJavascript }
+                                runCatching {
+                                    val chunk = JSONTokener(chunkRaw ?: "null").nextValue() as? String
+                                        ?: error("页面快照分块读取失败")
+                                    if (chunk.isEmpty() && offset < expectedLength) error("页面快照分块意外为空")
+                                    htmlBuilder.append(chunk)
+                                    fetchNextChunk()
+                                }.onFailure {
+                                    runCatching { view.evaluateJavascript("window.__wfSnapshotPayload=null", null) }
+                                    complete()
+                                }
+                            }
+                        }.onFailure {
+                            runCatching { view.evaluateJavascript("window.__wfSnapshotPayload=null", null) }
+                            complete()
+                        }
+                    }
+
+                    fetchNextChunk()
+                }.onFailure { complete() }
+            }
+        }.onFailure { complete() }
     }
 
     @Composable private fun WebForgeApp() {
