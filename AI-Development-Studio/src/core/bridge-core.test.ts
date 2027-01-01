@@ -36,7 +36,7 @@ describe('local policy', () => {
   it.each(['../outside','/etc/passwd','C:/Windows/file','src/../../secret','.env.local','config/.ssh/key','certs/private.pem'])('blocks unsafe path %s', path => expect(normalizeProjectPath(path).error).toBeTruthy());
   it('allows read-only tools but requires approval for mutations', () => {
     expect(assessOperation(op('r','project.inspect')).status).toBe('allowed_read');
-    expect(assessOperation(op('w','file.propose_update',{path:'src/app.ts',content:'updated',reason:'test'})).status).toBe('needs_approval');
+    expect(assessOperation(op('w','file.propose_update',{path:'src/app.ts',content:'updated',reason:'test',expected_hash:'a'.repeat(64)})).status).toBe('needs_approval');
     expect(assessOperation(op('a','file.apply',{path:'src/app.ts'})).risk).toBe('high');
   });
   it('blocks unknown tools, malformed schemas and mutations without paths', () => {
