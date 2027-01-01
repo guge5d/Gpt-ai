@@ -102,6 +102,107 @@ class UnifiedReportExporter(private val aggregationGapMs: Long = 1_000L) {
         }
     }
 
+    /** Paged export: only one database page and one pending aggregate group are held at a time. */
+    fun writeJsonPaged(
+        output: OutputStream,
+        session: StoredSandboxSession?,
+        snapshot: StoredAnalysisSnapshot?,
+        rawEventCount: Long,
+        events: () -> Sequence<RuntimeEvent>,
+        externalReports: List<ExternalToolReport> = emptyList(),
+        includeRawEvents: Boolean = true
+    ) {
+        output.bufferedWriter(StandardCharsets.UTF_8).use { w ->
+            val metadata = JSONObject()
+                .put("schemaVersion", "apk-workbench-unified-report/1")
+                .put("generatedAtEpochMs", System.currentTimeMillis())
+                .put("artifact", JSONObject().put("sha256", session?.apkSha256 ?: snapshot?.artifactSha256)
+                    .put("displayName", snapshot?.displayName))
+                .put("session", session?.let {
+                    JSONObject().put("sessionId", it.sessionId).put("packageName", it.packageName)
+                        .put("state", it.state.name).put("createdAtEpochMs", it.createdAtEpochMs)
+                        .put("networkEnabled", it.networkEnabled)
+                } ?: JSONObject.NULL)
+                .put("staticAnalysis", snapshot?.let {
+                    JSONObject().put("report", it.report).put("entries", JSONArray(it.entries))
+                        .put("endpoints", JSONArray(it.endpoints)).put("updatedAtEpochMs", it.updatedAtEpochMs)
+                } ?: JSONObject.NULL)
+            w.write(metadata.toString().dropLast(1))
+            w.write(",\"dynamicSummary\":{\"rawEventCount\":$rawEventCount,\"aggregationGapMs\":$aggregationGapMs,\"events\":[")
+            var first = true
+            var groupCount = 0
+            SmartEventAggregator.aggregateOrdered(events(), aggregationGapMs).forEach { group ->
+                if (!first) w.write(",")
+                first = false
+                groupCount++
+                w.write(JSONObject().put("count", group.count)
+                    .put("firstTimestampEpochMs", group.firstTimestampEpochMs)
+                    .put("lastTimestampEpochMs", group.lastTimestampEpochMs)
+                    .put("durationMs", group.durationMs)
+                    .put("eventIds", JSONArray(group.eventIds))
+                    .put("event", eventJson(group.representative)).toString())
+            }
+            w.write("],\"operationGroupCount\":$groupCount}")
+            w.write(",\"otherToolReports\":")
+            w.write(JSONArray().apply {
+                externalReports.forEach { put(JSONObject().put("toolName", it.toolName).put("content", it.content)) }
+            }.toString())
+            if (includeRawEvents) {
+                w.write(",\"rawEvents\":[")
+                first = true
+                events().forEach { event ->
+                    if (!first) w.write(",")
+                    first = false
+                    w.write(eventJson(event).toString())
+                }
+                w.write("]")
+            }
+            w.write("}")
+        }
+    }
+
+    fun writeMarkdownPaged(
+        output: OutputStream,
+        session: StoredSandboxSession?,
+        snapshot: StoredAnalysisSnapshot?,
+        rawEventCount: Long,
+        events: () -> Sequence<RuntimeEvent>,
+        externalReports: List<ExternalToolReport> = emptyList()
+    ) {
+        output.bufferedWriter(StandardCharsets.UTF_8).use { w ->
+            w.appendLine("# APK Workbench · Unified Analysis Report")
+            w.appendLine()
+            w.appendLine("- Generated: ${iso(System.currentTimeMillis())}")
+            w.appendLine("- APK: ${snapshot?.displayName ?: session?.packageName ?: "Unknown"}")
+            w.appendLine("- SHA-256: ${session?.apkSha256 ?: snapshot?.artifactSha256 ?: "Unavailable"}")
+            w.appendLine("- Session: ${session?.sessionId ?: "No runtime session"}")
+            w.appendLine("- Raw runtime events: $rawEventCount")
+            w.appendLine("- Aggregation window: ${aggregationGapMs} ms; complete parameters are compared exactly.")
+            w.appendLine()
+            w.appendLine("> Repeated events are grouped only when their complete semantic signature and parameters match. This is evidence compaction, not event deletion.")
+            w.appendLine()
+            w.appendLine("## Static analysis")
+            w.appendLine()
+            w.appendLine(snapshot?.report ?: "No static snapshot linked to this report.")
+            w.appendLine()
+            w.appendLine("## Dynamic operation timeline")
+            w.appendLine()
+            w.appendLine("| Start | End | Count | Category | Operation | Subject | Parameters | Event IDs | Collector |")
+            w.appendLine("|---|---|---:|---|---|---|---|---|---|")
+            SmartEventAggregator.aggregateOrdered(events(), aggregationGapMs).forEach { g ->
+                val e = g.representative
+                val params = e.attributes.entries.sortedBy { it.key }.joinToString("; ") { "${it.key}=${it.value}" }
+                w.appendLine("| ${iso(g.firstTimestampEpochMs)} | ${iso(g.lastTimestampEpochMs)} | ${g.count} | ${cell(e.category.name)} | ${cell(e.action)} | ${cell(e.subject.orEmpty())} | ${cell(params)} | ${cell(g.eventIds.joinToString(","))} | ${cell(e.collector)} |")
+            }
+            externalReports.forEach { extra ->
+                w.appendLine()
+                w.appendLine("## Other tool report · ${extra.toolName}")
+                w.appendLine()
+                w.appendLine(extra.content)
+            }
+        }
+    }
+
     private fun eventJson(e: RuntimeEvent) = JSONObject()
         .put("id", e.id).put("sessionId", e.sessionId).put("timestampEpochMs", e.timestampEpochMs)
         .put("category", e.category.name).put("action", e.action).put("packageName", e.packageName)
