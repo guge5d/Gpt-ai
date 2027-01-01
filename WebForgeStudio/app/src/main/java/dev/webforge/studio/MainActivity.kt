@@ -545,7 +545,7 @@ class MainActivity : ComponentActivity() {
         return when (name) {
             "get_page_context" -> currentPageContext()
             "get_page_capabilities" -> {
-                val report = PageCapabilityAnalyzer.analyze(sourceLines.joinToString("\n"), activeWebView()?.url ?: pageUrl)
+                val report = PageCapabilityAnalyzer.analyze(latestHtmlSnapshot.take(262_144), activeWebView()?.url ?: pageUrl)
                 JSONObject().put("pageUrl", PageContextBuilder.safeUrl(activeWebView()?.url ?: pageUrl))
                     .put("sitePolicy", sitePolicyStore.get(activeWebView()?.url ?: pageUrl).toJson()).put("capabilities", report.toJson())
             }
@@ -1201,7 +1201,7 @@ class MainActivity : ComponentActivity() {
                                 if (entry.headers.isNotBlank()) Text("响应头：${entry.headers}", style = MaterialTheme.typography.bodySmall)
                                 if (entry.preview.isNotBlank()) Text("响应预览：${entry.preview}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { copyToClipboard("Network 请求详情", buildString { appendLine(entry.kind); appendLine("URL: ${entry.url}"); if (entry.pageUrl.isNotBlank()) appendLine("来源页面: ${entry.pageUrl}"); appendLine("状态: ${entry.status}"); appendLine("耗时: ${entry.durationMs} ms"); if (entry.headers.isNotBlank()) appendLine("响应头: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("响应预览: ${entry.preview}") }) }) { Text("复制详情") }
+                                    TextButton(onClick = { copyToClipboard("Network 请求详情", buildString { appendLine(entry.kind); appendLine("URL: ${PageContextBuilder.safeUrl(entry.url)}"); if (entry.pageUrl.isNotBlank()) appendLine("来源页面: ${PageContextBuilder.safeUrl(entry.pageUrl)}"); appendLine("状态: ${entry.status}"); appendLine("耗时: ${entry.durationMs} ms"); if (entry.headers.isNotBlank()) appendLine("响应头: ${PageContextBuilder.redact(entry.headers)}"); if (includeNetworkPreviews && entry.preview.isNotBlank()) appendLine("响应预览: ${PageContextBuilder.redactHtmlSnapshot(entry.preview)}") }) }) { Text("复制详情") }
                                     TextButton(onClick = { selectedNetworkEntry = null }) { Text("收起详情") }
                                 }
                             }
@@ -1233,7 +1233,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (panel == "Elements" && selectedElementSelector.isNotBlank()) {
-                    TextButton(onClick = { copyToClipboard("选中 DOM 节点", (listOf("Selector: $selectedElementSelector") + selectedElementLines).joinToString("\n")) }) { Text("复制选中节点") }
+                    TextButton(onClick = { copyToClipboard("选中 DOM 节点", PageContextBuilder.redactHtmlSnapshot((listOf("Selector: ${PageContextBuilder.redact(selectedElementSelector)}") + selectedElementLines).joinToString("\n"))) }) { Text("复制选中节点") }
                     OutlinedButton(onClick = {
                         val selector = JSONObject.quote(selectedElementSelector)
                         (activeWebView() ?: browser).evaluateJavascript("(function(){document.querySelectorAll('[data-wf-selected]').forEach(e=>{e.style.outline=e.dataset.wfOldOutline||'';delete e.dataset.wfSelected;delete e.dataset.wfOldOutline});const e=document.querySelector($selector);if(e){e.dataset.wfOldOutline=e.style.outline;e.dataset.wfSelected='1';e.style.outline='3px solid #ffb84d';e.scrollIntoView({block:'center',behavior:'smooth'})}})()", null)
