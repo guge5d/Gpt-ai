@@ -16,7 +16,7 @@ object AiToolRequestProcessor {
     )
 
     fun parse(input: String): List<AiToolRequest> {
-        require(input.length <= 256_000) { "输入超过 256 KB 限制" }
+        require(input.length <= 256_000 && input.toByteArray(Charsets.UTF_8).size <= 262_144) { "输入超过 256 KiB 限制" }
         val cleaned = input.trim().removePrefix("```json").removePrefix("```JSON").removePrefix("```").removeSuffix("```").trim()
         val root = JSONTokener(cleaned).nextValue()
         val candidates = when (root) {
@@ -24,16 +24,25 @@ object AiToolRequestProcessor {
             is JSONObject -> {
                 val nestedCalls = root.optJSONObject("message")?.optJSONArray("tool_calls")
                     ?: root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optJSONArray("tool_calls")
+                val anthropicCalls = root.optJSONArray("content")?.let { calls ->
+                    (0 until calls.length()).map { calls.optJSONObject(it) }.filter { it?.optString("type") == "tool_use" }
+                }
                 when {
                     root.has("tool_calls") -> {
                         val calls = root.optJSONArray("tool_calls") ?: JSONArray()
                         (0 until calls.length()).map { calls.opt(it) }
                     }
                     nestedCalls != null -> (0 until nestedCalls.length()).map { nestedCalls.opt(it) }
+                    anthropicCalls?.isNotEmpty() == true -> anthropicCalls
+                    root.optJSONArray("functionCalls") != null -> {
+                        val calls = root.optJSONArray("functionCalls") ?: JSONArray()
+                        (0 until calls.length()).map { calls.opt(it) }
+                    }
                     root.has("requests") -> {
                         val calls = root.optJSONArray("requests") ?: JSONArray()
                         (0 until calls.length()).map { calls.opt(it) }
                     }
+                    root.optJSONObject("functionCall") != null -> listOf(root.optJSONObject("functionCall"))
                     else -> listOf(root)
                 }
             }
@@ -45,11 +54,12 @@ object AiToolRequestProcessor {
             val obj = item as? JSONObject ?: throw IllegalArgumentException("第 ${index + 1} 项不是对象")
             val fn = obj.optJSONObject("function")
             val rpcParams = if (obj.optString("method") == "tools/call") obj.optJSONObject("params") else null
+            val functionCall = obj.optJSONObject("functionCall") ?: obj.optJSONObject("function_call")
             val name = obj.optString("tool").ifBlank {
-                obj.optString("name").ifBlank { fn?.optString("name").orEmpty().ifBlank { rpcParams?.optString("name").orEmpty() } }
+                obj.optString("name").ifBlank { fn?.optString("name").orEmpty().ifBlank { functionCall?.optString("name").orEmpty().ifBlank { rpcParams?.optString("name").orEmpty() } } }
             }
             require(name in allowed) { "第 ${index + 1} 项工具不在安全白名单：$name" }
-            val rawArgs = obj.opt("arguments") ?: obj.opt("input") ?: fn?.opt("arguments") ?: rpcParams?.opt("arguments")
+            val rawArgs = obj.opt("arguments") ?: obj.opt("input") ?: obj.opt("args") ?: fn?.opt("arguments") ?: functionCall?.opt("args") ?: functionCall?.opt("arguments") ?: rpcParams?.opt("arguments")
             val args = when (rawArgs) {
                 is JSONObject -> rawArgs
                 is String -> runCatching { JSONObject(rawArgs) }.getOrElse { throw IllegalArgumentException("第 ${index + 1} 项 arguments 不是有效 JSON") }
