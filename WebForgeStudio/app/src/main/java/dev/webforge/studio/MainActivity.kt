@@ -610,7 +610,7 @@ class MainActivity : ComponentActivity() {
             }))
             "get_console_logs" -> JSONObject().put("logs", org.json.JSONArray(consoleLines.toList().takeLast(limit).map { PageContextBuilder.redact(it) }))
             "get_archive_history" -> JSONObject()
-                .put("tasks", org.json.JSONArray(if (::taskStore.isInitialized) taskStore.list().takeLast(limit).map { JSONObject().put("status", it.status).put("url", PageContextBuilder.safeUrl(it.pageUrl)).put("saved", it.saved).put("processed", it.processed).put("error", it.error.orEmpty()) } else emptyList<JSONObject>()))
+                .put("tasks", org.json.JSONArray(if (::taskStore.isInitialized) taskStore.list().take(limit).map { JSONObject().put("status", it.status).put("url", PageContextBuilder.safeUrl(it.pageUrl)).put("saved", it.saved).put("processed", it.processed).put("error", PageContextBuilder.redact(it.error.orEmpty()).take(1500)) } else emptyList<JSONObject>()))
                 .put("archives", org.json.JSONArray(runCatching { ArchiveLibrary(this).list().take(limit).map { JSONObject().put("name", it.fileName).put("bytes", it.fileBytes).put("url", PageContextBuilder.safeUrl(it.pageUrl)) } }.getOrDefault(emptyList())))
             else -> JSONObject().put("error", "Tool is not allowed")
         }
