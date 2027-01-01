@@ -26,7 +26,7 @@ export function assessOperation(op: ToolOperation): PolicyDecision {
   const path = typeof op.arguments.path === 'string' ? normalizeProjectPath(op.arguments.path) : undefined;
   if (path?.error) return { operationId: op.operation_id, risk: 'high', status: 'blocked', reasons: [path.error] };
   if (READ_TOOLS.has(op.tool)) return { operationId: op.operation_id, risk: 'read', status: 'allowed_read', reasons: ['只读工具，可在本地权限范围内执行。'] };
-  if (MUTATION_TOOLS.has(op.tool)) return { operationId: op.operation_id, risk: op.tool === 'file.propose_delete' ? 'high' : 'medium', status: 'needs_approval', reasons: ['文件变更必须展示 Diff，并由本地用户审批。'] };
+  if (MUTATION_TOOLS.has(op.tool)) return { operationId: op.operation_id, risk: 'medium', status: 'needs_approval', reasons: ['文件变更必须展示 Diff，并由本地用户审批。'] };
   if (COMMAND_TOOLS.has(op.tool)) return { operationId: op.operation_id, risk: 'high', status: 'needs_approval', reasons: ['构建或测试可能触发项目脚本和外部副作用。'] };
   return { operationId: op.operation_id, risk: 'high', status: 'blocked', reasons: ['工具不在本地白名单中。'] };
 }
