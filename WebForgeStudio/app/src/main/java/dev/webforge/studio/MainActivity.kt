@@ -383,8 +383,8 @@ class MainActivity : ComponentActivity() {
                     if(!sheetStates.has(e))sheetStates.set(e,!!e.disabled);
                     e.disabled=true;
                   }
-                  if(e.hasAttribute('style')&&!inlineStates.has(e)){
-                    inlineStates.set(e,e.getAttribute('style'));
+                  if(e.hasAttribute('style')){
+                    if(!inlineStates.has(e))inlineStates.set(e,e.getAttribute('style'));
                     e.removeAttribute('style');
                   }
                   if(e.querySelectorAll)e.querySelectorAll(selector).forEach(disableNode);
