@@ -1000,6 +1000,7 @@ class MainActivity : ComponentActivity() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { refreshPageDiagnostics(target) }) { Text("重新分析页面") }
                 OutlinedButton(onClick = { target?.reload() }) { Text("按当前策略重新加载") }
+                OutlinedButton(onClick = { updateCurrentSitePolicy(SitePolicy()) }, enabled = canApply) { Text("恢复此站点默认策略") }
                 Button(onClick = { exportCurrentPageJson() }, enabled = target?.url?.startsWith("http") == true) { Text("导出页面 JSON") }
             }
             Divider(color = Color.DarkGray)
