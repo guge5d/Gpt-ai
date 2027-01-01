@@ -2,6 +2,9 @@ package dev.apkworkbench
 
 import org.json.JSONArray
 import org.json.JSONObject
+import dev.apkworkbench.runtime.model.RuntimeEvent
+import dev.apkworkbench.runtime.report.SmartEventAggregator
+import dev.apkworkbench.runtime.store.StoredSandboxSession
 
 /**
  * Model-agnostic local tool registry.
@@ -16,7 +19,10 @@ object AgentToolRegistry {
         val report: String = "",
         val entries: List<String> = emptyList(),
         val endpoints: List<String> = emptyList(),
-        val operationExecutor: ((String, String, String) -> JSONObject)? = null
+        val operationExecutor: ((String, String, String) -> JSONObject)? = null,
+        val runtimeSessions: List<StoredSandboxSession> = emptyList(),
+        val runtimeEvents: List<RuntimeEvent> = emptyList(),
+        val activeSessionId: String? = null
     )
 
     private data class Tool(
@@ -35,6 +41,13 @@ object AgentToolRegistry {
     private val tools: List<Tool> by lazy {
         listOf(
             Tool("get_analysis_summary", "获取当前 APK/文件的分析摘要。", schema(JSONObject())),
+            Tool("list_runtime_sessions", "列出本地保存的动态分析会话。", schema(JSONObject())),
+            Tool("get_runtime_event_summary", "获取当前动态会话事件统计与无损聚合数量。", schema(JSONObject())),
+            Tool("list_runtime_events", "分页读取当前动态会话的事件；相同操作的重复事件按完整参数签名聚合，原始事件 ID 和时间范围保留。", schema(
+                JSONObject().put("offset", JSONObject().put("type", "integer"))
+                    .put("limit", JSONObject().put("type", "integer").put("description", "每页最多 200 条，默认 50。")),
+                emptyList()
+            )),
             Tool("list_analyzed_files", "列出分析得到的 APK 条目或 Smali 文件。可用 limit 限制数量。", schema(
                 JSONObject().put("limit", JSONObject().put("type", "integer").put("description", "最多返回多少项，默认 200，最大 2000。"))
             )),
@@ -83,6 +96,14 @@ object AgentToolRegistry {
         }
     }
 
+    /** MCP schema uses name/description/inputSchema and intentionally omits file-mutating operations. */
+    fun mcpToolsJson(): JSONArray = JSONArray().also { array ->
+        tools.filter { it.name != "run_apk_operation" }.forEach { tool ->
+            array.put(JSONObject().put("name", tool.name).put("description", tool.description)
+                .put("inputSchema", tool.parameters))
+        }
+    }
+
     fun toolNames(): List<String> = tools.map { it.name }
  
     /** Convenience adapter for an OpenAI-style tool_call object. */
@@ -118,6 +139,42 @@ object AgentToolRegistry {
                     .put("report", context.report)
                     .put("fileCount", context.entries.size)
                     .put("endpointCount", context.endpoints.size)
+                "list_runtime_sessions" -> JSONObject().put("ok", true)
+                    .put("total", context.runtimeSessions.size)
+                    .put("items", JSONArray().apply {
+                        context.runtimeSessions.take(100).forEach { session ->
+                            put(JSONObject().put("sessionId", session.sessionId)
+                                .put("packageName", session.packageName).put("apkSha256", session.apkSha256)
+                                .put("state", session.state.name).put("createdAtEpochMs", session.createdAtEpochMs))
+                        }
+                    })
+                "get_runtime_event_summary" -> {
+                    val groups = SmartEventAggregator.aggregate(context.runtimeEvents)
+                    val categories = context.runtimeEvents.groupingBy { it.category.name }.eachCount()
+                    JSONObject().put("ok", true).put("sessionId", context.activeSessionId)
+                        .put("rawEventCount", context.runtimeEvents.size).put("operationGroupCount", groups.size)
+                        .put("categories", JSONObject(categories as Map<*, *>))
+                }
+                "list_runtime_events" -> {
+                    val offset = args.optInt("offset", 0).coerceAtLeast(0)
+                    val limit = args.optInt("limit", 50).coerceIn(1, 200)
+                    val groups = SmartEventAggregator.aggregate(context.runtimeEvents)
+                    JSONObject().put("ok", true).put("sessionId", context.activeSessionId)
+                        .put("rawEventCount", context.runtimeEvents.size).put("totalGroups", groups.size)
+                        .put("offset", offset).put("limit", limit)
+                        .put("items", JSONArray().apply {
+                            groups.drop(offset).take(limit).forEach { group ->
+                                val e = group.representative
+                                put(JSONObject().put("count", group.count)
+                                    .put("firstTimestampEpochMs", group.firstTimestampEpochMs)
+                                    .put("lastTimestampEpochMs", group.lastTimestampEpochMs)
+                                    .put("eventIds", JSONArray(group.eventIds))
+                                    .put("category", e.category.name).put("action", e.action)
+                                    .put("subject", e.subject).put("attributes", JSONObject().apply { e.attributes.forEach { (k, v) -> put(k, v) } })
+                                    .put("collector", e.collector).put("coverage", e.coverage.name).put("confidence", e.confidence.name))
+                            }
+                        })
+                }
                 "list_analyzed_files" -> {
                     val limit = args.optInt("limit", 200).coerceIn(1, 2000)
                     JSONObject().put("ok", true).put("total", context.entries.size)
