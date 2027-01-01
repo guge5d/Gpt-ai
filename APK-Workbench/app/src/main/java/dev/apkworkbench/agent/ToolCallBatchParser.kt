@@ -12,67 +12,146 @@ data class ParsedToolCall(
 
 data class ToolCallParseResult(val calls: List<ParsedToolCall>, val format: String)
 
+/**
+ * Accepts common tool-call envelopes emitted by OpenAI-compatible, Anthropic,
+ * Gemini and MCP clients. Parsing is deliberately separate from execution:
+ * callers must review and authorize every parsed call before dispatch.
+ */
 object ToolCallBatchParser {
+    private const val MAX_CALLS = 100
+
     fun parse(raw: String): ToolCallParseResult {
         val cleaned = raw.trim()
             .removePrefix("```json").removePrefix("```")
             .removeSuffix("```").trim()
-        val root = cleaned.let {
-            require(it.isNotEmpty()) { "请输入 AI 生成的工具调用 JSON。" }
-            when (it.first()) {
-                '{' -> JSONObject(it)
-                '[' -> JSONArray(it)
-                else -> error("仅支持 JSON object 或 array。")
-            }
+        require(cleaned.isNotEmpty()) { "请输入 AI 生成的工具调用 JSON。" }
+        val root: Any = when (cleaned.first()) {
+            '{' -> JSONObject(cleaned)
+            '[' -> JSONArray(cleaned)
+            else -> error("仅支持 JSON object 或 array。")
         }
+
         val calls = when (root) {
-            is JSONArray -> (0 until root.length()).map { parseOne(root.getJSONObject(it), it) }
-            is JSONObject -> {
-                val choices = root.optJSONArray("choices")
-                val wrappedCalls = choices?.optJSONObject(0)?.optJSONObject("message")?.optJSONArray("tool_calls")
-                val messageCalls = root.optJSONObject("message")?.optJSONArray("tool_calls")
-                val array = root.optJSONArray("tool_calls")
-                    ?: root.optJSONArray("toolCalls")
-                    ?: root.optJSONArray("calls")
-                    ?: wrappedCalls
-                    ?: messageCalls
-                if (array != null) {
-                    (0 until array.length()).map { parseOne(array.getJSONObject(it), it) }
-                } else if (root.optString("method") == "tools/call") {
-                    val params = root.optJSONObject("params") ?: error("MCP tools/call 缺少 params。")
-                    listOf(ParsedToolCall(root.optString("id", "call-0"),
-                        params.optString("name"), params.optJSONObject("arguments")?.toString() ?: "{}", 0))
-                } else {
-                    listOf(parseOne(root, 0))
-                }
-            }
+            is JSONArray -> parseArray(root)
+            is JSONObject -> parseObject(root)
             else -> error("不支持的 JSON 根节点。")
         }
-        require(calls.isNotEmpty()) { "没有找到工具调用。" }
-        require(calls.size <= 100) { "单批最多解析 100 个工具调用。" }
-        calls.forEach { require(it.name.isNotBlank()) { "第 ${it.sourceIndex + 1} 项缺少工具名称。" } }
-        return ToolCallParseResult(calls, when (root) {
-            is JSONArray -> "JSON array"
-            is JSONObject -> if (root.has("tool_calls") || root.has("toolCalls") || root.has("calls")) "OpenAI-compatible batch" else if (root.optString("method") == "tools/call") "MCP tools/call" else "single tool call"
+        require(calls.isNotEmpty()) { "没有找到工具调用。请粘贴模型返回的工具调用结构，而不是普通文字。" }
+        require(calls.size <= MAX_CALLS) { "单批最多解析 $MAX_CALLS 个工具调用。" }
+        calls.forEachIndexed { index, call ->
+            require(call.name.isNotBlank()) { "第 ${index + 1} 项缺少工具名称。" }
+            require(call.argumentsJson.length <= 256 * 1024) { "第 ${index + 1} 项参数超过 256 KiB。" }
+        }
+        val format = when (root) {
+            is JSONArray -> "JSON array / MCP batch"
+            is JSONObject -> when {
+                root.has("tool_calls") || root.has("toolCalls") || root.has("calls") -> "OpenAI-compatible batch"
+                root.has("choices") -> "Chat Completions"
+                root.has("content") -> "Anthropic tool_use"
+                root.has("functionCalls") || root.has("functionCall") -> "Gemini function call"
+                root.optString("method") == "tools/call" -> "MCP tools/call"
+                root.has("function_call") -> "OpenAI function_call"
+                else -> "single tool call"
+            }
             else -> "unknown"
-        })
+        }
+        return ToolCallParseResult(calls, format)
     }
 
-    private fun parseOne(item: JSONObject, index: Int): ParsedToolCall {
-        if (item.optString("method") == "tools/call") {
-            val params = item.optJSONObject("params") ?: error("第 ${index + 1} 项 MCP tools/call 缺少 params。")
-            val args = params.optJSONObject("arguments") ?: JSONObject()
-            return ParsedToolCall(item.optString("id", "call-$index"), params.optString("name"), args.toString(), index)
+    private fun parseObject(root: JSONObject): List<ParsedToolCall> {
+        val choices = root.optJSONArray("choices")
+        val choiceMessage = choices?.optJSONObject(0)?.optJSONObject("message")
+        val message = root.optJSONObject("message")
+        val output = root.optJSONObject("output")
+        val arrays = listOfNotNull(
+            root.optJSONArray("tool_calls"),
+            root.optJSONArray("toolCalls"),
+            root.optJSONArray("calls"),
+            choiceMessage?.optJSONArray("tool_calls"),
+            message?.optJSONArray("tool_calls"),
+            root.optJSONArray("functionCalls"),
+            root.optJSONArray("content"),
+            message?.optJSONArray("content"),
+            output?.optJSONArray("content")
+        )
+        if (arrays.isNotEmpty()) {
+            val calls = mutableListOf<ParsedToolCall>()
+            arrays.forEach { array ->
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    if (item.optString("type") == "tool_use") {
+                        calls += parseAnthropic(item, calls.size)
+                    } else if (item.has("functionCall")) {
+                        calls += parseGemini(item.optJSONObject("functionCall") ?: JSONObject(), calls.size)
+                    } else if (item.optString("type") == "function_call") {
+                        calls += parseGemini(item, calls.size)
+                    } else if (item.optString("type") == "function") {
+                        calls += parseGemini(item, calls.size)
+                    } else if (item.optString("type") == "text") {
+                        continue
+                    } else {
+                        calls += parseOne(item, calls.size)
+                    }
+                }
+            }
+            return calls
         }
+
+        val functionCall = root.optJSONObject("function_call")
+        if (functionCall != null) return listOf(parseGemini(functionCall, 0))
+        val geminiCall = root.optJSONObject("functionCall")
+        if (geminiCall != null) return listOf(parseGemini(geminiCall, 0))
+        if (root.optString("method") == "tools/call") return listOf(parseMcp(root, 0))
+        if (root.has("function") || root.has("name")) return listOf(parseOne(root, 0))
+        return emptyList()
+    }
+
+    private fun parseArray(array: JSONArray): List<ParsedToolCall> =
+        (0 until array.length()).map { index ->
+            val item = array.optJSONObject(index) ?: error("第 ${index + 1} 项必须是 JSON object。")
+            when {
+                item.optString("method") == "tools/call" -> parseMcp(item, index)
+                item.optString("type") == "tool_use" -> parseAnthropic(item, index)
+                item.has("functionCall") -> parseGemini(item.optJSONObject("functionCall") ?: JSONObject(), index)
+                else -> parseOne(item, index)
+            }
+        }
+
+    private fun parseOne(item: JSONObject, index: Int): ParsedToolCall {
+        if (item.optString("method") == "tools/call") return parseMcp(item, index)
         val function = item.optJSONObject("function")
         val name = function?.optString("name").orEmpty().ifBlank { item.optString("name") }
-        val args = function?.opt("arguments") ?: item.opt("arguments")
-        val argumentsJson = when (args) {
-            is JSONObject -> args.toString()
-            is String -> args.ifBlank { "{}" }.also { JSONObject(it) }
-            null -> "{}"
-            else -> error("第 ${index + 1} 项 arguments 必须是 JSON object 或 JSON 字符串。")
-        }
-        return ParsedToolCall(item.optString("id", "call-$index"), name, argumentsJson, index)
+        val args = function?.opt("arguments") ?: item.opt("arguments") ?: item.opt("input")
+        return ParsedToolCall(
+            item.optString("id", "call-$index"), name,
+            normalizeArguments(args, index), index
+        )
+    }
+
+    private fun parseMcp(item: JSONObject, index: Int): ParsedToolCall {
+        val params = item.optJSONObject("params") ?: error("第 ${index + 1} 项 MCP tools/call 缺少 params。")
+        return ParsedToolCall(
+            item.optString("id", "call-$index"), params.optString("name"),
+            normalizeArguments(params.opt("arguments"), index), index
+        )
+    }
+
+    private fun parseAnthropic(item: JSONObject, index: Int): ParsedToolCall =
+        ParsedToolCall(
+            item.optString("id", "call-$index"), item.optString("name"),
+            normalizeArguments(item.opt("input"), index), index
+        )
+
+    private fun parseGemini(item: JSONObject, index: Int): ParsedToolCall =
+        ParsedToolCall(
+            item.optString("id", "call-$index"), item.optString("name"),
+            normalizeArguments(item.opt("args") ?: item.opt("arguments"), index), index
+        )
+
+    private fun normalizeArguments(value: Any?, index: Int): String = when (value) {
+        is JSONObject -> value.toString()
+        is String -> value.ifBlank { "{}" }.also { JSONObject(it) }
+        null, JSONObject.NULL -> "{}"
+        else -> error("第 ${index + 1} 项 arguments/input 必须是 JSON object 或 JSON 字符串。")
     }
 }
