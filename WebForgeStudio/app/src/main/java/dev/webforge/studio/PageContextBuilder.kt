@@ -167,7 +167,7 @@ object PageContextBuilder {
         }
         safe = Regex("""(?is)<input\b[^>]*type\s*=\s*['"]password['"][^>]*>""").replace(safe, "[PASSWORD INPUT REDACTED]")
         safe = Regex("""(?is)<meta\b[^>]*(?:csrf|token|secret|password|auth)[^>]*>""").replace(safe, "[SENSITIVE META REDACTED]")
-        return redact(safe).take(2_097_152)
+        return redact(safe).take(PageSnapshotBounds.MAX_HTML_CHARS)
     }
 
     fun redact(value: String): String {
