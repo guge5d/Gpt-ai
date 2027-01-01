@@ -18,9 +18,9 @@ export function normalizeProjectPath(input: string): { path?: string; error?: st
   return { path };
 }
 export function assessOperation(op: ToolOperation): PolicyDecision {
+  if (LOCAL_ONLY_TOOLS.has(op.tool)) return { operationId: op.operation_id, risk: 'high', status: 'blocked', reasons: ['该能力仅供本地工作站内部调用，外部 AI 无权请求。'] };
   const schemaIssues = validateToolArguments(op);
   if (schemaIssues.length) return { operationId: op.operation_id, risk: 'high', status: 'blocked', reasons: schemaIssues.map(x => x.message) };
-  if (LOCAL_ONLY_TOOLS.has(op.tool)) return { operationId: op.operation_id, risk: 'high', status: 'blocked', reasons: ['该能力仅供本地工作站内部调用，外部 AI 无权请求。'] };
   const needsPath = MUTATION_TOOLS.has(op.tool) || op.tool === 'project.read_file';
   if (needsPath && typeof op.arguments.path !== 'string') return { operationId: op.operation_id, risk: 'high', status: 'blocked', reasons: ['文件操作缺少 path 参数。'] };
   const path = typeof op.arguments.path === 'string' ? normalizeProjectPath(op.arguments.path) : undefined;
