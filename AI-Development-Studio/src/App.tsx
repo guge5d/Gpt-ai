@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import BridgeConsole from './components/BridgeConsole';
+import FileSaveApproval from './components/FileSaveApproval';
 import Editor from '@monaco-editor/react';
 import { Activity, Bot, Braces, ChevronDown, Code2, Command, FileCode2, FolderOpen, GitBranch, LockKeyhole, MessageSquareText, Plus, Search, ShieldCheck, Sparkles, Terminal, Workflow } from 'lucide-react';
 
@@ -47,6 +48,7 @@ export default function App() {
   const [workspaceSession, setWorkspaceSession] = useState(0);
   const [language, setLanguage] = useState('JavaScript');
   const [code, setCode] = useState(sample);
+  const [loadedCode, setLoadedCode] = useState(sample);
   const [prompt, setPrompt] = useState('请先理解当前项目结构，提出实现计划。未经审批不要写入文件或执行命令。');
   const [showLanguages, setShowLanguages] = useState(false);
   const [showApproval, setShowApproval] = useState(true);
@@ -60,7 +62,7 @@ export default function App() {
     try {
       const selected = await invoke<ProjectSummary | null>('select_project_root');
       if (!selected) return;
-      setProjectName(selected.name); setFiles([]); setTreeTruncated(false); setActiveFile(''); setActiveFileHash(''); setFileFilter(''); setCode(sample); setLanguage('JavaScript'); setHostError('');
+      setProjectName(selected.name); setFiles([]); setTreeTruncated(false); setActiveFile(''); setActiveFileHash(''); setFileFilter(''); setCode(sample); setLoadedCode(sample); setLanguage('JavaScript'); setHostError('');
       setWorkspaceSession(value => value + 1);
       setHostStatus(await invoke<HostStatus>('get_host_status'));
       const tree = await invoke<ProjectTree>('list_project_files');
@@ -71,7 +73,7 @@ export default function App() {
     if (!path) return;
     try {
       const value = await invoke<ProjectFile>('read_project_file', { relativePath: path });
-      setCode(value.content); setActiveFile(path); setActiveFileHash(value.sha256); setLanguage(languageForPath(path)); setHostError('');
+      setCode(value.content); setLoadedCode(value.content); setActiveFile(path); setActiveFileHash(value.sha256); setLanguage(languageForPath(path)); setHostError('');
     } catch (error) { setHostError(String(error)); }
   };
   return <main className="shell">
@@ -96,14 +98,15 @@ export default function App() {
             {showLanguages&&<div className="language-menu">{languages.map(item=><button key={item} onClick={()=>{setLanguage(item);setShowLanguages(false)}}>{item}</button>)}</div>}
             {files.length > 0 && <div className="file-picker"><span><FolderOpen size={13}/>{files.filter(file=>file.kind==='file').length} 个可读文件{treeTruncated ? ' · 列表已截断' : ''} · 最多显示 300 项</span><input aria-label="筛选项目文件" value={fileFilter} onChange={event=>setFileFilter(event.target.value)} placeholder="筛选文件路径…"/><select value={activeFile} onChange={event=>void openFile(event.target.value)}><option value="">选择项目文件…</option>{files.filter(file=>file.kind==='file' && file.path.toLowerCase().includes(fileFilter.toLowerCase())).slice(0,300).map(file=><option key={file.path} value={file.path}>{file.path}</option>)}</select></div>}
             {hostError && <div className="host-error">{hostError}</div>}
-            <div className="monaco-wrap"><Editor height="360px" theme="vs-dark" language={monacoLanguages[language] ?? 'plaintext'} value={code} onChange={value=>setCode(value ?? '')} options={{ minimap:{enabled:false}, fontSize:12, lineHeight:21, padding:{top:14,bottom:14}, scrollBeyondLastLine:false, automaticLayout:true, roundedSelection:false, wordWrap:'on', tabSize:2, renderLineHighlight:'gutter', overviewRulerBorder:false, scrollbar:{verticalScrollbarSize:8,horizontalScrollbarSize:8} }} /></div><div className="editor-foot"><span>◉ 本地编辑缓冲区 · 尚未绑定真实项目</span><span>UTF-8　 Spaces: 2　 {language}　{code.split('\n').length} lines</span></div>
+            <div className="monaco-wrap"><Editor height="360px" theme="vs-dark" language={monacoLanguages[language] ?? 'plaintext'} value={code} onChange={value=>setCode(value ?? '')} options={{ minimap:{enabled:false}, fontSize:12, lineHeight:21, padding:{top:14,bottom:14}, scrollBeyondLastLine:false, automaticLayout:true, roundedSelection:false, wordWrap:'on', tabSize:2, renderLineHighlight:'gutter', overviewRulerBorder:false, scrollbar:{verticalScrollbarSize:8,horizontalScrollbarSize:8} }} /></div><div className="editor-foot"><span>◉ 本地编辑缓冲区 · 尚未绑定真实项目</span><span>UTF-8　 Spaces: 2　 {language}　{code.split('\n').length} lines</span></div>            {activeFile && code !== loadedCode && <FileSaveApproval key={activeFile} path={activeFile} content={code} diskHash={activeFileHash} projectId={hostStatus?.projectId ?? ''} revision={hostStatus?.revision ?? 0} onSaved={async (content, sha256) => { setCode(content); setLoadedCode(content); setActiveFileHash(sha256); const tree = await invoke<ProjectTree>('list_project_files'); setFiles(tree.entries); setTreeTruncated(tree.truncated); setHostStatus(await invoke<HostStatus>('get_host_status')); }} />}
+
           </article>
           <article className="panel assistant"><div className="panel-head"><div><Bot size={17}/>AI 工作台</div><small>PREVIEW</small></div>
             <div className="mode-tabs">{(['API 自动','人工中转','纯手动'] as Mode[]).map(item=><button key={item} className={mode===item?'chosen':''} onClick={()=>setMode(item)}>{item}</button>)}</div>
             <div className="ai-intro"><div className="ai-icon"><Sparkles size={18}/></div><div><b>{mode}模式</b><p>{mode==='人工中转'?'由你把提示词交给外部 AI，再将工具请求带回工作站。':mode==='API 自动'?'连接模型 API，由工作站编排任务并执行审批流程。':'使用编辑器、终端和项目工具手动完成开发。'}</p></div></div>
             <label className="field-label">给 AI 的任务指令</label><textarea rows={4} value={prompt} onChange={e=>setPrompt(e.target.value)}/>
             <div className="actions"><button className="secondary" onClick={()=>navigator.clipboard?.writeText(prompt)}><MessageSquareText size={14}/>复制提示词</button><button className="primary small" onClick={()=>setPrompt(prompt+'\n\n请输出符合工作站工具协议的 JSON 请求，不要直接输出 shell 脚本。')}><Sparkles size={14}/>生成工具请求规范</button></div>
-            <BridgeConsole key={workspaceSession} prompt={prompt} projectName={projectName} projectId={hostStatus?.projectId ?? ''} revision={hostStatus?.revision ?? 0} activeFile={activeFile} activeFileHash={activeFileHash} code={code} files={files.filter(file => file.kind === 'file').map(file => file.path)} onApplied={async (path, content, sha256) => { if (path === activeFile) { setCode(content); setActiveFileHash(sha256); } const tree = await invoke<ProjectTree>('list_project_files'); setFiles(tree.entries); setTreeTruncated(tree.truncated); setHostStatus(await invoke<HostStatus>('get_host_status')); }} />
+            <BridgeConsole key={workspaceSession} prompt={prompt} projectName={projectName} projectId={hostStatus?.projectId ?? ''} revision={hostStatus?.revision ?? 0} activeFile={activeFile} activeFileHash={activeFileHash} code={code} files={files.filter(file => file.kind === 'file').map(file => file.path)} onApplied={async (path, content, sha256) => { if (path === activeFile) { setCode(content); setLoadedCode(content); setActiveFileHash(sha256); } const tree = await invoke<ProjectTree>('list_project_files'); setFiles(tree.entries); setTreeTruncated(tree.truncated); setHostStatus(await invoke<HostStatus>('get_host_status')); }} />
           </article>
         </section>
         {showApproval&&<section className="approval panel"><div className="approval-icon"><ShieldCheck size={18}/></div><div><b>写入审批保护已就绪</b><p>AI 请求不会直接修改项目。工作站将在执行前展示文件 Diff、目标路径、风险等级与影响范围。</p></div><div className="policy"><small>默认策略</small><b>仅生成 Patch</b></div><button className="close" onClick={()=>setShowApproval(false)}>×</button></section>}
