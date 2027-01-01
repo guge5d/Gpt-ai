@@ -109,7 +109,7 @@ class LocalMcpServer(
                 if (index <= 0) null else line.substring(0, index).trim().lowercase() to line.substring(index + 1).trim()
             }.toMap()
             if (path != "/mcp") { respond(connection, 404, "Not Found"); return }
-            if (!validOrigin(headers["origin"])) { respond(connection, 403, "Forbidden"); return }
+            if (!validHost(headers["host"]) || !validOrigin(headers["origin"])) { respond(connection, 403, "Forbidden"); return }
             if (method == "OPTIONS") {
                 respond(connection, 204, "No Content", "", mapOf("Allow" to "POST, DELETE, OPTIONS"))
                 return
@@ -250,6 +250,12 @@ class LocalMcpServer(
     private fun authorized(header: String?): Boolean {
         val supplied = header?.takeIf { it.startsWith("Bearer ", true) }?.substringAfter(' ') ?: return false
         return MessageDigest.isEqual(supplied.toByteArray(), authToken.toByteArray())
+    }
+
+    private fun validHost(raw: String?): Boolean {
+        if (raw.isNullOrBlank()) return false
+        val host = if (raw.startsWith("[")) raw.substringAfter("[").substringBefore("]") else raw.substringBefore(":")
+        return host.lowercase() in setOf("localhost", "127.0.0.1", "::1")
     }
 
     private fun validOrigin(raw: String?): Boolean {
