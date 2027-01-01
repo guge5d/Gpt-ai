@@ -1,6 +1,8 @@
 package dev.apkworkbench
 
 import android.net.Uri
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -39,6 +41,13 @@ import dev.apkworkbench.runtime.engine.RuntimeCompatibility
 import dev.apkworkbench.runtime.importer.ApkImportInspector
 import dev.apkworkbench.runtime.session.SandboxSessionManager
 import dev.apkworkbench.runtime.store.StoredSandboxSession
+import dev.apkworkbench.runtime.report.UnifiedReportExporter
+import dev.apkworkbench.runtime.report.ExternalToolReport
+import dev.apkworkbench.runtime.mcp.McpLocalServer
+import dev.apkworkbench.agent.ParsedToolCall
+import dev.apkworkbench.AgentToolRegistry
+import org.json.JSONArray
+import java.io.FileOutputStream
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +58,10 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun WorkbenchScreen() {
+        var selectedPage by remember { mutableStateOf("analysis") }
+        var mcpEndpoint by remember { mutableStateOf<String?>(null) }
+        var mcpToken by remember { mutableStateOf<String?>(null) }
+        var mcpStatus by remember { mutableStateOf("MCP 服务尚未启动。") }
         var selectedName by remember { mutableStateOf("尚未打开 APK") }
         var sandboxStatus by remember { mutableStateOf("尚未创建分析会话。") }
         var sandboxSessions by remember { mutableStateOf<List<StoredSandboxSession>>(emptyList()) }
@@ -111,6 +124,24 @@ class MainActivity : ComponentActivity() {
         val usageCollector = remember { UsageStatsUsageCollector(applicationContext) }
         val networkStatsCollector = remember { NetworkStatsUsageCollector(applicationContext) }
         val runtimeEventDatabase = remember { RuntimeEventDatabase(applicationContext) }
+        val buildAgentContext: () -> AgentToolRegistry.Context = {
+            val active = activeSandboxConfig
+            AgentToolRegistry.Context(
+                fileName = selectedName, report = report, entries = entries, endpoints = endpoints,
+                runtimeSessions = runtimeEventDatabase.listSessions(),
+                runtimeEvents = active?.let { runtimeEventDatabase.listEvents(it.sessionId, 20000) }.orEmpty(),
+                activeSessionId = active?.sessionId
+            )
+        }
+        val mcpServer = remember {
+            McpLocalServer(
+                toolsProvider = { AgentToolRegistry.mcpToolsJson() },
+                callHandler = { name, args ->
+                    if (name == "run_apk_operation") JSONObject().put("ok", false).put("error", "Mutating tools are disabled on the MCP endpoint.")
+                    else AgentToolRegistry.execute(name, args.toString(), buildAgentContext())
+                }
+            )
+        }
         val usageEventSink = remember { DatabaseRuntimeEventSink(runtimeEventDatabase) }
         val updateCaptureSelection: (RuntimeCaptureSelection) -> Unit = { updated ->
             captureSelection = updated
@@ -118,8 +149,8 @@ class MainActivity : ComponentActivity() {
                 scope.launch { withContext(Dispatchers.IO) { runtimeEventDatabase.saveCaptureSelection(config.sessionId, updated) } }
             }
         }
-        DisposableEffect(usageCollector, networkStatsCollector) {
-            onDispose { usageCollector.stop(); networkStatsCollector.stop() }
+        DisposableEffect(usageCollector, networkStatsCollector, mcpServer) {
+            onDispose { usageCollector.stop(); networkStatsCollector.stop(); mcpServer.stop() }
         }
         val outputSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination: Uri? ->
             val source = pendingOutput
