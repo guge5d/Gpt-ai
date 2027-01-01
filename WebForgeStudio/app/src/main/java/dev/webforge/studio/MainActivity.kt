@@ -63,7 +63,8 @@ data class NetworkEntry(
     val durationMs: Int,
     val headers: String,
     val preview: String,
-    val failed: Boolean
+    val failed: Boolean,
+    val pageUrl: String = ""
 )
 
 class MainActivity : ComponentActivity() {
@@ -286,7 +287,8 @@ class MainActivity : ComponentActivity() {
                     durationMs = obj.optInt("duration").coerceAtLeast(0),
                     headers = obj.optString("headers").take(500),
                     preview = obj.optString("preview").take(900),
-                    failed = status >= 400 || (status == 0 && (kind.startsWith("FETCH") || kind.startsWith("XHR")))
+                    failed = status >= 400 || (status == 0 && (kind.startsWith("FETCH") || kind.startsWith("XHR"))),
+                    pageUrl = obj.optString("page").take(500)
                 ))
             }
         }
@@ -296,7 +298,7 @@ class MainActivity : ComponentActivity() {
                 val url = obj.optString("url").take(500)
                 val source = obj.optString("source", "runtime").take(40)
                 if (url.startsWith("https://", true) || url.startsWith("http://", true)) {
-                    networkSink(NetworkEntry("DISCOVERED", url, -1, 0, "", source, false))
+                    networkSink(NetworkEntry("DISCOVERED", url, -1, 0, "", source, false, obj.optString("page").take(500)))
                 }
             }
         }
@@ -369,13 +371,13 @@ class MainActivity : ComponentActivity() {
                           if(!window.__wfInstalled){
                             window.__wfInstalled=true; window.__wfRequests=window.__wfRequests||[];
                             const safe=(v)=>String(v||'').replace(/[\r\n]/g,' ').slice(0,500);
-                            const report=(kind,url,status,duration,headers,preview)=>{try{WebForgeBridge.network(JSON.stringify({kind,url:safe(url),status:Number(status)||0,duration:Math.max(0,Math.round(duration)),headers:safe(headers),preview:safe(preview)}))}catch(e){}};
+                            const report=(kind,url,status,duration,headers,preview)=>{try{WebForgeBridge.network(JSON.stringify({kind,url:safe(url),page:safe(location.href),status:Number(status)||0,duration:Math.max(0,Math.round(duration)),headers:safe(headers),preview:safe(preview)}))}catch(e){}};
                             const originalFetch=window.fetch;window.fetch=function(input,init){const raw=typeof input==='string'?input:(input&&input.url);let url='';try{url=new URL(raw,document.baseURI).href}catch(e){}if(url)discover(url,'fetch');const started=performance.now();return originalFetch.apply(this,arguments).then(response=>{let h='';try{['content-type','content-length','cache-control','last-modified'].forEach(k=>{const v=response.headers.get(k);if(v)h+=k+': '+v+'; '})}catch(e){}report('FETCH',url,response.status,performance.now()-started,h,'');return response},error=>{report('FETCH',url,0,performance.now()-started,'',error&&error.message);throw error})};
                             const originalOpen=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url){this.__wfMeta={method:method||'GET',url:(()=>{try{return new URL(url,document.baseURI).href}catch(e){return String(url)}})(),started:0};if(this.__wfMeta.url)discover(this.__wfMeta.url,'xhr');return originalOpen.apply(this,arguments)};
                             const originalSend=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.send=function(){const x=this;if(x.__wfMeta){x.__wfMeta.started=performance.now();x.addEventListener('loadend',function(){let h='';try{['content-type','content-length','cache-control','last-modified'].forEach(k=>{const v=x.getResponseHeader(k);if(v)h+=k+': '+v+'; '})}catch(e){}let preview='';try{if(typeof x.responseText==='string')preview=x.responseText.slice(0,240)}catch(e){}report('XHR '+x.__wfMeta.method,x.__wfMeta.url,x.status,performance.now()-x.__wfMeta.started,h,preview)},{once:true})}return originalSend.apply(this,arguments)};
                             // Runtime resource discovery: PerformanceObserver catches actual loads; DOM mutation scanning catches URLs before/while they load.
                             window.__wfRequests=window.__wfRequests||[];window.__wfSeen=window.__wfSeen||new Set(window.__wfRequests);
-                            const discover=(raw,source)=>{try{if(!raw)return;const u=new URL(String(raw).trim(),document.baseURI);if(u.protocol!=='http:'&&u.protocol!=='https:')return;u.hash='';const value=u.href;if(window.__wfSeen.has(value))return;while(window.__wfRequests.length>=2500){const removed=window.__wfRequests.shift();window.__wfSeen.delete(removed)}window.__wfSeen.add(value);window.__wfRequests.push(value);try{WebForgeBridge.resource(JSON.stringify({url:value,source:String(source||'runtime').slice(0,40)}))}catch(e){}}catch(e){}};
+                            const discover=(raw,source)=>{try{if(!raw)return;const u=new URL(String(raw).trim(),document.baseURI);if(u.protocol!=='http:'&&u.protocol!=='https:')return;u.hash='';const value=u.href;if(window.__wfSeen.has(value))return;while(window.__wfRequests.length>=2500){const removed=window.__wfRequests.shift();window.__wfSeen.delete(removed)}window.__wfSeen.add(value);window.__wfRequests.push(value);try{WebForgeBridge.resource(JSON.stringify({url:value,source:String(source||'runtime').slice(0,40),page:safe(location.href)}))}catch(e){}}catch(e){}};
                             const scanCss=(value,source)=>{const re=/url\(\s*(['\"]?)(.*?)\1\s*\)/ig;let m;while((m=re.exec(String(value||''))))discover(m[2],source)};
                             const scanNode=(node)=>{if(!node||node.nodeType!==1)return;const tag=(node.tagName||'').toLowerCase();const resourceTags=['img','script','iframe','frame','source','video','audio','track','embed','object','input'];if(resourceTags.includes(tag)){['src','poster','data'].forEach(a=>discover(node.getAttribute(a),'dom:'+tag));const ss=node.getAttribute('srcset');if(ss&&!/^\s*data:/i.test(ss))ss.split(',').forEach(part=>discover(part.trim().split(/\s+/)[0],'dom:srcset'))}if(tag==='link'){const rel=(node.getAttribute('rel')||'').toLowerCase();if(/stylesheet|preload|modulepreload|icon|manifest/.test(rel))discover(node.getAttribute('href'),'dom:link')}if(node.hasAttribute('style'))scanCss(node.getAttribute('style'),'dom:style');if(tag==='style')scanCss(node.textContent,'dom:style-block');};
                             const scanTree=(root)=>{if(!root)return;scanNode(root);if(root.querySelectorAll)Array.from(root.querySelectorAll('img,script,iframe,frame,source,video,audio,track,embed,object,input[src],link[href],[srcset],[poster],[data],[style],style')).slice(0,60).forEach(scanNode)};
@@ -614,7 +616,7 @@ class MainActivity : ComponentActivity() {
                 "FAILED" -> entry.failed
                 else -> true
             }
-            typeMatches && (networkSearch.isBlank() || entry.url.contains(networkSearch, true) || entry.kind.contains(networkSearch, true) || entry.status.toString().contains(networkSearch))
+            typeMatches && (networkSearch.isBlank() || entry.url.contains(networkSearch, true) || entry.pageUrl.contains(networkSearch, true) || entry.kind.contains(networkSearch, true) || entry.status.toString().contains(networkSearch))
         }.asReversed()
         LazyColumn(modifier.fillMaxWidth().padding(12.dp)) {
             item {
@@ -627,7 +629,7 @@ class MainActivity : ComponentActivity() {
                         "Elements" -> (listOf("URL: ${activeWebView()?.url ?: pageUrl}", "Title: ${activeWebView()?.title ?: pageTitle}", "选择器：$selectedElementSelector") + selectedElementLines + elementLines).joinToString("\n")
                         "Network" -> buildString {
                             appendLine("# Network (${filteredNetwork.size} 条匹配记录)")
-                            filteredNetwork.forEach { entry -> appendLine("${entry.kind} | ${entry.status} | ${entry.durationMs}ms | ${entry.url}"); if (entry.headers.isNotBlank()) appendLine("headers: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("preview: ${entry.preview}") }
+                            filteredNetwork.forEach { entry -> appendLine("${entry.kind} | ${entry.status} | ${entry.durationMs}ms | ${entry.url}"); if (entry.pageUrl.isNotBlank()) appendLine("page: ${entry.pageUrl}"); if (entry.headers.isNotBlank()) appendLine("headers: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("preview: ${entry.preview}") }
                             appendLine("\n# Native requests")
                             requestLines.forEach { appendLine(it) }
                         }
@@ -654,10 +656,11 @@ class MainActivity : ComponentActivity() {
                             Column(Modifier.padding(10.dp)) {
                                 Text("请求详情 · ${entry.kind} · ${if (entry.status < 0) "已发现" else entry.status.toString()} · ${entry.durationMs} ms", color = Color(0xFFB7C9FF))
                                 Text(entry.url, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                                if (entry.pageUrl.isNotBlank()) Text("来源页面：${entry.pageUrl}", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 if (entry.headers.isNotBlank()) Text("响应头：${entry.headers}", style = MaterialTheme.typography.bodySmall)
                                 if (entry.preview.isNotBlank()) Text("响应预览：${entry.preview}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { copyToClipboard("Network 请求详情", buildString { appendLine(entry.kind); appendLine("URL: ${entry.url}"); appendLine("状态: ${entry.status}"); appendLine("耗时: ${entry.durationMs} ms"); if (entry.headers.isNotBlank()) appendLine("响应头: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("响应预览: ${entry.preview}") }) }) { Text("复制详情") }
+                                    TextButton(onClick = { copyToClipboard("Network 请求详情", buildString { appendLine(entry.kind); appendLine("URL: ${entry.url}"); if (entry.pageUrl.isNotBlank()) appendLine("来源页面: ${entry.pageUrl}"); appendLine("状态: ${entry.status}"); appendLine("耗时: ${entry.durationMs} ms"); if (entry.headers.isNotBlank()) appendLine("响应头: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("响应预览: ${entry.preview}") }) }) { Text("复制详情") }
                                     TextButton(onClick = { selectedNetworkEntry = null }) { Text("收起详情") }
                                 }
                             }
@@ -669,6 +672,7 @@ class MainActivity : ComponentActivity() {
                             Column(Modifier.fillMaxWidth()) {
                                 Text("${entry.kind}  ${if (entry.status < 0) "已发现" else entry.status.toString()}  ${entry.durationMs} ms", color = if (entry.failed) Color(0xFFFF9A9A) else Color(0xFFE1E4EF))
                                 Text(entry.url, color = Color.LightGray, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                if (entry.pageUrl.isNotBlank()) Text("来自：${entry.pageUrl}", color = Color(0xFF9DA8BB), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                             }
                         }
                         Divider(color = Color.DarkGray)
