@@ -92,7 +92,7 @@ data class PageCapabilityReport(
         }.getOrNull()
 
         fun analyze(html: String, pageUrl: String, effectiveOrigin: String? = null): PageCapabilityReport {
-            val base = originOf(pageUrl)
+            val base = originOf(effectiveOrigin ?: pageUrl)
             var inlineScripts = 0
             var externalScripts = 0
             scriptTagPattern.findAll(html).forEach { match ->
