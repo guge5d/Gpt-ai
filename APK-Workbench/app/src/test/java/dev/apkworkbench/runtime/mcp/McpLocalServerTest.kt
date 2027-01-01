@@ -10,7 +10,7 @@ class McpLocalServerTest {
     private fun request(endpoint: McpServerEndpoint, token: String, body: String): String {
         Socket(endpoint.host, endpoint.port).use { socket ->
             val bytes = body.toByteArray(Charsets.UTF_8)
-            val headers = "POST /mcp HTTP/1.1\r\nHost: ${endpoint.host}\r\nAuthorization: Bearer $token\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+            val headers = "POST /mcp HTTP/1.1\r\nHost: ${endpoint.host}\r\nAuthorization: Bearer $token\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
             socket.getOutputStream().apply { write(headers.toByteArray(Charsets.US_ASCII)); write(bytes); flush() }
             return socket.getInputStream().readBytes().toString(Charsets.UTF_8)
         }
@@ -42,6 +42,31 @@ class McpLocalServerTest {
             val response = request(endpoint, "wrong-token",
                 """{"jsonrpc":"2.0","id":1,"method":"ping"}""")
             assertTrue(response.contains("401 Unauthorized"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun rejectsUnsupportedProtocolVersion() {
+        val server = McpLocalServer({ JSONArray() }, { _, _ -> JSONObject() })
+        val endpoint = server.start()
+        try {
+            val response = request(endpoint, endpoint.bearerToken,
+                """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1900-01-01"}}""")
+            assertTrue(response.contains("Unsupported protocol version"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun rejectsNonJsonRpcRequests() {
+        val server = McpLocalServer({ JSONArray() }, { _, _ -> JSONObject() })
+        val endpoint = server.start()
+        try {
+            val response = request(endpoint, endpoint.bearerToken,
+                """{"id":1,"method":"ping"}""")
+            assertTrue(response.contains("400 Bad Request"))
+            assertTrue(response.contains("jsonrpc must be 2.0"))
         } finally {
             server.stop()
         }
