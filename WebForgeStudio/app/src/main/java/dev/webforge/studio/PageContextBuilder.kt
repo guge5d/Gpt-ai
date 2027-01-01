@@ -158,9 +158,9 @@ object PageContextBuilder {
 
     fun redact(value: String): String {
         var output = value
-        output = Regex("""(?i)(authorization\s*[:=]\s*(?:bearer\s+)?)[^\s,;]+""").replace(output) { it.groupValues[1] + "[REDACTED]" }
+        output = Regex("""(?i)(authorization\s*[:=]\s*)[^,\r\n]+""").replace(output) { it.groupValues[1] + "[REDACTED]" }
         output = Regex("""(?im)((?:cookie|set-cookie)\s*[:=]\s*)[^\r\n]+""").replace(output) { it.groupValues[1] + "[REDACTED]" }
-        output = Regex("""(?i)(password|passwd|token|secret|api[_-]?key|access[_-]?(?:key|token)|refresh[_-]?token|client[_-]?secret|sessionid|jwt)(\s*[:=]\s*)[^\s,;]+""").replace(output) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
+        output = Regex("""(?i)(password|passwd|token|secret|key|api[_-]?key|access[_-]?(?:key|token)|refresh[_-]?token|client[_-]?secret|sessionid|jwt)(\s*[:=]\s*)[^\s,;]+""").replace(output) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
         output = Regex("""(?i)(https?://[^\s?#]+\?[^\s#]*)""").replace(output) { match -> safeUrl(match.value) }
         return output
     }
