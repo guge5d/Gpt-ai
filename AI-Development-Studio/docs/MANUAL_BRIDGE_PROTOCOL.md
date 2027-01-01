@@ -32,7 +32,7 @@ The bridge transports structured requests between an external AI and the local w
 - project.inspect, project.search, project.read_file
 - git.status, git.diff
 - language.detect, language.diagnostics
-- file.propose_create, file.propose_update, file.propose_delete, file.diff
+- file.propose_create, file.propose_update, file.diff
 - build.propose, test.propose
 
 ## Local-host-only capabilities
