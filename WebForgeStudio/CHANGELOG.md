@@ -2,7 +2,7 @@
 
 ## 1.6.0
 - Add per-Origin site controls for JavaScript, CSS, image loading, third-party resources, popups, DOM Storage, third-party cookies and media autoplay; keep sensitive permissions denied and mixed content blocked.
-- Add bounded static page capability assessment for scripts, styles, forms, frames, third-party origins, WebSocket/WebAssembly/Service Worker/Worker, DOM Storage/IndexedDB, WebRTC/WebGL, BroadcastChannel, clipboard, geolocation/media/notification/payment APIs, download links, eval/Function and sensitive permission/device API indicators.
+- Add bounded static page capability assessment for scripts, styles, forms, frames, third-party origins, WebSocket/WebAssembly/Service Worker/Worker, DOM Storage/IndexedDB, WebRTC/WebGL, BroadcastChannel, clipboard, geolocation/media/notification/payment, Bluetooth/USB/NFC and file-picker APIs, download links, eval/Function and sensitive permission/device API indicators.
 - Add a shared, redacted page-context JSON schema combining bounded DOM serialization, site policy, capability findings, Network, Console, selected DOM and archive context; serialization is capped at 2 MiB / 100,000 nodes without materializing full `outerHTML` and reports truncation.
 - Add AI-generated tool-request input with strict read-only allowlist validation, user-confirmed batch execution, 256 KiB input and 2 MiB output limits.
 - Add user-started loopback MCP Streamable HTTP service with authenticated read-only tools, resources and preconfigured review prompts; no LAN/public binding and no arbitrary code execution.
