@@ -275,8 +275,8 @@ class LocalMcpServer(
     private fun toolDefinitions() = JSONArray()
         .put(tool("get_page_context", "Read the current redacted page JSON context.", JSONObject().put("type", "object").put("properties", JSONObject()).put("additionalProperties", false)))
         .put(tool("get_page_capabilities", "Read bounded static capability analysis for the current page.", JSONObject().put("type", "object").put("properties", JSONObject()).put("additionalProperties", false)))
-        .put(tool("get_network_events", "Read recent redacted network metadata. Optional limit 1..500.", JSONObject().put("type", "object").put("properties", JSONObject().put("limit", JSONObject().put("type", "integer").put("minimum", 1).put("maximum", 500)))))
-        .put(tool("get_console_logs", "Read recent redacted console messages. Optional limit 1..500.", JSONObject().put("type", "object").put("properties", JSONObject().put("limit", JSONObject().put("type", "integer").put("minimum", 1).put("maximum", 500)))))
+        .put(tool("get_network_events", "Read recent redacted network metadata. Optional limit 1..500.", JSONObject().put("type", "object").put("properties", JSONObject().put("limit", JSONObject().put("type", "integer").put("minimum", 1).put("maximum", 100)))))
+        .put(tool("get_console_logs", "Read recent redacted console messages. Optional limit 1..500.", JSONObject().put("type", "object").put("properties", JSONObject().put("limit", JSONObject().put("type", "integer").put("minimum", 1).put("maximum", 100)))))
         .put(tool("get_archive_history", "Read recent archive task and history metadata. Optional limit 1..100.", JSONObject().put("type", "object").put("properties", JSONObject().put("limit", JSONObject().put("type", "integer").put("minimum", 1).put("maximum", 100)))))
 
     private fun tool(name: String, description: String, schema: JSONObject) =
