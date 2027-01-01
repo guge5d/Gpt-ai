@@ -27,6 +27,7 @@ fun ReportMcpWorkbench(
     eventTotalCount: Long,
     sessions: List<StoredSandboxSession>,
     batchHistory: List<StoredToolBatch>,
+    batchHistoryReady: Boolean,
     activeSessionId: String?,
     mcpEndpoint: String?,
     mcpToken: String?,
@@ -119,7 +120,11 @@ fun ReportMcpWorkbench(
                     Text("批量调用历史 · 本地持久化", style = MaterialTheme.typography.titleMedium)
                     OutlinedButton(onClick = onRefreshBatchHistory) { Text("刷新") }
                 }
-                Text("每条调用的参数、执行状态和结果会逐项保存。应用意外退出后，未完成项保留为待恢复状态；不会在启动时自动执行。", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (batchHistoryReady) "每条调用的参数、执行状态和结果会逐项保存。应用意外退出后，未完成项保留为待恢复状态；不会在启动时自动执行。"
+                    else "正在检查并恢复上次未完成的批次状态…",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 if (batchHistory.isEmpty()) Text("暂无批量调用记录。", style = MaterialTheme.typography.bodySmall)
                 batchHistory.forEach { batch ->
                     Card(Modifier.fillMaxWidth()) {
@@ -139,7 +144,7 @@ fun ReportMcpWorkbench(
                                             onRefreshBatchHistory()
                                         }
                                     }
-                                }, enabled = !executing) { Text("恢复未完成 / 重试失败项") }
+                                }, enabled = batchHistoryReady && !executing) { Text("恢复未完成 / 重试失败项") }
                             }
                         }
                     }
@@ -207,7 +212,7 @@ fun ReportMcpWorkbench(
                             reviewed = false
                         }
                     }
-                }, enabled = parsedCalls.isNotEmpty() && unsupportedCalls.isEmpty() && reviewed && !executing) {
+                }, enabled = batchHistoryReady && parsedCalls.isNotEmpty() && unsupportedCalls.isEmpty() && reviewed && !executing) {
                     Text(if (executing) "执行中…" else "执行已审核的批量请求")
                 }
                 if (executionResult.isNotBlank()) {
