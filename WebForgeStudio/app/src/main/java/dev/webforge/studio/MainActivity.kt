@@ -915,20 +915,21 @@ class MainActivity : ComponentActivity() {
     @Composable private fun SitePolicyPanel(modifier: Modifier = Modifier) {
         val target = activeWebView()
         val url = target?.url ?: pageUrl
+        val canApply = SiteOrigin.fromUrl(url) != null
         val report = PageCapabilityAnalyzer.analyze(sourceLines.joinToString("\n"), url)
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             Text("站点权限与网页能力", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
             Text(currentSiteOrigin.ifBlank { SiteOrigin.fromUrl(url) ?: "当前页面不是 HTTP(S) 来源" }, color = Color.LightGray)
             Text("以下策略按站点 Origin 单独保存，不会自动放宽其他网站的权限。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
-            SitePolicyToggle("允许 JavaScript", "关闭后脚本和依赖脚本的交互可能失效；修改后建议重新加载。", sitePolicy.javaScriptEnabled) { updateCurrentSitePolicy(sitePolicy.copy(javaScriptEnabled = it)) }
-            SitePolicyToggle("允许 CSS 样式", "关闭后页面样式表、内联样式和动态新增样式会被禁用。", sitePolicy.cssEnabled) { updateCurrentSitePolicy(sitePolicy.copy(cssEnabled = it)) }
-            SitePolicyToggle("自动加载图片", "关闭可减少图片流量和页面绘制负担。", sitePolicy.imagesEnabled) { updateCurrentSitePolicy(sitePolicy.copy(imagesEnabled = it)) }
-            SitePolicyToggle("允许第三方来源资源", "关闭会拦截跨 Origin 的 HTTP(S) 子资源；可能影响 CDN、登录、视频和字体。", sitePolicy.thirdPartyResourcesEnabled) { updateCurrentSitePolicy(sitePolicy.copy(thirdPartyResourcesEnabled = it)) }
-            SitePolicyToggle("允许弹出窗口", "仅允许带用户手势的弹窗；默认关闭。", sitePolicy.popupsEnabled) { updateCurrentSitePolicy(sitePolicy.copy(popupsEnabled = it)) }
-            SitePolicyToggle("允许 DOM Storage", "控制网页 localStorage/sessionStorage 等 DOM 存储能力。", sitePolicy.domStorageEnabled) { updateCurrentSitePolicy(sitePolicy.copy(domStorageEnabled = it)) }
-            SitePolicyToggle("允许第三方 Cookie", "默认关闭；关闭可能影响跨站登录、支付和嵌入式内容。", sitePolicy.thirdPartyCookiesEnabled) { updateCurrentSitePolicy(sitePolicy.copy(thirdPartyCookiesEnabled = it)) }
-            SitePolicyToggle("媒体播放需要用户手势", "开启可阻止页面自动播放媒体；默认开启。", sitePolicy.mediaPlaybackRequiresUserGesture) { updateCurrentSitePolicy(sitePolicy.copy(mediaPlaybackRequiresUserGesture = it)) }
+            SitePolicyToggle("允许 JavaScript", "关闭后脚本和依赖脚本的交互可能失效；修改后建议重新加载。", sitePolicy.javaScriptEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(javaScriptEnabled = it)) }
+            SitePolicyToggle("允许 CSS 样式", "关闭后页面样式表、内联样式和动态新增样式会被禁用。", sitePolicy.cssEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(cssEnabled = it)) }
+            SitePolicyToggle("自动加载图片", "关闭可减少图片流量和页面绘制负担。", sitePolicy.imagesEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(imagesEnabled = it)) }
+            SitePolicyToggle("允许第三方来源资源", "关闭会拦截跨 Origin 的 HTTP(S) 子资源；可能影响 CDN、登录、视频和字体。", sitePolicy.thirdPartyResourcesEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(thirdPartyResourcesEnabled = it)) }
+            SitePolicyToggle("允许弹出窗口", "仅允许带用户手势的弹窗；默认关闭。", sitePolicy.popupsEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(popupsEnabled = it)) }
+            SitePolicyToggle("允许 DOM Storage", "控制网页 localStorage/sessionStorage 等 DOM 存储能力。", sitePolicy.domStorageEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(domStorageEnabled = it)) }
+            SitePolicyToggle("允许第三方 Cookie", "默认关闭；关闭可能影响跨站登录、支付和嵌入式内容。", sitePolicy.thirdPartyCookiesEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(thirdPartyCookiesEnabled = it)) }
+            SitePolicyToggle("媒体播放需要用户手势", "开启可阻止页面自动播放媒体；默认开启。", sitePolicy.mediaPlaybackRequiresUserGesture, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(mediaPlaybackRequiresUserGesture = it)) }
             Text("摄像头、麦克风和地理位置请求：当前统一拒绝，不因网页脚本提示而自动授权。文件访问、内容访问和混合内容也保持禁用/阻断。", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { refreshPageDiagnostics(target) }) { Text("重新分析页面") }
@@ -948,13 +949,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun SitePolicyToggle(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    @Composable private fun SitePolicyToggle(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, color = Color(0xFFE8ECF5))
                 Text(detail, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             }
-            Checkbox(checked = checked, onCheckedChange = onChange)
+            Checkbox(checked = checked, onCheckedChange = onChange, enabled = enabled)
         }
         Divider(color = Color(0xFF303543))
     }
