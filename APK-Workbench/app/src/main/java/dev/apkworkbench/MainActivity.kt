@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
@@ -124,6 +125,7 @@ class MainActivity : ComponentActivity() {
         )
         val endpointStatus = remember { mutableStateMapOf<String, String>() }
         val scope = rememberCoroutineScope()
+        val pageStateHolder = rememberSaveableStateHolder()
         val usageCollector = remember { UsageStatsUsageCollector(applicationContext) }
         val networkStatsCollector = remember { NetworkStatsUsageCollector(applicationContext) }
         val runtimeEventDatabase = remember { RuntimeEventDatabase(applicationContext) }
@@ -307,6 +309,7 @@ class MainActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (selectedPage == "report_mcp") {
+                    pageStateHolder.SaveableStateProvider("report_mcp") {
                     ReportMcpWorkbench(
                         selectedName = selectedName,
                         staticReport = report,
@@ -392,6 +395,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     )
+                    }
                 } else {
                     Text("离线 Android 应用与游戏资源分析器", style = MaterialTheme.typography.titleMedium)
                 Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("打开文件") }
