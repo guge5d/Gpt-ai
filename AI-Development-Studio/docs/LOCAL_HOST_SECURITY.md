@@ -3,10 +3,10 @@
 The Tauri 2 host is the authority for project access and file mutations. The browser UI and external AI are untrusted clients.
 
 ## Current host capabilities
-- Native folder selection uses the OS folder picker; the canonical root is stored in Rust-managed state and is never returned to the frontend.
+- Native folder selection uses the OS folder picker; the canonical root and a fresh project-session ID are stored in Rust-managed state. The absolute path is never returned to the frontend.\n- The host exposes a monotonically increasing in-session revision; every successful file write increments it. Bridge batches must match the active project ID and revision.
 - list_project_files returns relative paths only, skips symlinks and protected folders, caps traversal depth and reports truncation.
 - read_project_file accepts project-relative paths, canonicalizes the target, verifies it remains inside the canonical root, blocks protected paths and caps reads at 2 MiB.
-- propose_file_write stores an in-memory proposal bound to the project-relative path, original bytes, proposed bytes, reason and a 10-minute expiry.
+- read_project_file returns the text content and SHA-256. Update proposals must echo the exact SHA-256 supplied with the editor context; the host recomputes it before accepting the proposal.\n- propose_file_write stores an in-memory proposal bound to the project root, project-session ID, project-relative path, original bytes, proposed bytes, reason and a 10-minute expiry.
 - Proposal generation rejects symlinks, out-of-root parents, protected paths, binary files, files over 2 MiB and duplicate pending proposals for the same path.
 - apply_file_proposal rechecks the project root and original bytes before and after a native OS Yes/No confirmation. It writes through a temporary file and atomic persist; updates first save the original bytes under the app data snapshots directory and preserve existing file permissions.
 - Pending proposals are capped at 20 and disappear when the desktop process exits.
