@@ -260,12 +260,12 @@ class LocalMcpServerTest {
         assertTrue(server.start())
         try {
             val invalidContentType = postWithExtraHeaders(
-                server, initializeRequest(1), "Content-Type: application/jsonp\\r\\n"
+                server, initializeRequest(1), "Content-Type: application/jsonp\r\n"
             )
             assertEquals(415, invalidContentType.status)
 
             val invalidAccept = postWithExtraHeaders(
-                server, initializeRequest(2), "Accept: application/jsonp, text/event-streaming\\r\\n"
+                server, initializeRequest(2), "Accept: application/jsonp, text/event-streaming\r\n"
             )
             assertEquals(406, invalidAccept.status)
         } finally {
