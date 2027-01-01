@@ -131,8 +131,22 @@ class MainActivity : ComponentActivity() {
             AgentToolRegistry.Context(
                 fileName = selectedName, report = report, entries = entries, endpoints = endpoints,
                 runtimeSessions = runtimeEventDatabase.listSessions(),
-                runtimeEvents = active?.let { runtimeEventDatabase.listEvents(it.sessionId, 20000) }.orEmpty(),
-                activeSessionId = active?.sessionId
+                runtimeEvents = emptyList(),
+                activeSessionId = active?.sessionId,
+                runtimeEventSequence = active?.let { config ->
+                    {
+                        sequence {
+                            var offset = 0
+                            while (true) {
+                                val page = runtimeEventDatabase.listEvents(config.sessionId, 2000, offset)
+                                if (page.isEmpty()) break
+                                yieldAll(page)
+                                offset += page.size
+                            }
+                        }
+                    }
+                },
+                runtimeEventCount = active?.let { runtimeEventDatabase.countEvents(it.sessionId) } ?: 0L
             )
         }
         val mcpServer = remember {
@@ -280,6 +294,7 @@ class MainActivity : ComponentActivity() {
                         entries = entries,
                         endpoints = endpoints,
                         runtimeEvents = reportEvents,
+                        eventTotalCount = activeSandboxConfig?.let { runtimeEventDatabase.countEvents(it.sessionId) } ?: reportEvents.size.toLong(),
                         sessions = sandboxSessions,
                         activeSessionId = activeSandboxConfig?.sessionId,
                         mcpEndpoint = mcpEndpoint,
@@ -390,6 +405,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         val createdConfig = result.getOrNull()?.first?.config
                                         if (createdConfig != null) {
+                                            currentArtifactSha = createdConfig.target.apkSha256
                                             val detectedProfile = result.getOrNull()?.second
                                             apkProfile = withContext(Dispatchers.IO) {
                                                 detectedProfile?.let { runtimeEventDatabase.saveApkCapabilityProfile(createdConfig.target.apkSha256, it) }
