@@ -13,6 +13,8 @@ import dev.apkworkbench.agent.ToolCallBatchParser
 import dev.apkworkbench.runtime.model.RuntimeEvent
 import dev.apkworkbench.runtime.report.SmartEventAggregator
 import dev.apkworkbench.runtime.store.StoredSandboxSession
+import kotlinx.coroutines.launch
+import org.json.JSONArray
 
 @Composable
 fun ReportMcpWorkbench(
@@ -38,15 +40,23 @@ fun ReportMcpWorkbench(
     var otherReport by rememberSaveable { mutableStateOf("") }
     var rawEventsIncluded by rememberSaveable { mutableStateOf(true) }
     var toolRequest by rememberSaveable { mutableStateOf("") }
-    var parseMessage by rememberSaveable { mutableStateOf("粘贴 AI 生成的 OpenAI tool_calls 或 MCP tools/call JSON。") }
+    var parseMessage by rememberSaveable { mutableStateOf("粘贴 AI 返回的 OpenAI、Anthropic、Gemini 或 MCP 工具调用 JSON。") }
     var parsedCalls by remember { mutableStateOf<List<ParsedToolCall>>(emptyList()) }
     var executionResult by rememberSaveable { mutableStateOf("") }
     var executing by rememberSaveable { mutableStateOf(false) }
+    var reviewed by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val groups = remember(runtimeEvents) { SmartEventAggregator.aggregate(runtimeEvents) }
+    val readOnlyToolNames = remember(toolSchemaJson) {
+        runCatching {
+            val array = JSONArray(toolSchemaJson)
+            (0 until array.length()).mapNotNull { array.optJSONObject(it)?.optString("name")?.takeIf(String::isNotBlank) }.toSet()
+        }.getOrDefault(emptySet())
+    }
+    val unsupportedCalls = parsedCalls.filter { it.name !in readOnlyToolNames }
     val prompt = """你是 APK Workbench 的分析助手。请先通过可用工具读取当前 APK 静态分析摘要和动态事件摘要；需要历史会话时先调用 list_runtime_sessions，再将 session_id 传给 get_runtime_event_summary 和 list_runtime_events；大量数据必须分页，不要一次请求全部事件。
 对重复操作按完整参数判断：参数不同必须分开报告；不要把静态发现写成动态实测，不要把 PCAP/UID 统计/离线 Logcat 自动归因到目标进程。
-如需调用工具，请只输出合法 JSON，格式为 OpenAI-compatible {"tool_calls":[{"id":"call-1","type":"function","function":{"name":"工具名","arguments":"{\"limit\":50}"}}]}。不要执行破坏性操作，不要猜测工具不存在的字段。对每条证据保留时间、来源、置信度和覆盖范围。"""
+如需调用工具，请只输出合法 JSON，格式为 OpenAI-compatible {"tool_calls":[{"id":"call-1","type":"function","function":{"name":"工具名","arguments":"{\"limit\":50}"}}]}。也可输出 Anthropic tool_use、Gemini functionCalls 或 MCP tools/call JSON。只调用 tools/list 中明确存在的只读工具，不要执行破坏性操作，不要猜测工具不存在的字段。对每条证据保留时间、来源、置信度和覆盖范围。"""
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("报告与 MCP 工作台", style = MaterialTheme.typography.titleLarge)
@@ -56,7 +66,7 @@ fun ReportMcpWorkbench(
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("智能报告压缩", style = MaterialTheme.typography.titleMedium)
                 Text("APK：$selectedName · 会话：${activeSessionId ?: "未选择"}")
-                Text("静态报告：${staticReport.length} 字符 · 条目：${entries.size} · 端点：${endpoints.size} · 动态原始事件：${eventTotalCount} · 当前预览：${runtimeEvents.size} 条 / ${groups.size} 组")
+                Text("静态报告：${staticReport.length} 字符 · 条目：${entries.size} · 端点：${endpoints.size} · 动态原始事件：$eventTotalCount · 当前预览：${runtimeEvents.size} 条 / ${groups.size} 组")
                 Text("规则：同会话、同类别、同操作、同主体、同进程/线程、同采集器、同覆盖/置信度、完整参数完全相同，且相邻时间间隔不超过 1000ms 才合并。参数只要不同就分组；时间范围和原始事件 ID 保留。", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onExport("md", rawEventsIncluded, otherReportName, otherReport) }) { Text("导出 Markdown") }
@@ -102,7 +112,7 @@ fun ReportMcpWorkbench(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("AI 中间人 · 批量工具调用", style = MaterialTheme.typography.titleMedium)
-                Text("把 AI 返回的工具调用 JSON 粘贴到输入框。解析后先检查工具名和参数，再由你主动执行；每批最多 100 条。", style = MaterialTheme.typography.bodySmall)
+                Text("粘贴外部 AI 返回的工具调用 JSON。支持 OpenAI、Chat Completions、Anthropic tool_use、Gemini functionCalls、MCP tools/call 和 fenced JSON。解析与执行分离；执行前会按当前 MCP 只读工具清单逐项校验。", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value = toolRequest, onValueChange = { toolRequest = it },
                     label = { Text("AI 生成的批量工具调用 JSON") }, modifier = Modifier.fillMaxWidth(), minLines = 5)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,10 +120,12 @@ fun ReportMcpWorkbench(
                         try {
                             val parsed = ToolCallBatchParser.parse(toolRequest)
                             parsedCalls = parsed.calls
-                            parseMessage = "解析成功：${parsed.format} · ${parsed.calls.size} 条调用。"
+                            reviewed = false
                             executionResult = ""
+                            parseMessage = "解析成功：${parsed.format} · ${parsed.calls.size} 条调用。请检查每项工具名称和参数。"
                         } catch (e: Exception) {
                             parsedCalls = emptyList()
+                            reviewed = false
                             parseMessage = "解析失败：${e.message ?: e.javaClass.simpleName}"
                         }
                     }) { Text("解析请求") }
@@ -122,15 +134,36 @@ fun ReportMcpWorkbench(
                 }
                 Text(parseMessage, style = MaterialTheme.typography.bodySmall)
                 parsedCalls.forEachIndexed { index, call ->
-                    Text("${index + 1}. ${call.name} · id=${call.id}\n${call.argumentsJson}", style = MaterialTheme.typography.bodySmall)
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(8.dp)) {
+                            Text("${index + 1}. ${call.name} · id=${call.id}", style = MaterialTheme.typography.titleSmall)
+                            Text(call.argumentsJson, style = MaterialTheme.typography.bodySmall)
+                            if (call.name in unsupportedCalls.map { it.name }) {
+                                Text("不在当前 MCP 只读工具清单中，禁止执行。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                if (unsupportedCalls.isNotEmpty()) {
+                    Text("发现 ${unsupportedCalls.size} 项不允许或未知的工具调用：${unsupportedCalls.joinToString { it.name }}。请让 AI 重新生成，或删除这些调用。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = reviewed, onCheckedChange = { reviewed = it }, enabled = parsedCalls.isNotEmpty() && unsupportedCalls.isEmpty() && !executing)
+                    Text("我已核对全部工具名称、参数和读取范围，确认执行这批只读请求。", style = MaterialTheme.typography.bodySmall)
                 }
                 Button(onClick = {
                     executing = true
                     scope.launch {
-                        executionResult = onExecuteBatch(parsedCalls)
-                        executing = false
+                        try {
+                            executionResult = onExecuteBatch(parsedCalls)
+                        } catch (e: Exception) {
+                            executionResult = "批量执行中断：${e.message ?: e.javaClass.simpleName}"
+                        } finally {
+                            executing = false
+                            reviewed = false
+                        }
                     }
-                }, enabled = parsedCalls.isNotEmpty() && !executing) {
+                }, enabled = parsedCalls.isNotEmpty() && unsupportedCalls.isEmpty() && reviewed && !executing) {
                     Text(if (executing) "执行中…" else "执行已审核的批量请求")
                 }
                 if (executionResult.isNotBlank()) {
