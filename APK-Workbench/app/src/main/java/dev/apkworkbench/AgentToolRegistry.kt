@@ -194,16 +194,20 @@ object AgentToolRegistry {
                     JSONObject().put("ok", true).put("sessionId", sessionId)
                         .put("rawEventCount", total)
                         .put("offset", offset).put("limit", limit)
+                        .put("nextOffset", offset + groups.size).put("hasMore", groups.size == limit)
                         .put("items", JSONArray().apply {
                             groups.forEach { group ->
                                 val e = group.representative
                                 put(JSONObject().put("count", group.count)
                                     .put("firstTimestampEpochMs", group.firstTimestampEpochMs)
                                     .put("lastTimestampEpochMs", group.lastTimestampEpochMs)
+                                    .put("durationMs", group.durationMs)
                                     .put("eventIds", JSONArray(group.eventIds)).put("eventIdsTruncated", group.eventIdsTruncated)
                                     .put("category", e.category.name).put("action", e.action)
+                                    .put("packageName", e.packageName).put("processId", e.processId).put("threadId", e.threadId)
                                     .put("subject", e.subject).put("attributes", JSONObject().apply { e.attributes.forEach { (k, v) -> put(k, v) } })
-                                    .put("collector", e.collector).put("coverage", e.coverage.name).put("confidence", e.confidence.name))
+                                    .put("collector", e.collector).put("coverage", e.coverage.name).put("confidence", e.confidence.name)
+                                    .put("note", e.note))
                             }
                         })
                 }
