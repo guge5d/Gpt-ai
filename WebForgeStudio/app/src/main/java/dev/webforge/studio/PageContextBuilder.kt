@@ -24,7 +24,7 @@ data class PageContextInput(
 )
 
 object PageContextBuilder {
-    private val sensitiveQueryKeys = setOf("token", "access_token", "accesstoken", "refresh_token", "refreshtoken", "key", "api_key", "apikey", "secret", "client_secret", "password", "signature", "sig", "auth", "authorization", "session", "sessionid", "jwt", "code", "email", "phone", "mobile", "username", "user", "account", "uid", "id_token", "idtoken")
+    private val sensitiveQueryKeys = setOf("token", "access_token", "accesstoken", "refresh_token", "refreshtoken", "key", "api_key", "apikey", "secret", "client_secret", "password", "signature", "sig", "auth", "authorization", "session", "sessionid", "session_id", "jwt", "code", "email", "phone", "phone_number", "mobile", "mobile_number", "username", "user", "user_id", "account", "account_id", "uid", "csrf", "csrf_token", "xsrf", "xsrf_token", "address", "dob", "birthdate", "id_token", "idtoken")
 
     fun build(input: PageContextInput): JSONObject = build(
         url = input.url,
@@ -175,7 +175,7 @@ object PageContextBuilder {
         var output = value
         output = Regex("""(?i)(authorization\s*[:=]\s*)[^,\r\n]+""").replace(output) { it.groupValues[1] + "[REDACTED]" }
         output = Regex("""(?im)((?:cookie|set-cookie)\s*[:=]\s*)[^\r\n]+""").replace(output) { it.groupValues[1] + "[REDACTED]" }
-        output = Regex("""(?i)(password|passwd|token|secret|key|api[_-]?key|access[_-]?(?:key|token)|refresh[_-]?token|client[_-]?secret|sessionid|jwt)(\s*[:=]\s*)[^\s,;]+""").replace(output) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
+        output = Regex("""(?i)(password|passwd|token|secret|key|api[_-]?key|access[_-]?(?:key|token)|refresh[_-]?token|client[_-]?secret|session[_-]?id|user[_-]?id|account[_-]?id|email|phone|mobile|address|dob|birthdate|csrf|xsrf|jwt)(\s*[:=]\s*)[^\s,;]+""").replace(output) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
         output = Regex("""(?i)(https?://[^\s?#]+\?[^\s#]*)""").replace(output) { match -> safeUrl(match.value) }
         return output
     }
