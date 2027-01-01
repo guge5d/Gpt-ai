@@ -19,36 +19,44 @@ data class AggregatedRuntimeEvent(
  */
 object SmartEventAggregator {
     fun aggregate(events: Collection<RuntimeEvent>, maxGapMs: Long = 1_000L): List<AggregatedRuntimeEvent> {
-        require(maxGapMs >= 0) { "maxGapMs must not be negative" }
-        val sorted = events.sortedWith(compareBy<RuntimeEvent> { it.timestampEpochMs }.thenBy { it.id })
-        if (sorted.isEmpty()) return emptyList()
-        val result = mutableListOf<AggregatedRuntimeEvent>()
-        var representative = sorted.first()
-        var first = representative.timestampEpochMs
-        var last = first
-        var count = 1
-        var ids = mutableListOf(representative.id)
+        return aggregateOrdered(events.sortedWith(compareBy<RuntimeEvent> { it.timestampEpochMs }.thenBy { it.id }).asSequence(), maxGapMs).toList()
+    }
 
-        fun flush() {
-            result += AggregatedRuntimeEvent(representative, count, first, last, ids.toList())
-        }
-        for (event in sorted.drop(1)) {
+    /** Consumes an already time-ordered sequence and retains only one pending group in memory. */
+    fun aggregateOrdered(events: Sequence<RuntimeEvent>, maxGapMs: Long = 1_000L): Sequence<AggregatedRuntimeEvent> = sequence {
+        require(maxGapMs >= 0) { "maxGapMs must not be negative" }
+        var representative: RuntimeEvent? = null
+        var first = 0L
+        var last = 0L
+        var count = 0
+        var ids = mutableListOf<String>()
+
+        fun snapshot() = AggregatedRuntimeEvent(representative!!, count, first, last, ids.toList())
+        for (event in events) {
+            val current = representative
+            if (current == null) {
+                representative = event
+                first = event.timestampEpochMs
+                last = event.timestampEpochMs
+                count = 1
+                ids = mutableListOf(event.id)
+                continue
+            }
             val gap = event.timestampEpochMs - last
-            if (sameOperation(representative, event) && gap in 0..maxGapMs) {
+            if (sameOperation(current, event) && gap in 0..maxGapMs) {
                 last = event.timestampEpochMs
                 count++
                 ids += event.id
             } else {
-                flush()
+                yield(snapshot())
                 representative = event
                 first = event.timestampEpochMs
-                last = first
+                last = event.timestampEpochMs
                 count = 1
                 ids = mutableListOf(event.id)
             }
         }
-        flush()
-        return result
+        if (representative != null) yield(snapshot())
     }
 
     private fun sameOperation(a: RuntimeEvent, b: RuntimeEvent): Boolean =
