@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clipboard, FileJson2, ShieldAlert } from 'lucide-react';
 import { parseToolBatch, topologicalOrder } from '../core/protocol';
 import { validateBatchPolicy } from '../core/policy';
+import { buildBridgePrompt } from '../core/prompt';
 
 type Props = { prompt: string };
 const SAMPLE = JSON.stringify({
@@ -23,7 +24,8 @@ export default function BridgeConsole({ prompt }: Props) {
   const policy = useMemo(() => batch ? validateBatchPolicy(batch.operations) : undefined, [batch]);
   const schedule = useMemo(() => batch ? topologicalOrder(batch.operations) : undefined, [batch]);
   const valid = !!batch && !parsed?.issues.length && !policy?.issues.length && !schedule?.cycle;
-  const copyPrompt = async () => { try { await navigator.clipboard.writeText(prompt); } catch { /* Clipboard permission may be unavailable. */ } };
+  const fullPrompt = buildBridgePrompt('Untitled Project (尚未连接)', prompt, '当前尚未连接本地项目。请先提出 project.inspect 请求，不要假设文件结构、依赖或可用命令。');
+  const copyPrompt = async () => { try { await navigator.clipboard.writeText(fullPrompt); } catch { /* Clipboard permission may be unavailable. */ } };
   const copySample = () => { setPayload(SAMPLE); setShowSample(false); };
   return <section className="bridge-console">
     <div className="bridge-title"><div><FileJson2 size={15}/>人工中转 · 请求解析器</div><span>LOCAL VALIDATION</span></div>
