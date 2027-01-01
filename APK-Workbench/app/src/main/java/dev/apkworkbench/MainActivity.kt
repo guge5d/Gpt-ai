@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
         var selectedName by remember { mutableStateOf("尚未打开 APK") }
         var currentArtifactSha by remember { mutableStateOf<String?>(null) }
         var reportEvents by remember { mutableStateOf(emptyList<dev.apkworkbench.runtime.model.RuntimeEvent>()) }
+        var reportEventTotal by remember { mutableStateOf(0L) }
         var sandboxStatus by remember { mutableStateOf("尚未创建分析会话。") }
         var sandboxSessions by remember { mutableStateOf<List<StoredSandboxSession>>(emptyList()) }
         var activeSandboxConfig by remember { mutableStateOf<SandboxSessionConfig?>(null) }
@@ -170,9 +171,14 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(selectedPage, activeSandboxConfig?.sessionId, usageEvents.size, pcapImportStatus, logcatImportStatus) {
             if (selectedPage == "report_mcp") {
-                reportEvents = withContext(Dispatchers.IO) {
-                    activeSandboxConfig?.let { runtimeEventDatabase.listEvents(it.sessionId, 20000) }.orEmpty()
+                val loaded = withContext(Dispatchers.IO) {
+                    val config = activeSandboxConfig
+                    val total = config?.let { runtimeEventDatabase.countEvents(it.sessionId) } ?: 0L
+                    val preview = config?.let { runtimeEventDatabase.listEvents(it.sessionId, 20000) }.orEmpty()
+                    total to preview
                 }
+                reportEventTotal = loaded.first
+                reportEvents = loaded.second
             }
         }
         val outputSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination: Uri? ->
@@ -294,7 +300,7 @@ class MainActivity : ComponentActivity() {
                         entries = entries,
                         endpoints = endpoints,
                         runtimeEvents = reportEvents,
-                        eventTotalCount = activeSandboxConfig?.let { runtimeEventDatabase.countEvents(it.sessionId) } ?: reportEvents.size.toLong(),
+                        eventTotalCount = reportEventTotal,
                         sessions = sandboxSessions,
                         activeSessionId = activeSandboxConfig?.sessionId,
                         mcpEndpoint = mcpEndpoint,
