@@ -57,8 +57,8 @@ export default function App() {
     try {
       const selected = await invoke<ProjectSummary | null>('select_project_root');
       if (!selected) return;
-      const tree = await invoke<ProjectEntry[]>('list_project_files');
-      setProjectName(selected.name); setFiles(tree); setActiveFile(''); setHostError('');
+      const tree = await invoke<ProjectTree>('list_project_files');
+      setProjectName(selected.name); setFiles(tree.entries); setTreeTruncated(tree.truncated); setActiveFile(''); setHostError('');
       setHostStatus(await invoke<HostStatus>('get_host_status'));
     } catch (error) { setHostError(String(error)); }
   };
