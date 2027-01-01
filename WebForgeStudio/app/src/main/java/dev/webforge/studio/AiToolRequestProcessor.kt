@@ -17,7 +17,8 @@ object AiToolRequestProcessor {
 
     fun parse(input: String): List<AiToolRequest> {
         require(input.length <= 256_000) { "输入超过 256 KB 限制" }
-        val root = JSONTokener(input.trim()).nextValue()
+        val cleaned = input.trim().removePrefix("```json").removePrefix("```JSON").removePrefix("```").removeSuffix("```").trim()
+        val root = JSONTokener(cleaned).nextValue()
         val candidates = when (root) {
             is JSONArray -> (0 until root.length()).map { root.opt(it) }
             is JSONObject -> when {
@@ -38,11 +39,12 @@ object AiToolRequestProcessor {
         return candidates.mapIndexed { index, item ->
             val obj = item as? JSONObject ?: throw IllegalArgumentException("第 ${index + 1} 项不是对象")
             val fn = obj.optJSONObject("function")
+            val rpcParams = if (obj.optString("method") == "tools/call") obj.optJSONObject("params") else null
             val name = obj.optString("tool").ifBlank {
-                obj.optString("name").ifBlank { fn?.optString("name").orEmpty() }
+                obj.optString("name").ifBlank { fn?.optString("name").orEmpty().ifBlank { rpcParams?.optString("name").orEmpty() } }
             }
             require(name in allowed) { "第 ${index + 1} 项工具不在安全白名单：$name" }
-            val rawArgs = obj.opt("arguments") ?: fn?.opt("arguments")
+            val rawArgs = obj.opt("arguments") ?: fn?.opt("arguments") ?: rpcParams?.opt("arguments")
             val args = when (rawArgs) {
                 is JSONObject -> rawArgs
                 is String -> runCatching { JSONObject(rawArgs) }.getOrElse { throw IllegalArgumentException("第 ${index + 1} 项 arguments 不是有效 JSON") }
