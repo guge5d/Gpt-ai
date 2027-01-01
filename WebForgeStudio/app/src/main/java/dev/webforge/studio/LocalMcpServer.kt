@@ -118,13 +118,29 @@ class LocalMcpServer(
             val headerText = headerBytes.toString(Charsets.ISO_8859_1.name())
             val lines = headerText.split("\r\n")
             val first = lines.firstOrNull()?.split(" ") ?: emptyList()
-            if (first.size < 2) { respond(connection, 400, "Bad Request"); return }
+            if (first.size != 3 || first[2] != "HTTP/1.1" || first[0].isBlank() || first[1].isBlank()) {
+                respond(connection, 400, "Bad Request")
+                return
+            }
             val method = first[0].uppercase()
             val path = first[1].substringBefore('?')
-            val headers = lines.drop(1).mapNotNull { line ->
+            val headers = LinkedHashMap<String, String>()
+            var malformedHeaders = false
+            lines.drop(1).filter { it.isNotEmpty() }.forEach { line ->
                 val index = line.indexOf(':')
-                if (index <= 0) null else line.substring(0, index).trim().lowercase() to line.substring(index + 1).trim()
-            }.toMap()
+                if (index <= 0) {
+                    malformedHeaders = true
+                } else {
+                    val name = line.substring(0, index).trim().lowercase()
+                    val value = line.substring(index + 1).trim()
+                    if (name.isBlank() || headers.containsKey(name)) malformedHeaders = true
+                    else headers[name] = value
+                }
+            }
+            if (malformedHeaders || headers.containsKey("transfer-encoding")) {
+                respond(connection, 400, "Ambiguous or unsupported HTTP headers")
+                return
+            }
             if (path != "/mcp") { respond(connection, 404, "Not Found"); return }
             if (!validHost(headers["host"]) || !validOrigin(headers["origin"])) { respond(connection, 403, "Forbidden"); return }
             if (method == "OPTIONS") {
