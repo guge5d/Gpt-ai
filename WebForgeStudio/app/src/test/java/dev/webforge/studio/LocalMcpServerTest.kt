@@ -18,8 +18,12 @@ class LocalMcpServerTest {
                 append("POST /mcp HTTP/1.1\r\n")
                 append("Host: 127.0.0.1:${server.boundPort}\r\n")
                 append("Authorization: Bearer ${server.authToken}\r\n")
-                append("Content-Type: application/json\r\n")
-                append("Accept: application/json, text/event-stream\r\n")
+                if (extraHeaders.lineSequence().none { it.substringBefore(':').equals("Content-Type", true) }) {
+                    append("Content-Type: application/json\r\n")
+                }
+                if (extraHeaders.lineSequence().none { it.substringBefore(':').equals("Accept", true) }) {
+                    append("Accept: application/json, text/event-stream\r\n")
+                }
                 append("Content-Length: ${bytes.size}\r\n")
                 if (session != null) {
                     append("MCP-Session-Id: $session\r\n")
@@ -247,6 +251,24 @@ class LocalMcpServerTest {
         } finally {
             release.countDown()
             pool.shutdownNow()
+            server.stop()
+        }
+    }
+
+    @Test fun rejectsInvalidMediaTypes() {
+        val server = LocalMcpServer(McpSnapshotProvider { _, _ -> JSONObject() }, port = 0)
+        assertTrue(server.start())
+        try {
+            val invalidContentType = postWithExtraHeaders(
+                server, initializeRequest(1), "Content-Type: application/jsonp\\r\\n"
+            )
+            assertEquals(415, invalidContentType.status)
+
+            val invalidAccept = postWithExtraHeaders(
+                server, initializeRequest(2), "Accept: application/jsonp, text/event-streaming\\r\\n"
+            )
+            assertEquals(406, invalidAccept.status)
+        } finally {
             server.stop()
         }
     }
