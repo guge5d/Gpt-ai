@@ -347,8 +347,8 @@ class WebArchiveCollector(private val context: Context) {
             if (!ArchiveUrlUtils.isPublicInternetUrl(current)) throw IOException("拒绝访问非公网或本地网络地址")
             val request = Request.Builder().url(current)
                 .header("User-Agent", userAgent)
-                .header("Referer", pageUrl)
                 .apply {
+                    ArchiveUrlUtils.archiveReferer(pageUrl, current)?.let { header("Referer", it) }
                     cookieManager.getCookie(current)?.takeIf { it.isNotBlank() }?.let { header("Cookie", it) }
                 }
                 .build()
