@@ -1237,7 +1237,7 @@ class MainActivity : ComponentActivity() {
         val target = activeWebView()
         val url = target?.url ?: pageUrl
         return PageCapabilitiesInput(
-            html = latestHtmlSnapshot.take(262_144),
+            html = latestHtmlSnapshot.take(PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS),
             url = url,
             policy = sitePolicyStore.get(url)
         )
@@ -1258,7 +1258,7 @@ class MainActivity : ComponentActivity() {
             if (name == "get_page_context" || name == "get_page_capabilities") {
                 val target = activeWebView()
                 if (target != null && target.settings.javaScriptEnabled && !activityTearingDown) {
-                    val snapshotLimit = if (name == "get_page_context") 2_097_152 else 262_144
+                    val snapshotLimit = if (name == "get_page_context") PageSnapshotBounds.MAX_HTML_CHARS else PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS
                     refreshPageDiagnostics(target, maxHtmlChars = snapshotLimit) {
                         result.set(if (name == "get_page_context") capturePageContextInput() else capturePageCapabilitiesInput())
                         latch.countDown()
@@ -1291,7 +1291,7 @@ class MainActivity : ComponentActivity() {
         return when (name) {
             "get_page_context" -> currentPageContext()
             "get_page_capabilities" -> {
-                val report = PageCapabilityAnalyzer.analyze(latestHtmlSnapshot.take(262_144), activeWebView()?.url ?: pageUrl)
+                val report = PageCapabilityAnalyzer.analyze(latestHtmlSnapshot.take(PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS), activeWebView()?.url ?: pageUrl)
                 JSONObject().put("pageUrl", PageContextBuilder.safeUrl(activeWebView()?.url ?: pageUrl))
                     .put("sitePolicy", sitePolicyStore.get(activeWebView()?.url ?: pageUrl).toJson()).put("capabilities", report.toJson())
             }
@@ -1347,7 +1347,7 @@ class MainActivity : ComponentActivity() {
 
     private fun copyAiPromptAndContext() {
         val target = activeWebView() ?: return
-        refreshPageDiagnostics(target, maxHtmlChars = 2_097_152) {
+        refreshPageDiagnostics(target, maxHtmlChars = PageSnapshotBounds.MAX_HTML_CHARS) {
             val input = capturePageContextInput()
             Thread {
                 val combined = AiToolRequestProcessor.prompt() + "\n\n页面上下文 JSON：\n" + PageContextBuilder.build(input).toString(2)
@@ -1768,7 +1768,7 @@ class MainActivity : ComponentActivity() {
         val target = activeWebView()
         val url = target?.url ?: pageUrl
         val canApply = SiteOrigin.fromUrl(url) != null
-        val snapshotForAnalysis = remember(latestHtmlSnapshot, url) { latestHtmlSnapshot.take(262_144) }
+        val snapshotForAnalysis = remember(latestHtmlSnapshot, url) { latestHtmlSnapshot.take(PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS) }
         val report = remember(snapshotForAnalysis, url) { PageCapabilityAnalyzer.analyze(snapshotForAnalysis, url) }
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             Text("站点权限与网页能力", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
