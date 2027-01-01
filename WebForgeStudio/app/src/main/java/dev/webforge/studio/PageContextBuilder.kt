@@ -4,8 +4,46 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class PageContextInput(
+    val url: String,
+    val title: String,
+    val html: String,
+    val policy: SitePolicy,
+    val network: List<NetworkEntry>,
+    val console: List<String>,
+    val nativeRequests: List<String>,
+    val selectedSelector: String,
+    val selectedElement: List<String>,
+    val archiveStatus: String,
+    val archiveProgress: String,
+    val archiveTasks: List<String>,
+    val archiveHistory: List<String>,
+    val includeNetworkPreviews: Boolean,
+    val htmlCharacters: Int,
+    val htmlTruncated: Boolean
+)
+
 object PageContextBuilder {
     private val sensitiveQueryKeys = setOf("token", "access_token", "accesstoken", "refresh_token", "refreshtoken", "key", "api_key", "apikey", "secret", "client_secret", "password", "signature", "sig", "auth", "authorization", "session", "sessionid", "jwt", "code")
+
+    fun build(input: PageContextInput): JSONObject = build(
+        url = input.url,
+        title = input.title,
+        html = input.html,
+        policy = input.policy,
+        network = input.network,
+        console = input.console,
+        nativeRequests = input.nativeRequests,
+        selectedSelector = input.selectedSelector,
+        selectedElement = input.selectedElement,
+        archiveStatus = input.archiveStatus,
+        archiveProgress = input.archiveProgress,
+        archiveTasks = input.archiveTasks,
+        archiveHistory = input.archiveHistory,
+        includeNetworkPreviews = input.includeNetworkPreviews,
+        htmlCharacters = input.htmlCharacters,
+        htmlTruncated = input.htmlTruncated
+    )
 
     fun build(
         url: String,
