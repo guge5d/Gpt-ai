@@ -3,6 +3,7 @@
 ## 1.5.9
 - Add paginated browsing for Console, Sources, Elements, Network and archive/task details so long diagnostic lists remain navigable.
 - Add copy-all actions for diagnostic panels and focused copy actions for selected Network requests and DOM elements, allowing complete available context to be shared with external AI tools.
+- Attach the originating page URL to runtime Network events so popup and parent-page traffic can be distinguished, searched and copied with its page context.
 - Expand the bounded HTML source snapshot from 30 KB / 300 lines to 256 KB / 3,000 lines while keeping the snapshot deferred until requested.
 - Reduce large-archive UI churn by throttling progress persistence/refreshes, keep saved counters O(1), and stream stored-file SHA-256 checks instead of loading whole files into memory.
 
