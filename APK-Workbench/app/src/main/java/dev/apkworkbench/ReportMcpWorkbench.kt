@@ -76,7 +76,7 @@ fun ReportMcpWorkbench(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("MCP 服务", style = MaterialTheme.typography.titleMedium)
-                Text("提供只读 MCP 工具：分析摘要、权限/SDK/端点、历史会话、动态事件统计和分页事件。服务仅绑定 127.0.0.1，使用随机 Bearer Token；不会向局域网开放。", style = MaterialTheme.typography.bodySmall)
+                Text("内置本地 MCP 服务（随应用进程运行），提供只读工具：分析摘要、权限/SDK/端点、历史会话、动态事件统计和分页事件。服务仅绑定 127.0.0.1，使用随机 Bearer Token；不会向局域网开放。", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onStartMcp, enabled = mcpEndpoint == null) { Text("启动本地 MCP") }
                     OutlinedButton(onClick = onStopMcp, enabled = mcpEndpoint != null) { Text("停止服务") }
@@ -85,8 +85,13 @@ fun ReportMcpWorkbench(
                 if (mcpEndpoint != null) {
                     OutlinedTextField(value = mcpEndpoint, onValueChange = {}, readOnly = true,
                         label = { Text("MCP Endpoint") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedButton(onClick = { onCopy("Endpoint: $mcpEndpoint\nAuthorization: Bearer ${mcpToken.orEmpty()}") }) {
-                        Text("复制 Endpoint 与授权信息")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onCopy("Endpoint: $mcpEndpoint\nAuthorization: Bearer ${mcpToken.orEmpty()}") }) {
+                            Text("复制 Endpoint 与 Token")
+                        }
+                        OutlinedButton(onClick = {
+                            onCopy("""{"mcpServers":{"apk-workbench":{"url":"$mcpEndpoint","headers":{"Authorization":"Bearer ${mcpToken.orEmpty()}"}}}}""")
+                        }) { Text("复制 MCP 客户端配置") }
                     }
                     Text("Token 只在本次服务启动期间有效；停止服务或关闭进程后失效。", style = MaterialTheme.typography.bodySmall)
                 }
