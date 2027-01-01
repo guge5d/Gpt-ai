@@ -13,7 +13,7 @@
 - Preserve inline-style nodes while CSS is disabled so re-enabling CSS can restore their previous styles; track removed inline-style nodes within a bounded set.
 - Canonicalize IDN origins, scope native request deduplication to WebView/navigation/page, redact quoted JSON secrets and unquoted form values, and clear stale snapshots on capture failures.
 - Remove three accidentally duplicated partial MainActivity source blocks; retain one complete class and one import section.
-- Add/extend JVM coverage to 10 test classes / 44 test methods. Tests are added but have not yet been executed.
+- Add/extend JVM coverage to 10 test classes / 45 test methods. Tests are added but have not yet been executed.
 - Add MCP setup and AI tool request documentation. This branch is source-only and intentionally not compiled or merged.
 
 ## 1.5.9
