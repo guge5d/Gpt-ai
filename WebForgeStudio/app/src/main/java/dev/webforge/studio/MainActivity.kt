@@ -1007,6 +1007,7 @@ class MainActivity : ComponentActivity() {
             Divider(color = Color.DarkGray)
             Text("静态能力判断（基于当前有界 HTML 快照）", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
             Text("审查级别：${report.toJson().optString("reviewLevel")}", color = Color(0xFFFFC58A))
+            Text("扫描样本：${report.scannedCharacters} 字符 · 快照可用：${report.snapshotAvailable}", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text("内联脚本：${report.inlineScripts} · 外部脚本：${report.externalScripts} · 样式表：${report.stylesheets} · 内联样式块：${report.inlineStyleBlocks}")
             Text("事件处理器：${report.inlineEventHandlers} · 表单：${report.forms} · 框架：${report.frames}")
             Text("第三方来源：${report.thirdPartyHosts.joinToString().ifBlank { "未在快照中识别" }}")
