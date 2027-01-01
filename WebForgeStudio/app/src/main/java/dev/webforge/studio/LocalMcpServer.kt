@@ -36,6 +36,7 @@ class LocalMcpServer(
         private set
 
     private val running = AtomicBoolean(false)
+    private val lifecycleLock = Any()
     private val sessions = McpSessionRegistry(maxSessions = 16)
     private val activeClients = ConcurrentHashMap.newKeySet<java.net.Socket>()
     private val clientSlots = Semaphore(4)
@@ -56,23 +57,25 @@ class LocalMcpServer(
                 while (running.get()) {
                     try {
                         val client = server.accept()
-                        if (!running.get() || server.isClosed) {
-                            runCatching { client.close() }
-                            continue
-                        }
-                        if (!clientSlots.tryAcquire()) {
-                            respond(client, 503, "Service Unavailable")
-                            client.close()
-                        } else {
-                            activeClients.add(client)
+                        synchronized(lifecycleLock) {
                             if (!running.get() || server.isClosed) {
-                                activeClients.remove(client)
                                 runCatching { client.close() }
-                                clientSlots.release()
+                            } else if (!clientSlots.tryAcquire()) {
+                                runCatching { respond(client, 503, "Service Unavailable") }
+                                runCatching { client.close() }
                             } else {
-                                Thread({
-                                    try { runCatching { handle(client) } } finally { activeClients.remove(client); clientSlots.release() }
-                                }, "WebForge-MCP-Client").apply { isDaemon = true; start() }
+                                activeClients.add(client)
+                                val worker = Thread({
+                                    try { runCatching { handle(client) } } finally {
+                                        activeClients.remove(client)
+                                        clientSlots.release()
+                                    }
+                                }, "WebForge-MCP-Client").apply { isDaemon = true }
+                                runCatching { worker.start() }.onFailure {
+                                    activeClients.remove(client)
+                                    runCatching { client.close() }
+                                    clientSlots.release()
+                                }
                             }
                         }
                     } catch (_: Exception) {
@@ -90,14 +93,16 @@ class LocalMcpServer(
     }
 
     @Synchronized fun stop() {
-        running.set(false)
-        runCatching { socket?.close() }
-        socket = null
-        sessions.clear()
-        activeClients.toList().forEach { runCatching { it.close() } }
-        activeClients.clear()
-        authToken = ""
-        status = "已停止"
+        synchronized(lifecycleLock) {
+            running.set(false)
+            runCatching { socket?.close() }
+            socket = null
+            sessions.clear()
+            activeClients.toList().forEach { runCatching { it.close() } }
+            activeClients.clear()
+            authToken = ""
+            status = "已停止"
+        }
     }
 
     fun isRunning() = running.get()
