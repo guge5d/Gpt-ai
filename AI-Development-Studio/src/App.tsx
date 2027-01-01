@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import BridgeConsole from './components/BridgeConsole';
 import Editor from '@monaco-editor/react';
 import { Activity, Bot, Braces, ChevronDown, Code2, Command, FileCode2, FolderOpen, GitBranch, LockKeyhole, MessageSquareText, Plus, Search, ShieldCheck, Sparkles, Terminal, Workflow } from 'lucide-react';
 
 type Mode = 'API 自动' | '人工中转' | '纯手动';
+type HostStatus = { host: string; version: string; projectAttached: boolean; filesystemReady: boolean; executionReady: boolean };
 const languages = ['HTML', 'CSS', 'JavaScript', 'PHP', 'C++', 'C#', 'Rust', 'Java', 'Lua'];
 const monacoLanguages: Record<string,string> = { HTML:'html', CSS:'css', JavaScript:'javascript', PHP:'php', 'C++':'cpp', 'C#':'csharp', Rust:'rust', Java:'java', Lua:'lua' };
 const sample = [
@@ -29,6 +31,8 @@ const sample = [
 
 export default function App() {
   const [mode, setMode] = useState<Mode>('人工中转');
+  const [hostStatus, setHostStatus] = useState<HostStatus | null>(null);
+  useEffect(() => { let active = true; invoke<HostStatus>('get_host_status').then(status => { if (active) setHostStatus(status); }).catch(() => { if (active) setHostStatus(null); }); return () => { active = false; }; }, []);
   const [language, setLanguage] = useState('JavaScript');
   const [code, setCode] = useState(sample);
   const [prompt, setPrompt] = useState('请先理解当前项目结构，提出实现计划。未经审批不要写入文件或执行命令。');
@@ -44,7 +48,7 @@ export default function App() {
       <button className="nav"><Terminal/>终端与构建</button><button className="nav"><GitBranch/>Git 变更</button><button className="nav"><Activity/>运行与诊断</button>
       <div className="nav-caption">INTEGRATIONS</div>
       <button className="nav"><Command/>MCP 工具注册</button><button className="nav"><LockKeyhole/>权限与安全策略</button>
-      <div className="sidebar-bottom"><div className="connection"><span/>本地工作站待连接</div><div className="profile"><div className="avatar">AI</div><div><b>Developer</b><small>安全模式已启用</small></div></div></div>
+      <div className="sidebar-bottom"><div className="connection"><span/>{hostStatus ? '桌面宿主已连接 · 文件访问未开放' : '本地工作站待连接'}</div><div className="profile"><div className="avatar">AI</div><div><b>Developer</b><small>安全模式已启用</small></div></div></div>
     </aside>
     <section className="main">
       <header className="topbar"><div>Workspace <span>/</span> <b>Untitled Project</b><em><GitBranch size={12}/> main</em></div><div className="top-right"><label><ShieldCheck size={14}/>审批保护开启</label><button><Search size={17}/></button><div className="avatar">G</div></div></header>
