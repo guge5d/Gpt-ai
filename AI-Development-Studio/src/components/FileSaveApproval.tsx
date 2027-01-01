@@ -43,7 +43,7 @@ export default function FileSaveApproval({ path, content, diskHash, projectId, r
     } catch (error) { setMessage('未完成保存：' + String(error)); }
     finally { setBusy(false); }
   };
-  if (!path || !diskHash || content.length === 0) return null;
+  if (!path || !diskHash) return null;
   return <div className="file-save-approval">
     <div className="save-row">
       <span>{content.length > 0 ? '编辑器缓冲区' : '空文件'} · {content === '' ? '0' : content.split('\n').length} 行</span>
