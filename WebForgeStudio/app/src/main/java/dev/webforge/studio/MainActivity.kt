@@ -11,6 +11,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import android.content.Intent
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.net.Uri
 import android.content.pm.ApplicationInfo
 import android.webkit.ConsoleMessage
@@ -301,6 +303,16 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun element(selector: String, summary: String) = elementSink(selector.take(600), summary.take(4000))
     }
 
+    private fun copyToClipboard(label: String, content: String) {
+        if (content.isBlank()) {
+            android.widget.Toast.makeText(this, "没有可复制的内容", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, content))
+        android.widget.Toast.makeText(this, "已复制：$label（${content.length} 字符）", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     private fun <T> appendBounded(target: MutableList<T>, value: T, max: Int) {
         if (target.size >= max) target.removeAt(0)
         target.add(value)
@@ -394,7 +406,7 @@ class MainActivity : ComponentActivity() {
                   elements.push(e.tagName.toLowerCase()+id+cls+(attrs?'  '+attrs:''));
                 }
               }
-              return JSON.stringify({html:'<!doctype html>\\n'+document.documentElement.outerHTML.slice(0,30000),elements:elements,total:total});
+              return JSON.stringify({html:'<!doctype html>\\n'+document.documentElement.outerHTML.slice(0,262144),elements:elements,total:total});
             })();
         """.trimIndent()) { raw ->
             runCatching {
@@ -402,7 +414,7 @@ class MainActivity : ComponentActivity() {
                 val payload = JSONObject(decoded)
                 val html = payload.optString("html")
                 sourceLines.clear()
-                sourceLines.addAll(html.lineSequence().take(300).toList())
+                sourceLines.addAll(html.lineSequence().take(3000).toList())
                 elementLines.clear()
                 elementLines.add("DOM 元素总数：${payload.optInt("total")}")
                 val elements = payload.optJSONArray("elements")
@@ -584,6 +596,9 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable private fun DevPanel(panel: String, dark: Color, modifier: Modifier = Modifier) {
+        var contentPageIndex by remember(panel, sourceQuery) { mutableStateOf(0) }
+        var networkPageIndex by remember(panel, networkFilter, networkSearch) { mutableStateOf(0) }
+        var nativeRequestPageIndex by remember(panel) { mutableStateOf(0) }
         val lines = when (panel) {
             "Console" -> consoleLines.toList()
             "Network" -> emptyList()
@@ -605,9 +620,25 @@ class MainActivity : ComponentActivity() {
             item {
                 Text(panel.uppercase(), color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
+                TextButton(onClick = {
+                    val payload = when (panel) {
+                        "Console" -> consoleLines.joinToString("\\n")
+                        "Sources" -> sourceLines.joinToString("\\n")
+                        "Elements" -> (listOf("URL: ${activeWebView()?.url ?: pageUrl}", "Title: ${activeWebView()?.title ?: pageTitle}", "选择器：$selectedElementSelector") + selectedElementLines + elementLines).joinToString("\\n")
+                        "Network" -> buildString {
+                            appendLine("# Network (${filteredNetwork.size} 条匹配记录)")
+                            filteredNetwork.forEach { entry -> appendLine("${entry.kind} | ${entry.status} | ${entry.durationMs}ms | ${entry.url}"); if (entry.headers.isNotBlank()) appendLine("headers: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("preview: ${entry.preview}") }
+                            appendLine("\\n# Native requests")
+                            requestLines.forEach(::appendLine)
+                        }
+                        "Archives" -> (listOf(archiveStatus, archiveProgress) + taskLines + archiveLines).joinToString("\\n")
+                        else -> lines.joinToString("\\n")
+                    }
+                    copyToClipboard("WebForge $panel", payload)
+                }) { Text("复制全部可用内容") }
                 if (panel == "Sources") {
                     OutlinedTextField(value = sourceQuery, onValueChange = { sourceQuery = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("在当前 HTML 快照中搜索") })
-                    Text("只读快照；最多采集 60 KB / 300 行。匹配行：${sourceLines.count { sourceQuery.isBlank() || it.contains(sourceQuery, true) }}", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    Text("只读快照；最多采集 256 KB / 3000 行。匹配行：${sourceLines.count { sourceQuery.isBlank() || it.contains(sourceQuery, true) }}", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 }
                 if (panel == "Network") {
                     Text("运行时事件：${networkEntries.size} 条（含动态资源发现）· 当前筛选：${filteredNetwork.size} 条", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -625,11 +656,15 @@ class MainActivity : ComponentActivity() {
                                 Text(entry.url, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                                 if (entry.headers.isNotBlank()) Text("响应头：${entry.headers}", style = MaterialTheme.typography.bodySmall)
                                 if (entry.preview.isNotBlank()) Text("响应预览：${entry.preview}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { selectedNetworkEntry = null }) { Text("收起详情") }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { copyToClipboard("Network 请求详情", buildString { appendLine(entry.kind); appendLine("URL: ${entry.url}"); appendLine("状态: ${entry.status}"); appendLine("耗时: ${entry.durationMs} ms"); if (entry.headers.isNotBlank()) appendLine("响应头: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("响应预览: ${entry.preview}") }) }) { Text("复制详情") }
+                                    TextButton(onClick = { selectedNetworkEntry = null }) { Text("收起详情") }
+                                }
                             }
                         }
                     }
-                    filteredNetwork.take(300).forEach { entry ->
+                    val networkPage = filteredNetwork.drop(networkPageIndex * 50).take(50)
+                    networkPage.forEach { entry ->
                         TextButton(onClick = { selectedNetworkEntry = entry }, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth()) {
                                 Text("${entry.kind}  ${if (entry.status < 0) "已发现" else entry.status.toString()}  ${entry.durationMs} ms", color = if (entry.failed) Color(0xFFFF9A9A) else Color(0xFFE1E4EF))
@@ -638,10 +673,22 @@ class MainActivity : ComponentActivity() {
                         }
                         Divider(color = Color.DarkGray)
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("请求记录 ${networkPageIndex + 1}/${maxOf(1, (filteredNetwork.size + 49) / 50)} 页", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        Row {
+                            TextButton(onClick = { networkPageIndex = (networkPageIndex - 1).coerceAtLeast(0) }, enabled = networkPageIndex > 0) { Text("上一页") }
+                            TextButton(onClick = { networkPageIndex = (networkPageIndex + 1).coerceAtMost(((filteredNetwork.size - 1).coerceAtLeast(0)) / 50) }, enabled = (networkPageIndex + 1) * 50 < filteredNetwork.size) { Text("下一页") }
+                        }
+                    }
                     Text("WebView 原生资源请求（仅 URL / method / 请求头名称）", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
-                    requestLines.toList().takeLast(200).asReversed().forEach { line -> Text(line, color = Color.LightGray, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp)) }
+                    requestLines.toList().takeLast(200).asReversed().drop(nativeRequestPageIndex * 50).take(50).forEach { line -> Text(line, color = Color.LightGray, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp)) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { nativeRequestPageIndex = (nativeRequestPageIndex - 1).coerceAtLeast(0) }, enabled = nativeRequestPageIndex > 0) { Text("上一页") }
+                        TextButton(onClick = { nativeRequestPageIndex = (nativeRequestPageIndex + 1).coerceAtMost(3) }, enabled = nativeRequestPageIndex < 3 && requestLines.size > (nativeRequestPageIndex + 1) * 50) { Text("下一页") }
+                    }
                 }
                 if (panel == "Elements" && selectedElementSelector.isNotBlank()) {
+                    TextButton(onClick = { copyToClipboard("选中 DOM 节点", (listOf("Selector: $selectedElementSelector") + selectedElementLines).joinToString("\\n")) }) { Text("复制选中节点") }
                     OutlinedButton(onClick = {
                         val selector = JSONObject.quote(selectedElementSelector)
                         (activeWebView() ?: browser).evaluateJavascript("(function(){document.querySelectorAll('[data-wf-selected]').forEach(e=>{e.style.outline=e.dataset.wfOldOutline||'';delete e.dataset.wfSelected;delete e.dataset.wfOldOutline});const e=document.querySelector($selector);if(e){e.dataset.wfOldOutline=e.style.outline;e.dataset.wfSelected='1';e.style.outline='3px solid #ffb84d';e.scrollIntoView({block:'center',behavior:'smooth'})}})()", null)
@@ -688,7 +735,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val visibleLines = if (panel == "Sources" && sourceQuery.isNotBlank()) lines.filter { it.contains(sourceQuery, true) } else lines
-            items(visibleLines) { line -> Text(line, color = Color(0xFFE1E4EF), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) }
+            val pageLines = visibleLines.drop(contentPageIndex * 50).take(50)
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("${visibleLines.size} 条 · 第 ${contentPageIndex + 1}/${maxOf(1, (visibleLines.size + 49) / 50)} 页", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    Row {
+                        TextButton(onClick = { contentPageIndex = (contentPageIndex - 1).coerceAtLeast(0) }, enabled = contentPageIndex > 0) { Text("上一页") }
+                        TextButton(onClick = { contentPageIndex = (contentPageIndex + 1).coerceAtMost(((visibleLines.size - 1).coerceAtLeast(0)) / 50) }, enabled = (contentPageIndex + 1) * 50 < visibleLines.size) { Text("下一页") }
+                    }
+                }
+            }
+            items(pageLines) { line -> Text(line, color = Color(0xFFE1E4EF), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) }
         }
     }
 
