@@ -8,7 +8,7 @@ const RULES: Record<string, Rule> = {
   'git.status': {}, 'git.diff': {}, 'language.detect': {},
   'language.diagnostics': { optionalStrings: ['path'] },
   'file.propose_create': { required: ['path','content','reason'], strings: ['path','content','reason'] },
-  'file.propose_update': { required: ['path','content','reason'], strings: ['path','content','reason'] },
+  'file.propose_update': { required: ['path','content','reason','expected_hash'], strings: ['path','content','reason','expected_hash'] },
   'file.diff': { required: ['path'], strings: ['path'] },
   'build.propose': { required: ['reason'], strings: ['reason'], optionalStrings: ['target'] },
   'test.propose': { required: ['reason'], strings: ['reason'], optionalStrings: ['target'] },
