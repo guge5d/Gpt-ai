@@ -1485,6 +1485,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val boundedChars = maxHtmlChars.coerceIn(PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS, PageSnapshotBounds.MAX_HTML_CHARS)
+        val requestedUrl = view.url
+        val snapshotId = java.util.UUID.randomUUID().toString().replace("-", "")
+        val clearSnapshotCache = { runCatching { view.evaluateJavascript("window.__wfSnapshotPayloads&&delete window.__wfSnapshotPayloads['$snapshotId']", null) } }
+        if (!view.settings.javaScriptEnabled) {
+            android.widget.Toast.makeText(this, "当前站点已禁用 JavaScript，无法通过脚本读取 DOM 快照", android.widget.Toast.LENGTH_LONG).show()
+            complete()
+            return
+        }
         mainHandler.postDelayed({
             if (!callbackDelivered.get()) {
                 latestHtmlSnapshot = ""
@@ -1494,15 +1503,6 @@ class MainActivity : ComponentActivity() {
                 complete()
             }
         }, 12_000L)
-        if (!view.settings.javaScriptEnabled) {
-            android.widget.Toast.makeText(this, "当前站点已禁用 JavaScript，无法通过脚本读取 DOM 快照", android.widget.Toast.LENGTH_LONG).show()
-            complete()
-            return
-        }
-        val boundedChars = maxHtmlChars.coerceIn(PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS, PageSnapshotBounds.MAX_HTML_CHARS)
-        val requestedUrl = view.url
-        val snapshotId = java.util.UUID.randomUUID().toString().replace("-", "")
-        val clearSnapshotCache = { runCatching { view.evaluateJavascript("window.__wfSnapshotPayloads&&delete window.__wfSnapshotPayloads['$snapshotId']", null) } }
         val serializer = """
             (function(){
               const maxChars=${boundedChars};
@@ -1629,9 +1629,9 @@ class MainActivity : ComponentActivity() {
                     }
 
                     fetchNextChunk()
-                }.onFailure { complete() }
+                }.onFailure { clearSnapshotCache(); complete() }
             }
-        }.onFailure { complete() }
+        }.onFailure { clearSnapshotCache(); complete() }
     }
 
     @Composable private fun WebForgeApp() {
