@@ -493,47 +493,58 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun executeAiToolBatch() {
-        val results = org.json.JSONArray()
-        var remainingBudget = 2_000_000
-        aiToolRequests.forEachIndexed { index, request ->
-            if (remainingBudget <= 0) return@forEachIndexed
-            val result = runCatching { readMcpTool(request.name, request.arguments) }
-                .getOrElse { JSONObject().put("error", it.message ?: "执行失败") }
-            val serialized = result.toString()
-            if (serialized.length > remainingBudget) {
-                results.put(JSONObject().put("index", index + 1).put("tool", request.name)
-                    .put("result", JSONObject().put("error", "批量结果达到 2 MB 安全上限；请拆分请求或降低条数。")))
-                remainingBudget = 0
-            } else {
-                results.put(JSONObject().put("index", index + 1).put("tool", request.name).put("result", result))
-                remainingBudget -= serialized.length
+        val requests = aiToolRequests.toList()
+        Thread {
+            val results = org.json.JSONArray()
+            var remainingBudget = 2_000_000
+            requests.forEachIndexed { index, request ->
+                if (remainingBudget <= 0) return@forEachIndexed
+                val result = runCatching { readMcpToolOnMain(request.name, request.arguments) }
+                    .getOrElse { JSONObject().put("error", it.message ?: "执行失败") }
+                val serialized = result.toString()
+                if (serialized.length > remainingBudget) {
+                    results.put(JSONObject().put("index", index + 1).put("tool", request.name)
+                        .put("result", JSONObject().put("error", "批量结果达到 2 MB 安全上限；请拆分请求或降低条数。")))
+                    remainingBudget = 0
+                } else {
+                    results.put(JSONObject().put("index", index + 1).put("tool", request.name).put("result", result))
+                    remainingBudget -= serialized.length
+                }
             }
-        }
-        aiToolOutput = JSONObject().put("schemaVersion", "webforge.ai-tool-results.v1")
-            .put("executedAt", System.currentTimeMillis()).put("results", results)
-            .put("truncated", remainingBudget <= 0).toString(2)
-        aiToolError = ""
+            val output = JSONObject().put("schemaVersion", "webforge.ai-tool-results.v1")
+                .put("executedAt", System.currentTimeMillis()).put("results", results)
+                .put("truncated", remainingBudget <= 0).toString(2)
+            runOnUiThread { aiToolOutput = output; aiToolError = "" }
+        }.start()
     }
 
     private fun copyAiPromptAndContext() {
         val target = activeWebView() ?: return
         refreshPageDiagnostics(target, maxHtmlChars = 2_097_152) {
-            val combined = AiToolRequestProcessor.prompt() + "\n\n页面上下文 JSON：\n" + currentPageContext().toString(2)
-            copyToClipboard("WebForge AI 提示词与页面 JSON", combined)
+            val input = capturePageContextInput()
+            Thread {
+                val combined = AiToolRequestProcessor.prompt() + "\n\n页面上下文 JSON：\n" + PageContextBuilder.build(input).toString(2)
+                runOnUiThread { copyToClipboard("WebForge AI 提示词与页面 JSON", combined) }
+            }.start()
         }
     }
 
     private fun exportCurrentPageJson() {
         val target = activeWebView() ?: return
-        val export = {
-            runCatching { currentPageContext().toString(2) }
-                .onSuccess { json ->
-                    pendingPageJson = json
-                    exportPageJsonLauncher.launch("webforge-page-context-${System.currentTimeMillis()}.json")
+        refreshPageDiagnostics(target, maxHtmlChars = 2_097_152) {
+            val input = capturePageContextInput()
+            Thread {
+                val result = runCatching { PageContextBuilder.build(input).toString(2) }
+                runOnUiThread {
+                    result.onSuccess { json ->
+                        pendingPageJson = json
+                        exportPageJsonLauncher.launch("webforge-page-context-${System.currentTimeMillis()}.json")
+                    }.onFailure { error ->
+                        android.widget.Toast.makeText(this, "页面 JSON 生成失败：${error.message}", android.widget.Toast.LENGTH_LONG).show()
+                    }
                 }
-                .onFailure { android.widget.Toast.makeText(this, "页面 JSON 生成失败：${it.message}", android.widget.Toast.LENGTH_LONG).show() }
+            }.start()
         }
-        refreshPageDiagnostics(target, maxHtmlChars = 2_097_152) { export() }
     }
 
     private fun copyToClipboard(label: String, content: String) {
