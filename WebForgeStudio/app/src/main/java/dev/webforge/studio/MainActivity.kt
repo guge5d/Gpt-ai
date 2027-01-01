@@ -636,8 +636,15 @@ class MainActivity : ComponentActivity() {
         refreshPageDiagnostics(target, maxHtmlChars = PageSnapshotBounds.MAX_HTML_CHARS) {
             val input = capturePageContextInput()
             Thread {
-                val combined = AiToolRequestProcessor.prompt() + "\n\n页面上下文 JSON：\n" + PageContextBuilder.build(input).toString(2)
-                runOnUiThread { copyToClipboard("WebForge AI 提示词与页面 JSON", combined) }
+                val combined = runCatching {
+                    AiToolRequestProcessor.prompt() + "\n\n页面上下文 JSON：\n" + PageContextBuilder.build(input).toString(2)
+                }
+                runOnUiThread {
+                    combined.onSuccess { copyToClipboard("WebForge AI 提示词与页面 JSON", it) }
+                        .onFailure { error ->
+                            android.widget.Toast.makeText(this, "页面上下文生成失败：${error.message}", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                }
             }.start()
         }
     }
