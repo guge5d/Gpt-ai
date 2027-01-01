@@ -9,7 +9,7 @@ package dev.webforge.studio
 internal class McpSessionRegistry(
     private val maxSessions: Int,
     private val maxIdleMillis: Long = 30 * 60 * 1000L,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
     private val lock = Any()
     private val lastSeen = LinkedHashMap<String, Long>()
