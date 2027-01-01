@@ -239,11 +239,18 @@ class RuntimeEventDatabase(context: Context) :
         return result
     }
 
-    fun listEvents(sessionId: String, limit: Int = 5000): List<RuntimeEvent> {
+    fun countEvents(sessionId: String): Long {
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM events WHERE session_id = ?", arrayOf(sessionId)).use { c ->
+            return if (c.moveToFirst()) c.getLong(0) else 0L
+        }
+    }
+
+    fun listEvents(sessionId: String, limit: Int = 5000, offset: Int = 0): List<RuntimeEvent> {
         require(limit in 1..20000)
+        require(offset >= 0)
         val result = mutableListOf<RuntimeEvent>()
         readableDatabase.query("events", null, "session_id = ?", arrayOf(sessionId),
-            null, null, "timestamp_ms ASC", limit.toString()).use { c ->
+            null, null, "timestamp_ms ASC, id ASC", "$limit OFFSET $offset").use { c ->
             while (c.moveToNext()) {
                 val json = JSONObject(c.getString(c.getColumnIndexOrThrow("attributes_json")))
                 val attributes = buildMap {
