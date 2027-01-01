@@ -9,7 +9,10 @@ data class SitePolicy(
     val cssEnabled: Boolean = true,
     val imagesEnabled: Boolean = true,
     val thirdPartyResourcesEnabled: Boolean = true,
-    val popupsEnabled: Boolean = false
+    val popupsEnabled: Boolean = false,
+    val domStorageEnabled: Boolean = true,
+    val thirdPartyCookiesEnabled: Boolean = false,
+    val mediaPlaybackRequiresUserGesture: Boolean = true
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("javascript", javaScriptEnabled)
@@ -17,6 +20,9 @@ data class SitePolicy(
         .put("images", imagesEnabled)
         .put("thirdPartyResources", thirdPartyResourcesEnabled)
         .put("popups", popupsEnabled)
+        .put("domStorage", domStorageEnabled)
+        .put("thirdPartyCookies", thirdPartyCookiesEnabled)
+        .put("mediaRequiresGesture", mediaPlaybackRequiresUserGesture)
 
     companion object {
         fun fromJson(json: JSONObject) = SitePolicy(
@@ -24,7 +30,10 @@ data class SitePolicy(
             cssEnabled = json.optBoolean("css", true),
             imagesEnabled = json.optBoolean("images", true),
             thirdPartyResourcesEnabled = json.optBoolean("thirdPartyResources", true),
-            popupsEnabled = json.optBoolean("popups", false)
+            popupsEnabled = json.optBoolean("popups", false),
+            domStorageEnabled = json.optBoolean("domStorage", true),
+            thirdPartyCookiesEnabled = json.optBoolean("thirdPartyCookies", false),
+            mediaPlaybackRequiresUserGesture = json.optBoolean("mediaRequiresGesture", true)
         )
     }
 }
