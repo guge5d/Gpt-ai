@@ -147,7 +147,19 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },
-                runtimeEventCount = active?.let { runtimeEventDatabase.countEvents(it.sessionId) } ?: 0L
+                runtimeEventCount = active?.let { runtimeEventDatabase.countEvents(it.sessionId) } ?: 0L,
+                runtimeEventSequenceForSession = { sessionId ->
+                    sequence {
+                        var offset = 0
+                        while (true) {
+                            val page = runtimeEventDatabase.listEvents(sessionId, 2000, offset)
+                            if (page.isEmpty()) break
+                            yieldAll(page)
+                            offset += page.size
+                        }
+                    }
+                },
+                runtimeEventCountForSession = { sessionId -> runtimeEventDatabase.countEvents(sessionId) }
             )
         }
         val mcpServer = remember {
