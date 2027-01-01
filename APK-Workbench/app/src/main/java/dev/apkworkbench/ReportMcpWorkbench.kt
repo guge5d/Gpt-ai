@@ -1,0 +1,142 @@
+package dev.apkworkbench
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.apkworkbench.agent.ParsedToolCall
+import dev.apkworkbench.agent.ToolCallBatchParser
+import dev.apkworkbench.runtime.model.RuntimeEvent
+import dev.apkworkbench.runtime.report.SmartEventAggregator
+import dev.apkworkbench.runtime.store.StoredSandboxSession
+
+@Composable
+fun ReportMcpWorkbench(
+    selectedName: String,
+    staticReport: String,
+    entries: List<String>,
+    endpoints: List<String>,
+    runtimeEvents: List<RuntimeEvent>,
+    sessions: List<StoredSandboxSession>,
+    activeSessionId: String?,
+    mcpEndpoint: String?,
+    mcpToken: String?,
+    mcpStatus: String,
+    toolSchemaJson: String,
+    onCopy: (String) -> Unit,
+    onExport: (String, Boolean, String, String) -> Unit,
+    onStartMcp: () -> Unit,
+    onStopMcp: () -> Unit,
+    onExecuteBatch: suspend (List<ParsedToolCall>) -> String
+) {
+    var otherReportName by remember { mutableStateOf("Other tool") }
+    var otherReport by remember { mutableStateOf("") }
+    var rawEventsIncluded by remember { mutableStateOf(true) }
+    var toolRequest by remember { mutableStateOf("") }
+    var parseMessage by remember { mutableStateOf("粘贴 AI 生成的 OpenAI tool_calls 或 MCP tools/call JSON。") }
+    var parsedCalls by remember { mutableStateOf<List<ParsedToolCall>>(emptyList()) }
+    var executionResult by remember { mutableStateOf("") }
+    var executing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val groups = remember(runtimeEvents) { SmartEventAggregator.aggregate(runtimeEvents) }
+    val prompt = """你是 APK Workbench 的分析助手。请先通过可用工具读取当前 APK 静态分析摘要和动态事件摘要；需要大量数据时必须分页调用 list_runtime_events，不要一次请求全部事件。
+对重复操作按完整参数判断：参数不同必须分开报告；不要把静态发现写成动态实测，不要把 PCAP/UID 统计/离线 Logcat 自动归因到目标进程。
+如需调用工具，请只输出合法 JSON，格式为 OpenAI-compatible {"tool_calls":[{"id":"call-1","type":"function","function":{"name":"工具名","arguments":"{\"limit\":50}"}}]}。不要执行破坏性操作，不要猜测工具不存在的字段。对每条证据保留时间、来源、置信度和覆盖范围。"""
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("报告与 MCP 工作台", style = MaterialTheme.typography.titleLarge)
+        Text("把静态分析、动态事件和其他工具报告合并到一个可追溯的导出包。压缩只折叠重复操作，不删除原始事件。", style = MaterialTheme.typography.bodySmall)
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("智能报告压缩", style = MaterialTheme.typography.titleMedium)
+                Text("APK：$selectedName · 会话：${activeSessionId ?: "未选择"}")
+                Text("静态条目：${entries.size} · 静态端点：${endpoints.size} · 动态原始事件：${runtimeEvents.size} · 聚合操作段：${groups.size}")
+                Text("规则：同会话、同类别、同操作、同主体、同进程/线程、同采集器、同覆盖/置信度、完整参数完全相同，且相邻时间间隔不超过 1000ms 才合并。参数只要不同就分组；时间范围和原始事件 ID 保留。", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onExport("md", rawEventsIncluded, otherReportName, otherReport) }) { Text("导出 Markdown") }
+                    Button(onClick = { onExport("json", rawEventsIncluded, otherReportName, otherReport) }) { Text("导出完整 JSON") }
+                }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = rawEventsIncluded, onCheckedChange = { rawEventsIncluded = it })
+                    Text("JSON 同时包含完整原始事件（文件较大）")
+                }
+                OutlinedTextField(value = otherReportName, onValueChange = { otherReportName = it },
+                    label = { Text("其他工具名称") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = otherReport, onValueChange = { otherReport = it },
+                    label = { Text("粘贴其他工具生成的报告（可选）") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                Text("会话库：${sessions.size} 个；当前数据仍按 APK SHA-256 和会话 ID 关联。", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("MCP 服务", style = MaterialTheme.typography.titleMedium)
+                Text("提供只读 MCP 工具：分析摘要、权限/SDK/端点、历史会话、动态事件统计和分页事件。服务仅绑定 127.0.0.1，使用随机 Bearer Token；不会向局域网开放。", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onStartMcp, enabled = mcpEndpoint == null) { Text("启动本地 MCP") }
+                    OutlinedButton(onClick = onStopMcp, enabled = mcpEndpoint != null) { Text("停止服务") }
+                }
+                Text(mcpStatus, style = MaterialTheme.typography.bodySmall)
+                if (mcpEndpoint != null) {
+                    OutlinedTextField(value = mcpEndpoint, onValueChange = {}, readOnly = true,
+                        label = { Text("MCP Endpoint") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedButton(onClick = { onCopy("Endpoint: $mcpEndpoint\nAuthorization: Bearer ${mcpToken.orEmpty()}") }) {
+                        Text("复制 Endpoint 与授权信息")
+                    }
+                    Text("Token 只在本次服务启动期间有效；停止服务或关闭进程后失效。", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("AI 中间人 · 批量工具调用", style = MaterialTheme.typography.titleMedium)
+                Text("把 AI 返回的工具调用 JSON 粘贴到输入框。解析后先检查工具名和参数，再由你主动执行；每批最多 100 条。", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(value = toolRequest, onValueChange = { toolRequest = it },
+                    label = { Text("AI 生成的批量工具调用 JSON") }, modifier = Modifier.fillMaxWidth(), minLines = 5)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        try {
+                            val parsed = ToolCallBatchParser.parse(toolRequest)
+                            parsedCalls = parsed.calls
+                            parseMessage = "解析成功：${parsed.format} · ${parsed.calls.size} 条调用。"
+                            executionResult = ""
+                        } catch (e: Exception) {
+                            parsedCalls = emptyList()
+                            parseMessage = "解析失败：${e.message ?: e.javaClass.simpleName}"
+                        }
+                    }) { Text("解析请求") }
+                    OutlinedButton(onClick = { onCopy(prompt) }) { Text("复制 AI 提示词") }
+                    OutlinedButton(onClick = { onCopy(toolSchemaJson) }) { Text("复制工具 Schema") }
+                }
+                Text(parseMessage, style = MaterialTheme.typography.bodySmall)
+                parsedCalls.forEachIndexed { index, call ->
+                    Text("${index + 1}. ${call.name} · id=${call.id}\n${call.argumentsJson}", style = MaterialTheme.typography.bodySmall)
+                }
+                Button(onClick = {
+                    executing = true
+                    scope.launch {
+                        executionResult = onExecuteBatch(parsedCalls)
+                        executing = false
+                    }
+                }, enabled = parsedCalls.isNotEmpty() && !executing) {
+                    Text(if (executing) "执行中…" else "执行已审核的批量请求")
+                }
+                if (executionResult.isNotBlank()) {
+                    OutlinedTextField(value = executionResult, onValueChange = {}, readOnly = true,
+                        label = { Text("工具调用执行结果") }, modifier = Modifier.fillMaxWidth(), minLines = 5)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onCopy(executionResult) }) { Text("复制执行结果") }
+                        Button(onClick = { onExport("tool-results", true, "AI tool call results", executionResult) }) { Text("导出执行结果") }
+                    }
+                }
+                Text("内置 AI 提示词", style = MaterialTheme.typography.titleSmall)
+                Text(prompt, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
