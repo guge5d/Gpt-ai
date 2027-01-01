@@ -80,8 +80,8 @@ data class PageCapabilityReport(
     companion object {
         private fun originOf(raw: String): String? = runCatching {
             val uri = java.net.URI(raw)
-            val scheme = uri.scheme?.lowercase() ?: return null
-            val host = uri.host?.lowercase() ?: return null
+            val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT) ?: return null
+            val host = uri.host?.lowercase(java.util.Locale.ROOT) ?: return null
             if (scheme != "http" && scheme != "https") return null
             val port = uri.port
             val defaultPort = port == -1 || (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
