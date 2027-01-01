@@ -13,6 +13,7 @@ import dev.apkworkbench.agent.ToolCallBatchParser
 import dev.apkworkbench.runtime.model.RuntimeEvent
 import dev.apkworkbench.runtime.report.SmartEventAggregator
 import dev.apkworkbench.runtime.store.StoredSandboxSession
+import dev.apkworkbench.runtime.store.StoredToolBatch
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 
@@ -25,6 +26,7 @@ fun ReportMcpWorkbench(
     runtimeEvents: List<RuntimeEvent>,
     eventTotalCount: Long,
     sessions: List<StoredSandboxSession>,
+    batchHistory: List<StoredToolBatch>,
     activeSessionId: String?,
     mcpEndpoint: String?,
     mcpToken: String?,
@@ -34,7 +36,9 @@ fun ReportMcpWorkbench(
     onExport: (String, Boolean, String, String) -> Unit,
     onStartMcp: () -> Unit,
     onStopMcp: () -> Unit,
-    onExecuteBatch: suspend (List<ParsedToolCall>) -> String
+    onExecuteBatch: suspend (List<ParsedToolCall>, String) -> String,
+    onResumeBatch: suspend (String) -> String,
+    onRefreshBatchHistory: () -> Unit
 ) {
     var otherReportName by rememberSaveable { mutableStateOf("Other tool") }
     var otherReport by rememberSaveable { mutableStateOf("") }
@@ -111,6 +115,33 @@ fun ReportMcpWorkbench(
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("批量调用历史 · 本地持久化", style = MaterialTheme.typography.titleMedium)
+                    OutlinedButton(onClick = onRefreshBatchHistory) { Text("刷新") }
+                }
+                Text("每条调用的参数、执行状态和结果会逐项保存。应用意外退出后，未完成项保留为待恢复状态；不会在启动时自动执行。", style = MaterialTheme.typography.bodySmall)
+                if (batchHistory.isEmpty()) Text("暂无批量调用记录。", style = MaterialTheme.typography.bodySmall)
+                batchHistory.forEach { batch ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("${batch.format} · ${batch.status} · ${batch.completedCount}/${batch.callCount}")
+                            Text("批次 ${batch.batchId.take(12)} · ${batch.updatedAtEpochMs}", style = MaterialTheme.typography.bodySmall)
+                            if (batch.status in setOf("INTERRUPTED", "PARTIAL", "FAILED")) {
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        executionResult = onResumeBatch(batch.batchId)
+                                        onRefreshBatchHistory()
+                                    }
+                                }, enabled = !executing) { Text("恢复未完成 / 重试失败项") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("AI 中间人 · 批量工具调用", style = MaterialTheme.typography.titleMedium)
                 Text("粘贴外部 AI 返回的工具调用 JSON。支持 OpenAI、Chat Completions、Anthropic tool_use、Gemini functionCalls、MCP tools/call 和 fenced JSON。解析与执行分离；执行前会按当前 MCP 只读工具清单逐项校验。", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value = toolRequest, onValueChange = { next ->\n                    toolRequest = next\n                    parsedCalls = emptyList()\n                    reviewed = false\n                    executionResult = ""\n                    parseMessage = "输入已修改，请重新解析并审核后再执行。"\n                },
@@ -155,7 +186,7 @@ fun ReportMcpWorkbench(
                     executing = true
                     scope.launch {
                         try {
-                            executionResult = onExecuteBatch(parsedCalls)
+                            executionResult = onExecuteBatch(parsedCalls, toolRequest)
                         } catch (e: Exception) {
                             executionResult = "批量执行中断：${e.message ?: e.javaClass.simpleName}"
                         } finally {
