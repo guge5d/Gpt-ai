@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object PageContextBuilder {
-    private val sensitiveQueryKeys = setOf("token", "access_token", "refresh_token", "key", "api_key", "apikey", "secret", "password", "signature", "sig", "auth", "session", "code")
+    private val sensitiveQueryKeys = setOf("token", "access_token", "accesstoken", "refresh_token", "refreshtoken", "key", "api_key", "apikey", "secret", "client_secret", "password", "signature", "sig", "auth", "authorization", "session", "sessionid", "jwt", "code")
 
     fun build(
         url: String,
@@ -114,7 +114,7 @@ object PageContextBuilder {
     fun redact(value: String): String {
         var output = value
         output = Regex("""(?i)(authorization\s*[:=]\s*(?:bearer\s+)?)[^\s,;]+""").replace(output) { it.groupValues[1] + "[REDACTED]" }
-        output = Regex("""(?i)(cookie|set-cookie|password|passwd|token|secret|api[_-]?key|access[_-]?key)(\s*[:=]\s*)[^\s,;]+""").replace(output) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
+        output = Regex("""(?i)(cookie|set-cookie|password|passwd|token|secret|api[_-]?key|access[_-]?(?:key|token)|refresh[_-]?token|client[_-]?secret|sessionid|jwt)(\s*[:=]\s*)[^\s,;]+""").replace(output) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
         output = Regex("""(?i)(https?://[^\s?#]+\?[^\s#]*)""").replace(output) { match -> safeUrl(match.value) }
         return output
     }
