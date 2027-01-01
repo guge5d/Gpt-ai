@@ -128,7 +128,7 @@ class LocalMcpServer(
                 respond(connection, 400, "Bad Request")
                 return
             }
-            val method = first[0].uppercase()
+            val method = first[0].uppercase(Locale.ROOT)
             val path = first[1].substringBefore('?')
             val headers = LinkedHashMap<String, String>()
             var malformedHeaders = false
@@ -137,7 +137,7 @@ class LocalMcpServer(
                 if (index <= 0) {
                     malformedHeaders = true
                 } else {
-                    val name = line.substring(0, index).trim().lowercase()
+                    val name = line.substring(0, index).trim().lowercase(Locale.ROOT)
                     val value = line.substring(index + 1).trim()
                     if (name.isBlank() || headers.containsKey(name)) malformedHeaders = true
                     else headers[name] = value
@@ -161,13 +161,17 @@ class LocalMcpServer(
                 return
             }
             if (method != "POST") { respond(connection, 405, "Method Not Allowed", "", mapOf("Allow" to "POST, DELETE, OPTIONS")); return }
-            if (!headers["content-type"].orEmpty().lowercase().startsWith("application/json")) { respond(connection, 415, "Unsupported Media Type"); return }
-            val accept = headers["accept"].orEmpty().lowercase()
-            if (!accept.contains("application/json") || !accept.contains("text/event-stream")) {
+            val contentType = headers["content-type"].orEmpty().substringBefore(';').trim().lowercase(Locale.ROOT)
+            if (contentType != "application/json") { respond(connection, 415, "Unsupported Media Type"); return }
+            val acceptedTypes = headers["accept"].orEmpty().split(',')
+                .map { it.substringBefore(';').trim().lowercase(Locale.ROOT) }.toSet()
+            if ("application/json" !in acceptedTypes || "text/event-stream" !in acceptedTypes) {
                 respond(connection, 406, "Not Acceptable"); return
             }
             if (!authorized(headers["authorization"])) { respond(connection, 401, "Unauthorized"); return }
-            val length = headers["content-length"]?.toIntOrNull() ?: -1
+            val lengthText = headers["content-length"].orEmpty()
+            if (!lengthText.matches(Regex("""[0-9]{1,7}"""))) { respond(connection, 413, "Payload Too Large"); return }
+            val length = lengthText.toIntOrNull() ?: -1
             if (length !in 1..1_048_576) { respond(connection, 413, "Payload Too Large"); return }
             val body = ByteArray(length)
             var offset = 0
