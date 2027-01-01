@@ -738,7 +738,7 @@ class MainActivity : ComponentActivity() {
               const stack=root?[{node:root,closing:false}]:[];
               const maxNodes=100000;
               let processed=0;
-              push('<!doctype html>\\n');
+              push('<!doctype html>'+String.fromCharCode(10));
               while(stack.length&&size<maxChars&&processed<maxNodes){
                 const item=stack.pop();
                 const node=item.node;
@@ -775,16 +775,20 @@ class MainActivity : ComponentActivity() {
                 const e=walker.currentNode;total++;
                 if(elements.length<120){
                   const id=e.id?'#'+e.id:'';
-                  const cls=typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\\s+/).slice(0,3).join('.'):'';
+                  const cls=typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,3).join('.'):'';
                   const attrs=['src','href','alt','role'].map(k=>e.getAttribute(k)?k+'='+e.getAttribute(k).slice(0,120):'').filter(Boolean).join(' ');
                   elements.push(e.tagName.toLowerCase()+id+cls+(attrs?'  '+attrs:''));
                 }
               }
-              return JSON.stringify({html:html,htmlCharacters:html.length,htmlTruncated:truncated,elements:elements,total:total});
+              const elementsTruncated=total>=3000&&walker.nextNode()!==null;
+              return JSON.stringify({html:html,htmlCharacters:html.length,htmlTruncated:truncated,elements:elements,total:total,elementsTruncated:elementsTruncated});
             })();
-        """.trimIndent())        """.trimIndent()) { raw ->
+        """.trimIndent()) { raw ->
             runCatching {
-                val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: raw ?: run { onComplete?.invoke(); return@runCatching }
+                val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: raw ?: run {
+                    onComplete?.invoke()
+                    return@runCatching
+                }
                 val payload = JSONObject(decoded)
                 val html = payload.optString("html")
                 latestHtmlSnapshot = html
@@ -793,17 +797,12 @@ class MainActivity : ComponentActivity() {
                 sourceLines.clear()
                 sourceLines.addAll(html.lineSequence().take(3000).toList())
                 elementLines.clear()
-                elementLines.add("DOM 元素总数：${payload.optInt("total")}")
+                val elementCount = payload.optInt("total")
+                elementLines.add("DOM 元素采样数：$elementCount" + if (payload.optBoolean("elementsTruncated")) "（达到 3000 项上限）" else "")
                 val elements = payload.optJSONArray("elements")
                 if (elements != null) for (i in 0 until elements.length()) elementLines.add(elements.optString(i))
                 onComplete?.invoke()
-            }
-        }
-    }
-("elements")
-                if (elements != null) for (i in 0 until elements.length()) elementLines.add(elements.optString(i))
-                onComplete?.invoke()
-            }
+            }.onFailure { onComplete?.invoke() }
         }
     }
 
