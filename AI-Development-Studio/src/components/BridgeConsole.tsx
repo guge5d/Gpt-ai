@@ -1,0 +1,47 @@
+import { useMemo, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Clipboard, FileJson2, ShieldAlert } from 'lucide-react';
+import { parseToolBatch, topologicalOrder } from '../core/protocol';
+import { validateBatchPolicy } from '../core/policy';
+
+type Props = { prompt: string };
+const SAMPLE = JSON.stringify({
+  protocol: 'ads.tool-batch', protocol_version: '0.1', task_id: 'task_demo', batch_id: 'batch_demo',
+  project: { project_id: 'project_unbound', revision: 'unbound' },
+  operations: [
+    { operation_id: 'op_001', tool: 'project.inspect', arguments: { include: ['tree', 'manifest'] } },
+    { operation_id: 'op_002', tool: 'project.search', arguments: { query: 'TODO' }, depends_on: ['op_001'] },
+    { operation_id: 'op_003', tool: 'file.propose_update', arguments: { path: 'src/example.ts', reason: '示例提案，不会写入文件' }, depends_on: ['op_002'] }
+  ]
+}, null, 2);
+
+export default function BridgeConsole({ prompt }: Props) {
+  const [payload, setPayload] = useState('');
+  const [showSample, setShowSample] = useState(false);
+  const parsed = useMemo(() => payload.trim() ? parseToolBatch(payload) : undefined, [payload]);
+  const batch = parsed?.batch;
+  const policy = useMemo(() => batch ? validateBatchPolicy(batch.operations) : undefined, [batch]);
+  const schedule = useMemo(() => batch ? topologicalOrder(batch.operations) : undefined, [batch]);
+  const valid = !!batch && !parsed?.issues.length && !policy?.issues.length && !schedule?.cycle;
+  const copyPrompt = async () => { try { await navigator.clipboard.writeText(prompt); } catch { /* Clipboard permission may be unavailable. */ } };
+  const copySample = () => { setPayload(SAMPLE); setShowSample(false); };
+  return <section className="bridge-console">
+    <div className="bridge-title"><div><FileJson2 size={15}/>人工中转 · 请求解析器</div><span>LOCAL VALIDATION</span></div>
+    <p className="bridge-help">粘贴外部 AI 返回的 JSON。此处只做协议、依赖与安全策略预检，不会执行工具或写入项目。</p>
+    <div className="bridge-actions"><button className="secondary" onClick={copyPrompt}><Clipboard size={13}/>复制当前任务提示词</button><button className="text-button" onClick={()=>setShowSample(v=>!v)}>示例请求</button></div>
+    {showSample && <div className="sample-callout"><span>示例包含只读检查和文件提案，不会触发真实操作。</span><button onClick={copySample}>载入示例</button></div>}
+    <textarea className="bridge-input" rows={7} spellCheck={false} value={payload} onChange={e=>setPayload(e.target.value)} placeholder="粘贴 ads.tool-batch JSON…"/>
+    {!payload.trim() ? <div className="bridge-idle">等待粘贴工具请求</div> : <div className="validation-result">
+      {valid ? <div className="validation-banner ok"><CheckCircle2 size={15}/>协议与本地策略预检通过 <span>{batch?.operations.length} 个操作</span></div> :
+        <div className="validation-banner bad"><ShieldAlert size={15}/>请求未通过预检 <span>不可执行</span></div>}
+      {parsed?.issues.map((issue,i)=><div className="issue" key={i}><AlertTriangle size={13}/><b>{issue.code}</b><span>{issue.message}</span></div>)}
+      {schedule?.cycle && <div className="issue"><AlertTriangle size={13}/><b>DEPENDENCY_CYCLE</b><span>操作依赖形成循环，无法调度。</span></div>}
+      {policy?.decisions.map(decision=><div className="decision" key={decision.operationId}>
+        <div><b>{decision.operationId}</b><small>{batch?.operations.find(op=>op.operation_id===decision.operationId)?.tool}</small></div>
+        <span className={'risk '+decision.status}>{decision.status==='allowed_read'?'只读':decision.status==='needs_approval'?'需审批':'已阻止'} · {decision.risk}</span>
+        <p>{decision.reasons.join(' ')}</p>
+      </div>)}
+      {valid && <div className="schedule-line">依赖顺序：{schedule?.order.join(' → ')}</div>}
+      <div className="bridge-notice">安全边界：当前版本不会调用 MCP、终端或文件系统。审批执行器尚未接入；预检通过不等于获得写入授权。</div>
+    </div>}
+  </section>;
+}
