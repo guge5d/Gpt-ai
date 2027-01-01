@@ -22,7 +22,9 @@ object AgentToolRegistry {
         val operationExecutor: ((String, String, String) -> JSONObject)? = null,
         val runtimeSessions: List<StoredSandboxSession> = emptyList(),
         val runtimeEvents: List<RuntimeEvent> = emptyList(),
-        val activeSessionId: String? = null
+        val activeSessionId: String? = null,
+        val runtimeEventSequence: (() -> Sequence<RuntimeEvent>)? = null,
+        val runtimeEventCount: Long = runtimeEvents.size.toLong()
     )
 
     private data class Tool(
@@ -149,21 +151,25 @@ object AgentToolRegistry {
                         }
                     })
                 "get_runtime_event_summary" -> {
-                    val groups = SmartEventAggregator.aggregate(context.runtimeEvents)
+                    val groupCount = context.runtimeEventSequence?.invoke()?.let {
+                        SmartEventAggregator.aggregateOrdered(it).count()
+                    } ?: SmartEventAggregator.aggregate(context.runtimeEvents).size
                     val categories = context.runtimeEvents.groupingBy { it.category.name }.eachCount()
                     JSONObject().put("ok", true).put("sessionId", context.activeSessionId)
-                        .put("rawEventCount", context.runtimeEvents.size).put("operationGroupCount", groups.size)
+                        .put("rawEventCount", context.runtimeEventCount).put("operationGroupCount", groupCount)
                         .put("categories", JSONObject(categories as Map<*, *>))
                 }
                 "list_runtime_events" -> {
                     val offset = args.optInt("offset", 0).coerceAtLeast(0)
                     val limit = args.optInt("limit", 50).coerceIn(1, 200)
-                    val groups = SmartEventAggregator.aggregate(context.runtimeEvents)
+                    val groups = context.runtimeEventSequence?.invoke()?.let {
+                        SmartEventAggregator.aggregateOrdered(it).drop(offset).take(limit).toList()
+                    } ?: SmartEventAggregator.aggregate(context.runtimeEvents).drop(offset).take(limit)
                     JSONObject().put("ok", true).put("sessionId", context.activeSessionId)
-                        .put("rawEventCount", context.runtimeEvents.size).put("totalGroups", groups.size)
+                        .put("rawEventCount", context.runtimeEventCount)
                         .put("offset", offset).put("limit", limit)
                         .put("items", JSONArray().apply {
-                            groups.drop(offset).take(limit).forEach { group ->
+                            groups.forEach { group ->
                                 val e = group.representative
                                 put(JSONObject().put("count", group.count)
                                     .put("firstTimestampEpochMs", group.firstTimestampEpochMs)
