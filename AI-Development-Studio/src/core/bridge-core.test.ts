@@ -21,7 +21,7 @@ describe('manual bridge protocol', () => {
     const missing = parseToolBatch(makeBatch([op('y','project.search',{},['absent'])]));
     expect(missing.issues.some(x => x.code === 'MISSING_DEPENDENCY')).toBe(true);
   });
-  it('rejects empty and oversized batches', () => {
+  it('rejects oversized payloads, empty and oversized batches', () => {\n    expect(parseToolBatch(' '.repeat(1_000_001)).issues[0]?.code).toBe('PAYLOAD_TOO_LARGE');
     expect(parseToolBatch(makeBatch([])).issues.some(x => x.code === 'INVALID_OPERATIONS')).toBe(true);
     expect(parseToolBatch(makeBatch(Array.from({length:101},(_,i)=>op(String(i),'project.inspect')))).issues.some(x=>x.code==='INVALID_OPERATIONS')).toBe(true);
   });
