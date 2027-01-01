@@ -63,6 +63,8 @@ class MainActivity : ComponentActivity() {
         var mcpToken by remember { mutableStateOf<String?>(null) }
         var mcpStatus by remember { mutableStateOf("MCP 服务尚未启动。") }
         var selectedName by remember { mutableStateOf("尚未打开 APK") }
+        var currentArtifactSha by remember { mutableStateOf<String?>(null) }
+        var reportEvents by remember { mutableStateOf(emptyList<dev.apkworkbench.runtime.model.RuntimeEvent>()) }
         var sandboxStatus by remember { mutableStateOf("尚未创建分析会话。") }
         var sandboxSessions by remember { mutableStateOf<List<StoredSandboxSession>>(emptyList()) }
         var activeSandboxConfig by remember { mutableStateOf<SandboxSessionConfig?>(null) }
@@ -151,6 +153,13 @@ class MainActivity : ComponentActivity() {
         }
         DisposableEffect(usageCollector, networkStatsCollector, mcpServer) {
             onDispose { usageCollector.stop(); networkStatsCollector.stop(); mcpServer.stop() }
+        }
+        LaunchedEffect(selectedPage, activeSandboxConfig?.sessionId, usageEvents.size, pcapImportStatus, logcatImportStatus) {
+            if (selectedPage == "report_mcp") {
+                reportEvents = withContext(Dispatchers.IO) {
+                    activeSandboxConfig?.let { runtimeEventDatabase.listEvents(it.sessionId, 20000) }.orEmpty()
+                }
+            }
         }
         val outputSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination: Uri? ->
             val source = pendingOutput
