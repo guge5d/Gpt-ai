@@ -17,7 +17,8 @@
 - [x] Relative path normalization and traversal/protected-path checks
 - [x] Separate read-only, proposal, approval-required and blocked decisions
 - [x] Per-tool argument allow-list and strict required/optional field validation (JSON Schema export still pending)
-- [x] In-memory file proposals with diff preview and separate native-confirm apply command (create/update only)\n- [x] Manual Monaco buffer save through the same proposal, diff and native approval path
+- [x] In-memory file proposals with diff preview and separate native-confirm apply command (create/update only)
+- [x] Manual Monaco buffer save through the same proposal, diff and native approval path
 - [x] Canonical-path checks, symlink rejection and original-content revalidation in Rust host (race-resistant handle-relative access remains pending)
 - [x] SHA-256-bound update proposals, project-session/revision checks, write-time original-byte conflict detection and update snapshots (hash index and rollback UI remain pending)
 - [x] OS Yes/No confirmation, 10-minute expiry, exact-original-content conflict checks and update snapshots
