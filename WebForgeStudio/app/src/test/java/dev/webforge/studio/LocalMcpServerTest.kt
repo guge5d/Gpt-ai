@@ -50,7 +50,9 @@ class LocalMcpServerTest {
                 if (extraHeaders.lineSequence().none { it.substringBefore(':').equals("Host", true) }) {
                     append("Host: 127.0.0.1:${server.boundPort}\r\n")
                 }
-                append("Authorization: Bearer ${server.authToken}\r\n")
+                if (extraHeaders.lineSequence().none { it.substringBefore(':').equals("Authorization", true) }) {
+                    append("Authorization: Bearer ${server.authToken}\r\n")
+                }
                 if (extraHeaders.lineSequence().none { it.substringBefore(':').equals("Content-Type", true) }) {
                     append("Content-Type: application/json\r\n")
                 }
@@ -303,6 +305,19 @@ class LocalMcpServerTest {
                 .getJSONObject("result")
             assertFalse(large.has("structuredContent"))
             assertTrue(large.getJSONArray("content").getJSONObject(0).getString("text").contains("html"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun rejectsInvalidBearerTokens() {
+        val server = LocalMcpServer(McpSnapshotProvider { _, _ -> JSONObject() }, port = 0)
+        assertTrue(server.start())
+        try {
+            val unauthorized = postWithExtraHeaders(
+                server, initializeRequest(1), "Authorization: Bearer incorrect-token\r\n"
+            )
+            assertEquals(401, unauthorized.status)
         } finally {
             server.stop()
         }
