@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var mcpServer: LocalMcpServer
     private val webViewOrigins = ConcurrentHashMap<WebView, String>()
     private val webViewPageUrls = ConcurrentHashMap<WebView, String>()
+    private val webViewNavigationIds = ConcurrentHashMap<WebView, AtomicInteger>()
     private var sitePolicy by mutableStateOf(SitePolicy())
     private var currentSiteOrigin by mutableStateOf("")
     private var mcpServerStatus by mutableStateOf("已停止")
@@ -281,7 +282,10 @@ class MainActivity : ComponentActivity() {
                 }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     if (routeGoogleOAuthFromPageStart(view, url)) return
-                    if (view != null && url != null) webViewPageUrls[view] = url
+                    if (view != null && url != null) {
+                        webViewPageUrls[view] = url
+                        webViewNavigationIds.computeIfAbsent(view) { AtomicInteger(0) }.incrementAndGet()
+                    }
                     if (view === activeWebView()) { latestHtmlSnapshot = ""; latestHtmlCharacters = 0; latestHtmlTruncated = false; sourceLines.clear(); elementLines.clear(); selectedElementLines.clear(); selectedElementSelector = "" }
                     applySitePolicy(view, url)
                     if (view === browser) pageUrl = url ?: pageUrl
@@ -322,7 +326,8 @@ class MainActivity : ComponentActivity() {
                 }
                 override fun onLoadResource(view: WebView?, url: String?) {
                     val pageUrl = view?.let { webViewPageUrls[it] }.orEmpty()
-                    val dedupeKey = "${view?.let { System.identityHashCode(it) } ?: 0}|$pageUrl|$url"
+                    val navigationId = view?.let { webViewNavigationIds[it]?.get() ?: 0 } ?: 0
+                    val dedupeKey = "${view?.let { System.identityHashCode(it) } ?: 0}|$navigationId|$pageUrl|$url"
                     if (captureNativeRequests && url != null && requestUrlSeen.add(dedupeKey)) {
                         if (requestUrlSeen.size > 1000) requestUrlSeen.firstOrNull()?.let(requestUrlSeen::remove)
                         enqueueRequestLine("[origin=${view?.let { webViewOrigins[it] }.orEmpty()}] [page=$pageUrl] LOAD $url")
@@ -1731,7 +1736,7 @@ class MainActivity : ComponentActivity() {
         if (::mcpServer.isInitialized) mcpServer.stop()
         pageSnapshotQueue.clear()
         while (popupWindows.isNotEmpty()) closePopupWindow(popupWindows.last())
-        if (::browser.isInitialized) { browser.stopLoading(); webViewOrigins.remove(browser); webViewPageUrls.remove(browser); browser.webChromeClient = null; browser.webViewClient = WebViewClient(); browser.destroy() }
+        if (::browser.isInitialized) { browser.stopLoading(); webViewOrigins.remove(browser); webViewPageUrls.remove(browser); webViewNavigationIds.remove(browser); browser.webChromeClient = null; browser.webViewClient = WebViewClient(); browser.destroy() }
         previewWebView?.let { it.stopLoading(); it.destroy() }
         pendingMhtmlFile?.delete()
         pendingMhtmlFile = null
@@ -1784,7 +1789,10 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 if (routeGoogleOAuthFromPageStart(view, url)) return
-                if (view != null && url != null) webViewPageUrls[view] = url
+                if (view != null && url != null) {
+                    webViewPageUrls[view] = url
+                    webViewNavigationIds.computeIfAbsent(view) { AtomicInteger(0) }.incrementAndGet()
+                }
                 if (view === activeWebView()) { latestHtmlSnapshot = ""; latestHtmlCharacters = 0; latestHtmlTruncated = false; sourceLines.clear(); elementLines.clear(); selectedElementLines.clear(); selectedElementSelector = "" }
                 applySitePolicy(view, url)
                 if (popupWindows.lastOrNull() === view) popupUrl = url.orEmpty()
@@ -1812,7 +1820,8 @@ class MainActivity : ComponentActivity() {
             }
             override fun onLoadResource(view: WebView?, url: String?) {
                 val pageUrl = view?.let { webViewPageUrls[it] }.orEmpty()
-                val dedupeKey = "${view?.let { System.identityHashCode(it) } ?: 0}|$pageUrl|$url"
+                val navigationId = view?.let { webViewNavigationIds[it]?.get() ?: 0 } ?: 0
+                val dedupeKey = "${view?.let { System.identityHashCode(it) } ?: 0}|$navigationId|$pageUrl|$url"
                 if (captureNativeRequests && url != null && requestUrlSeen.add(dedupeKey)) {
                     if (requestUrlSeen.size > 1000) requestUrlSeen.firstOrNull()?.let(requestUrlSeen::remove)
                     enqueueRequestLine("[origin=${view?.let { webViewOrigins[it] }.orEmpty()}] [page=$pageUrl] LOAD $url")
@@ -1857,6 +1866,7 @@ class MainActivity : ComponentActivity() {
                 closing.stopLoading()
                 webViewOrigins.remove(closing)
                 webViewPageUrls.remove(closing)
+                webViewNavigationIds.remove(closing)
                 closing.webChromeClient = null
                 closing.webViewClient = WebViewClient()
                 closing.destroy()
