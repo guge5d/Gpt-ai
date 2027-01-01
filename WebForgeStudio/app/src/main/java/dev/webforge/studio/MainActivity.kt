@@ -69,7 +69,7 @@ data class NetworkEntry(
 )
 
 class MainActivity : ComponentActivity() {
-    private data class PageCapabilitiesInput(val html: String, val url: String, val policy: SitePolicy)
+    private data class PageCapabilitiesInput(val html: String, val url: String, val policy: SitePolicy, val effectiveOrigin: String?)
     private lateinit var browser: WebView
     private val consoleLines = mutableStateListOf<String>()
     private val requestLines = mutableStateListOf<String>()
@@ -526,7 +526,7 @@ class MainActivity : ComponentActivity() {
             url = url,
             title = title,
             html = latestHtmlSnapshot,
-            policy = sitePolicyStore.get(url),
+            policy = sitePolicyStore.get(target?.let { webViewOrigins[it] } ?: url),
             network = networkEntries.toList(),
             console = consoleLines.toList(),
             nativeRequests = requestLines.toList(),
@@ -538,7 +538,8 @@ class MainActivity : ComponentActivity() {
             archiveHistory = archives,
             includeNetworkPreviews = includeNetworkPreviews,
             htmlCharacters = latestHtmlCharacters,
-            htmlTruncated = latestHtmlTruncated
+            htmlTruncated = latestHtmlTruncated,
+            effectiveOrigin = target?.let { webViewOrigins[it] } ?: SiteOrigin.fromUrl(url)
         )
     }
 
@@ -549,7 +550,8 @@ class MainActivity : ComponentActivity() {
         return PageCapabilitiesInput(
             html = latestHtmlSnapshot.take(PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS),
             url = url,
-            policy = sitePolicyStore.get(url)
+            policy = sitePolicyStore.get(target?.let { webViewOrigins[it] } ?: url),
+            effectiveOrigin = target?.let { webViewOrigins[it] } ?: SiteOrigin.fromUrl(url)
         )
     }
 
@@ -591,7 +593,7 @@ class MainActivity : ComponentActivity() {
             is PageContextInput -> PageContextBuilder.build(captured)
             is PageCapabilitiesInput -> JSONObject()
                 .put("sitePolicy", captured.policy.toJson())
-                .put("capabilities", PageCapabilityAnalyzer.analyze(captured.html, captured.url).toJson())
+                .put("capabilities", PageCapabilityAnalyzer.analyze(captured.html, captured.url, captured.effectiveOrigin).toJson())
             is JSONObject -> captured
             else -> JSONObject().put("error", "No tool result")
         }
@@ -602,7 +604,7 @@ class MainActivity : ComponentActivity() {
         return when (name) {
             "get_page_context" -> currentPageContext()
             "get_page_capabilities" -> {
-                val report = PageCapabilityAnalyzer.analyze(latestHtmlSnapshot.take(PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS), activeWebView()?.url ?: pageUrl)
+                val report = PageCapabilityAnalyzer.analyze(latestHtmlSnapshot.take(PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS), activeWebView()?.url ?: pageUrl, activeWebView()?.let { webViewOrigins[it] })
                 JSONObject().put("pageUrl", PageContextBuilder.safeUrl(activeWebView()?.url ?: pageUrl))
                     .put("sitePolicy", sitePolicyStore.get(activeWebView()?.url ?: pageUrl).toJson()).put("capabilities", report.toJson())
             }
@@ -676,7 +678,7 @@ class MainActivity : ComponentActivity() {
 
     private fun exportCurrentPageJson() {
         val target = activeWebView() ?: return
-        if (SiteOrigin.fromUrl(target.url) == null) {
+        if ((webViewOrigins[target] ?: SiteOrigin.fromUrl(target.url)) == null) {
             android.widget.Toast.makeText(this, "仅支持导出 HTTP(S) 网页上下文", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
@@ -1137,9 +1139,10 @@ class MainActivity : ComponentActivity() {
     @Composable private fun SitePolicyPanel(modifier: Modifier = Modifier) {
         val target = activeWebView()
         val url = target?.url ?: pageUrl
-        val canApply = SiteOrigin.fromUrl(url) != null
+        val effectiveOrigin = target?.let { webViewOrigins[it] } ?: SiteOrigin.fromUrl(url)
+        val canApply = effectiveOrigin != null
         val snapshotForAnalysis = remember(latestHtmlSnapshot, url) { latestHtmlSnapshot.take(PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS) }
-        val report = remember(snapshotForAnalysis, url) { PageCapabilityAnalyzer.analyze(snapshotForAnalysis, url) }
+        val report = remember(snapshotForAnalysis, url, effectiveOrigin) { PageCapabilityAnalyzer.analyze(snapshotForAnalysis, url, effectiveOrigin) }
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             Text("站点权限与网页能力", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
             Text(currentSiteOrigin.ifBlank { SiteOrigin.fromUrl(url) ?: "当前页面不是 HTTP(S) 来源" }, color = Color.LightGray)
@@ -1160,7 +1163,7 @@ class MainActivity : ComponentActivity() {
                 OutlinedButton(onClick = { refreshPageDiagnostics(target) }) { Text("重新分析页面") }
                 OutlinedButton(onClick = { target?.reload() }) { Text("按当前策略重新加载") }
                 OutlinedButton(onClick = { updateCurrentSitePolicy(SitePolicy()) }, enabled = canApply) { Text("恢复此站点默认策略") }
-                Button(onClick = { exportCurrentPageJson() }, enabled = SiteOrigin.fromUrl(target?.url) != null) { Text("导出页面 JSON") }
+                Button(onClick = { exportCurrentPageJson() }, enabled = (target?.let { webViewOrigins[it] ?: SiteOrigin.fromUrl(it.url) }) != null) { Text("导出页面 JSON") }
             }
             Divider(color = Color.DarkGray)
             Text("静态能力判断（基于当前有界 HTML 快照）", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
@@ -1194,7 +1197,7 @@ class MainActivity : ComponentActivity() {
     @Composable private fun AiToolsPanel(modifier: Modifier = Modifier) {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             Text("AI 工具请求处理", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
-            OutlinedButton(onClick = { exportCurrentPageJson() }, enabled = SiteOrigin.fromUrl(activeWebView()?.url) != null) { Text("导出页面 JSON（总量上限 1.8M 字符，HTML 最多 2 MiB）") }
+            OutlinedButton(onClick = { exportCurrentPageJson() }, enabled = (activeWebView()?.let { webViewOrigins[it] ?: SiteOrigin.fromUrl(it.url) }) != null) { Text("导出页面 JSON（总量上限 1.8M 字符，HTML 最多 2 MiB）") }
             Text("把 AI 模型输出的工具请求 JSON 粘贴到这里。先校验白名单和参数，再由你点击执行；不执行网页代码、Shell 或任意命令。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text("页面可见文本仍可能包含姓名、订单或账号信息；常见凭据会尽力脱敏，但这不是完整 DLP。将 JSON 或 MCP 上下文交给外部模型前，请先检查内容。", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
