@@ -12,7 +12,7 @@
 
 - `SitePolicyStore` persists a separate policy for each HTTP(S) Origin. The policy covers JavaScript, CSS, image loading, third-party resources, popups, DOM Storage, third-party cookies and media autoplay gesture requirements.
 - Navigation callbacks apply the destination Origin policy before page load where possible; redirects are re-evaluated on page start. CSS is applied after the document commits.
-- JavaScript is a WebView-level setting and therefore applies to all frames in that WebView. CSS toggling targets the inspected document; cross-origin frame styles are not individually controlled.
+- JavaScript is a WebView-level setting and therefore applies to all frames in that WebView. CSS toggling targets the inspected document; cross-origin frame styles are not individually controlled. If JavaScript is also disabled, request interception still blocks external stylesheets, but inline style post-processing may be unavailable.
 - Third-party resource blocking compares the request Origin to the top-level WebView Origin. It does not constitute a complete network firewall; redirects, browser-internal traffic and some worker/service-worker behavior are outside the current observer.
 - WebView file/content access remains disabled, mixed content is blocked, Safe Browsing is enabled, and camera/microphone/geolocation permission prompts are explicitly denied.
 - `PageContextBuilder` is the shared serialization path for JSON export, the AI request processor and MCP reads. It labels the schema version and capture time, includes bounded HTML and diagnostics, tracks truncation, and applies common redaction.
