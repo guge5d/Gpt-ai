@@ -617,17 +617,17 @@ class MainActivity : ComponentActivity() {
             "get_page_context" -> currentPageContext()
             "get_page_capabilities" -> {
                 val report = PageCapabilityAnalyzer.analyze(latestHtmlSnapshot.take(PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS), activeWebView()?.url ?: pageUrl, activeWebView()?.let { webViewOrigins[it] })
-                JSONObject().put("pageUrl", PageContextBuilder.safeUrl(activeWebView()?.url ?: pageUrl))
-                    .put("sitePolicy", sitePolicyStore.get(activeWebView()?.url ?: pageUrl).toJson()).put("capabilities", report.toJson())
+                JSONObject().put("pageUrl", PageContextBuilder.safeUrl(activeWebView()?.url ?: pageUrl).take(1200))
+                    .put("sitePolicy", sitePolicyStore.get(activeWebView()?.let { webViewOrigins[it] } ?: activeWebView()?.url ?: pageUrl).toJson()).put("capabilities", report.toJson())
             }
             "get_network_events" -> JSONObject().put("events", org.json.JSONArray(networkEntries.toList().takeLast(limit).map { entry ->
                 JSONObject().put("type", entry.kind).put("url", PageContextBuilder.safeUrl(entry.url).take(2000))
                     .put("status", entry.status).put("durationMs", entry.durationMs)
                     .put("sourcePage", PageContextBuilder.safeUrl(entry.pageUrl).take(1200))
-                    .put("headers", PageContextBuilder.redact(entry.headers))
+                    .put("headers", PageContextBuilder.redact(entry.headers).take(500))
                     .put("preview", if (includeNetworkPreviews) PageContextBuilder.redactHtmlSnapshot(entry.preview).take(900) else JSONObject.NULL).put("failed", entry.failed)
             }))
-            "get_console_logs" -> JSONObject().put("logs", org.json.JSONArray(consoleLines.toList().takeLast(limit).map { PageContextBuilder.redact(it) }))
+            "get_console_logs" -> JSONObject().put("logs", org.json.JSONArray(consoleLines.toList().takeLast(limit).map { PageContextBuilder.redact(it).take(4000) }))
             "get_archive_history" -> JSONObject()
                 .put("tasks", org.json.JSONArray(if (::taskStore.isInitialized) taskStore.list().take(limit).map { JSONObject().put("status", it.status).put("url", PageContextBuilder.safeUrl(it.pageUrl).take(1200)).put("saved", it.saved).put("processed", it.processed).put("error", PageContextBuilder.redact(it.error.orEmpty()).take(1500)) } else emptyList<JSONObject>()))
                 .put("archives", org.json.JSONArray(runCatching { ArchiveLibrary(this).list().take(limit).map { JSONObject().put("name", it.fileName).put("bytes", it.fileBytes).put("url", PageContextBuilder.safeUrl(it.pageUrl).take(1200)) } }.getOrDefault(emptyList())))
