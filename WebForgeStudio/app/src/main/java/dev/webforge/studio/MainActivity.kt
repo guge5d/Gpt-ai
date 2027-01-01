@@ -1114,7 +1114,7 @@ class MainActivity : ComponentActivity() {
             SitePolicyToggle("允许 JavaScript", "关闭后脚本和依赖脚本的交互可能失效；修改后建议重新加载。", sitePolicy.javaScriptEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(javaScriptEnabled = it)) }
             SitePolicyToggle("允许 CSS 样式", "关闭会阻断外部样式表并尝试移除内联样式；若同时关闭 JavaScript，部分内联样式可能无法后处理。", sitePolicy.cssEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(cssEnabled = it)) }
             SitePolicyToggle("自动加载图片", "关闭可减少图片流量和页面绘制负担。", sitePolicy.imagesEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(imagesEnabled = it)) }
-            SitePolicyToggle("允许第三方来源资源", "关闭会拦截跨 Origin 的 HTTP(S) 子资源；可能影响 CDN、登录、视频和字体。", sitePolicy.thirdPartyResourcesEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(thirdPartyResourcesEnabled = it)) }
+            SitePolicyToggle("允许第三方来源资源", "关闭会拦截跨 Origin 的 HTTP(S) 子资源初始请求；WebView 不会再次报告重定向目标，不能当作完整网络防火墙。", sitePolicy.thirdPartyResourcesEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(thirdPartyResourcesEnabled = it)) }
             SitePolicyToggle("允许弹出窗口", "仅允许带用户手势的弹窗；默认关闭。", sitePolicy.popupsEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(popupsEnabled = it)) }
             SitePolicyToggle("允许 DOM Storage", "控制网页 localStorage/sessionStorage 等 DOM 存储能力。", sitePolicy.domStorageEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(domStorageEnabled = it)) }
             SitePolicyToggle("允许第三方 Cookie", "默认关闭；关闭可能影响跨站登录、支付和嵌入式内容。", sitePolicy.thirdPartyCookiesEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(thirdPartyCookiesEnabled = it)) }
