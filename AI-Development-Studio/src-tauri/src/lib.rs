@@ -37,7 +37,8 @@ struct HostStatus {
     version: &'static str,
     project_attached: bool,
     filesystem_ready: bool,
-    execution_ready: bool,
+    file_write_ready: bool,
+    process_execution_ready: bool,
 }
 
 #[derive(Serialize)]
@@ -164,7 +165,8 @@ fn get_host_status(state: State<'_, WorkspaceState>) -> HostStatus {
         version: env!("CARGO_PKG_VERSION"),
         project_attached: attached,
         filesystem_ready: attached,
-        execution_ready: false,
+        file_write_ready: attached,
+        process_execution_ready: false,
     }
 }
 
