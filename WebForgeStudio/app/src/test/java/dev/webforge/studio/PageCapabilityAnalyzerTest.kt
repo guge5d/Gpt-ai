@@ -43,4 +43,14 @@ class PageCapabilityAnalyzerTest {
         assertEquals(html.length, report.scannedCharacters)
     }
 
+    @Test fun usesInheritedOriginForAboutBlankPopupDocuments() {
+        val report = PageCapabilityAnalyzer.analyze(
+            """<script src="https://example.com/app.js"></script>""",
+            "about:blank",
+            "https://example.com"
+        )
+        assertEquals(1, report.externalScripts)
+        assertTrue(report.thirdPartyHosts.isEmpty())
+    }
+
 }
