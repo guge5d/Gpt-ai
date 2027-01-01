@@ -6,6 +6,14 @@
 - Add a shared, redacted page-context JSON schema combining bounded DOM serialization, site policy, capability findings, Network, Console, selected DOM and archive context; serialization is capped at 2 MiB / 100,000 nodes without materializing full `outerHTML` and reports truncation.
 - Add AI-generated tool-request input with strict read-only allowlist validation, user-confirmed batch execution, 256 KiB input and 2 MiB output limits.
 - Add user-started loopback MCP Streamable HTTP service with authenticated read-only tools, resources and preconfigured review prompts; no LAN/public binding and no arbitrary code execution.
+- Bound the combined page-context JSON to 1.8M characters; trim HTML first, cap recent diagnostic/archive entries, and mark context/HTML truncation explicitly.
+- Avoid duplicating MCP results larger than 256 KiB into both text and structured content; expire idle MCP sessions after 30 minutes without evicting active sessions.
+- Harden MCP HTTP parsing: reject duplicate headers, Transfer-Encoding, malformed media types/content lengths, non-loopback Host/Origin values and mismatched loopback ports; synchronize accept/start/stop lifecycle.
+- Fix popup policy inheritance for about:blank/blob documents, restore the effective parent policy after nested popup closure, and ensure permission denials run on the UI thread.
+- Preserve inline-style nodes while CSS is disabled so re-enabling CSS can restore their previous styles; track removed inline-style nodes within a bounded set.
+- Canonicalize IDN origins, scope native request deduplication to WebView/navigation/page, redact quoted JSON secrets and unquoted form values, and clear stale snapshots on capture failures.
+- Remove three accidentally duplicated partial MainActivity source blocks; retain one complete class and one import section.
+- Add/extend JVM coverage to 10 test classes / 43 test methods. Tests are added but have not yet been executed.
 - Add MCP setup and AI tool request documentation. This branch is source-only and intentionally not compiled or merged.
 
 ## 1.5.9
