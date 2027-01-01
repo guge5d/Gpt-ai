@@ -311,6 +311,7 @@ fn apply_file_proposal(proposal_id: String, app: tauri::AppHandle, state: State<
     let preview = preview.chars().take(900).collect::<String>();
     let description = format!("操作：{action}\n路径：{}\n原因：{}\n提案 ID：{}\n\n提议内容预览：\n{}\n\n确认后将写入项目文件。", proposal.path, proposal.reason, proposal_id, preview);
     let confirmed = rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Warning)
         .set_title("AI Development Studio · 文件变更审批")
         .set_description(&description)
         .set_buttons(rfd::MessageButtons::YesNo)
@@ -394,6 +395,13 @@ mod tests {
         assert!(safe_relative_path(".ssh/key").is_err());
         assert!(safe_relative_path("certs/private.pem").is_err());
         assert!(safe_relative_path("node_modules/pkg/index.js").is_err());
+    }
+
+    #[test]
+    fn diff_preview_marks_removed_and_added_lines() {
+        let diff = make_diff_preview(Some(b"before\\n"), b"after\\n");
+        assert!(diff.contains("-before"));
+        assert!(diff.contains("+after"));
     }
 
     #[test]
