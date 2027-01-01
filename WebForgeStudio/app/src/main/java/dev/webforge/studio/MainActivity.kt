@@ -542,7 +542,7 @@ class MainActivity : ComponentActivity() {
             "get_page_capabilities" -> {
                 val report = PageCapabilityAnalyzer.analyze(sourceLines.joinToString("\n"), activeWebView()?.url ?: pageUrl)
                 JSONObject().put("pageUrl", PageContextBuilder.safeUrl(activeWebView()?.url ?: pageUrl))
-                    .put("sitePolicy", sitePolicy.toJson()).put("capabilities", report.toJson())
+                    .put("sitePolicy", sitePolicyStore.get(activeWebView()?.url ?: pageUrl).toJson()).put("capabilities", report.toJson())
             }
             "get_network_events" -> JSONObject().put("events", org.json.JSONArray(networkEntries.toList().takeLast(limit).map { entry ->
                 JSONObject().put("type", entry.kind).put("url", PageContextBuilder.safeUrl(entry.url))
@@ -934,7 +934,7 @@ class MainActivity : ComponentActivity() {
             if (sourceLines.isEmpty()) Text("当前尚无可分析的 HTML 快照；如果站点禁用了 JavaScript，DOM 快照将不可用。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
             SitePolicyToggle("允许 JavaScript", "关闭后脚本和依赖脚本的交互可能失效；修改后建议重新加载。", sitePolicy.javaScriptEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(javaScriptEnabled = it)) }
-            SitePolicyToggle("允许 CSS 样式", "关闭后页面样式表、内联样式和动态新增样式会被禁用。", sitePolicy.cssEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(cssEnabled = it)) }
+            SitePolicyToggle("允许 CSS 样式", "关闭会阻断外部样式表并尝试移除内联样式；若同时关闭 JavaScript，部分内联样式可能无法后处理。", sitePolicy.cssEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(cssEnabled = it)) }
             SitePolicyToggle("自动加载图片", "关闭可减少图片流量和页面绘制负担。", sitePolicy.imagesEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(imagesEnabled = it)) }
             SitePolicyToggle("允许第三方来源资源", "关闭会拦截跨 Origin 的 HTTP(S) 子资源；可能影响 CDN、登录、视频和字体。", sitePolicy.thirdPartyResourcesEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(thirdPartyResourcesEnabled = it)) }
             SitePolicyToggle("允许弹出窗口", "仅允许带用户手势的弹窗；默认关闭。", sitePolicy.popupsEnabled, enabled = canApply) { updateCurrentSitePolicy(sitePolicy.copy(popupsEnabled = it)) }
