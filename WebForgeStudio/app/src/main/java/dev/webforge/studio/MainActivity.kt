@@ -177,12 +177,17 @@ class MainActivity : ComponentActivity() {
             val json = pendingPageJson
             pendingPageJson = null
             if (destination == null) return@registerForActivityResult
-            runCatching {
-                if (json.isNullOrBlank()) throw IOException("页面 JSON 尚未生成")
-                contentResolver.openOutputStream(destination)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
-                    ?: throw IOException("无法打开目标文件")
-            }.onSuccess { android.widget.Toast.makeText(this, "页面 JSON 已导出", android.widget.Toast.LENGTH_LONG).show() }
-                .onFailure { android.widget.Toast.makeText(this, "JSON 导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show() }
+            Thread {
+                val result = runCatching {
+                    if (json.isNullOrBlank()) throw IOException("页面 JSON 尚未生成")
+                    contentResolver.openOutputStream(destination)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                        ?: throw IOException("无法打开目标文件")
+                }
+                runOnUiThread {
+                    result.onSuccess { android.widget.Toast.makeText(this, "页面 JSON 已导出", android.widget.Toast.LENGTH_LONG).show() }
+                        .onFailure { android.widget.Toast.makeText(this, "JSON 导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show() }
+                }
+            }.start()
         }
         exportSingleFileLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { destination ->
             val html = pendingSingleFileHtml
