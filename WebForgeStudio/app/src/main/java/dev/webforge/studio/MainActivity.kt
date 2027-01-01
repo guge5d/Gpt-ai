@@ -1133,7 +1133,7 @@ class MainActivity : ComponentActivity() {
                   }
                   if(e.hasAttribute('style')){
                     if(!inlineStates.has(e))inlineStates.set(e,e.getAttribute('style'));
-                    e.removeAttribute('style');
+                    if(e.getAttribute('style')!=='')e.setAttribute('style','');
                   }
                   if(e.querySelectorAll)e.querySelectorAll(selector).forEach(disableNode);
                 };
