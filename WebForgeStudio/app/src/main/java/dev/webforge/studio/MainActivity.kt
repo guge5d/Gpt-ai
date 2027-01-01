@@ -1603,7 +1603,7 @@ class MainActivity : ComponentActivity() {
         runCatching {
             view.evaluateJavascript(serializer) { raw ->
                 if (callbackDelivered.get()) { clearSnapshotCache(); return@evaluateJavascript }
-                if (view !== activeWebView() || view.url != requestedUrl) { clearSnapshotCache(); complete(); return@evaluateJavascript }
+                if (view !== activeWebView() || view.url != requestedUrl) { invalidateSnapshot(); clearSnapshotCache(); complete(); return@evaluateJavascript }
                 runCatching {
                     val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: error("页面快照元数据无效")
                     val metadata = JSONObject(decoded)
@@ -1631,7 +1631,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     fun fetchNextChunk() {
-                        if (view !== activeWebView() || view.url != requestedUrl) { clearSnapshotCache(); complete(); return }
+                        if (view !== activeWebView() || view.url != requestedUrl) { invalidateSnapshot(); clearSnapshotCache(); complete(); return }
                         if (htmlBuilder.length >= expectedLength) { finishSnapshot(); return }
                         val offset = htmlBuilder.length
                         val end = (offset + chunkSize).coerceAtMost(expectedLength)
@@ -1639,7 +1639,7 @@ class MainActivity : ComponentActivity() {
                         runCatching {
                             view.evaluateJavascript(script) { chunkRaw ->
                                 if (callbackDelivered.get()) { clearSnapshotCache(); return@evaluateJavascript }
-                                if (view !== activeWebView() || view.url != requestedUrl) { clearSnapshotCache(); complete(); return@evaluateJavascript }
+                                if (view !== activeWebView() || view.url != requestedUrl) { invalidateSnapshot(); clearSnapshotCache(); complete(); return@evaluateJavascript }
                                 runCatching {
                                     val chunk = JSONTokener(chunkRaw ?: "null").nextValue() as? String
                                         ?: error("页面快照分块读取失败")
@@ -1662,7 +1662,7 @@ class MainActivity : ComponentActivity() {
                     fetchNextChunk()
                 }.onFailure { invalidateSnapshot(); clearSnapshotCache(); complete() }
             }
-        }.onFailure { clearSnapshotCache(); complete() }
+        }.onFailure { invalidateSnapshot(); clearSnapshotCache(); complete() }
     }
 
     @Composable private fun WebForgeApp() {
