@@ -182,7 +182,7 @@ class MainActivity : ComponentActivity() {
                 toolsProvider = { AgentToolRegistry.mcpToolsJson() },
                 callHandler = { name, args ->
                     if (name == "run_apk_operation") JSONObject().put("ok", false).put("error", "Mutating tools are disabled on the MCP endpoint.")
-                    else AgentToolRegistry.execute(name, args.toString(), buildAgentContext(currentArtifactSha, activeSandboxConfig?.sessionId))
+                    else AgentToolRegistry.execute(name, args.toString(), buildAgentContext(activeSandboxConfig?.target?.apkSha256 ?: currentArtifactSha, activeSandboxConfig?.sessionId))
                 }
             )
         }
@@ -368,7 +368,7 @@ class MainActivity : ComponentActivity() {
                                 toolBatchHistoryStore.createBatch(batchId, format, rawRequest, calls.mapIndexed { index, call ->
                                     (call.id.ifBlank { "$batchId-$index" }) to (call.name to call.argumentsJson)
                                 }, activeSandboxConfig?.target?.apkSha256 ?: currentArtifactSha, activeSandboxConfig?.sessionId)
-                                val context = buildAgentContext(currentArtifactSha, activeSandboxConfig?.sessionId)
+                                val context = buildAgentContext(activeSandboxConfig?.target?.apkSha256 ?: currentArtifactSha, activeSandboxConfig?.sessionId)
                                 val advertisedTools = AgentToolRegistry.mcpToolsJson()
                                 val allowedToolNames = (0 until advertisedTools.length())
                                     .mapNotNull { advertisedTools.optJSONObject(it)?.optString("name") }.toSet()
