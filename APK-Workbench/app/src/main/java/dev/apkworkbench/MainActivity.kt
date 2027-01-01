@@ -235,6 +235,19 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                         }
+                                        val createdConfig = result.getOrNull()?.config
+                                        if (createdConfig != null) {
+                                            val snapshot = withContext(Dispatchers.IO) {
+                                                runtimeEventDatabase.getAnalysisSnapshot(createdConfig.target.apkSha256)
+                                            }
+                                            if (snapshot != null) {
+                                                selectedName = snapshot.displayName
+                                                report = snapshot.report
+                                                entries = snapshot.entries
+                                                endpoints = snapshot.endpoints
+                                                snapshotStatus = "已从共享工作区恢复静态分析 · SHA-256 ${snapshot.artifactSha256.take(16)}…"
+                                            }
+                                        }
                                         sandboxStatus = result.fold(
                                             onSuccess = {
                                                 activeSandboxConfig = it.config
