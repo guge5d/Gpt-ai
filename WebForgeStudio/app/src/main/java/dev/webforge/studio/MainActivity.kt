@@ -586,7 +586,7 @@ class MainActivity : ComponentActivity() {
 
         """.trimIndent(), null)
     }
-    private fun refreshPageDiagnostics(view: WebView?) {
+    private fun refreshPageDiagnostics(view: WebView?, onComplete: (() -> Unit)? = null) {
         view?.evaluateJavascript("""
             (function(){
               const elements=[];
@@ -615,6 +615,7 @@ class MainActivity : ComponentActivity() {
                 elementLines.add("DOM 元素总数：${payload.optInt("total")}")
                 val elements = payload.optJSONArray("elements")
                 if (elements != null) for (i in 0 until elements.length()) elementLines.add(elements.optString(i))
+                onComplete?.invoke()
             }
         }
     }
@@ -636,7 +637,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val dark = Color(0xFF11131A)
-        val tabs = listOf("Browser", "Elements", "Console", "Network", "Sources", "Archives")
+        val tabs = listOf("Browser", "Site", "Elements", "Console", "Network", "Sources", "Archives", "AI Tools")
         val submitAddress = {
             val target = normalizeUrl(address)
             offlinePreviewUrl = null
@@ -728,7 +729,11 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable private fun BrowserOrPanel(dark: Color, modifier: Modifier = Modifier) {
-        if (panel == "Browser") {
+        if (panel == "Site") {
+            SitePolicyPanel(modifier)
+        } else if (panel == "AI Tools") {
+            AiToolsPanel(modifier)
+        } else if (panel == "Browser") {
             if (offlinePreviewUrl == null) {
                 Box(modifier) {
                     AndroidView(factory = { browser }, modifier = Modifier.fillMaxSize())
@@ -771,6 +776,114 @@ class MainActivity : ComponentActivity() {
             }
         } else {
             DevPanel(panel, dark, modifier)
+        }
+    }
+
+    @Composable private fun SitePolicyPanel(modifier: Modifier = Modifier) {
+        val target = activeWebView()
+        val url = target?.url ?: pageUrl
+        val report = PageCapabilityAnalyzer.analyze(sourceLines.joinToString("\n"), url)
+        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
+            Text("站点权限与网页能力", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
+            Text(currentSiteOrigin.ifBlank { SiteOrigin.fromUrl(url) ?: "当前页面不是 HTTP(S) 来源" }, color = Color.LightGray)
+            Text("以下策略按站点 Origin 单独保存，不会自动放宽其他网站的权限。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(10.dp))
+            SitePolicyToggle("允许 JavaScript", "关闭后脚本和依赖脚本的交互可能失效；修改后建议重新加载。", sitePolicy.javaScriptEnabled) { updateCurrentSitePolicy(sitePolicy.copy(javaScriptEnabled = it)) }
+            SitePolicyToggle("允许 CSS 样式", "关闭后页面样式表、内联样式和动态新增样式会被禁用。", sitePolicy.cssEnabled) { updateCurrentSitePolicy(sitePolicy.copy(cssEnabled = it)) }
+            SitePolicyToggle("自动加载图片", "关闭可减少图片流量和页面绘制负担。", sitePolicy.imagesEnabled) { updateCurrentSitePolicy(sitePolicy.copy(imagesEnabled = it)) }
+            SitePolicyToggle("允许第三方来源资源", "关闭会拦截跨 Origin 的 HTTP(S) 子资源；可能影响 CDN、登录、视频和字体。", sitePolicy.thirdPartyResourcesEnabled) { updateCurrentSitePolicy(sitePolicy.copy(thirdPartyResourcesEnabled = it)) }
+            SitePolicyToggle("允许弹出窗口", "仅允许带用户手势的弹窗；默认关闭。", sitePolicy.popupsEnabled) { updateCurrentSitePolicy(sitePolicy.copy(popupsEnabled = it)) }
+            Text("摄像头、麦克风和地理位置请求：当前统一拒绝，不因网页脚本提示而自动授权。", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { refreshPageDiagnostics(target) }) { Text("重新分析页面") }
+                OutlinedButton(onClick = { target?.reload() }) { Text("按当前策略重新加载") }
+                Button(onClick = { exportCurrentPageJson() }, enabled = target?.url?.startsWith("http") == true) { Text("导出页面 JSON") }
+            }
+            Divider(color = Color.DarkGray)
+            Text("静态能力判断（基于当前有界 HTML 快照）", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
+            Text("内联脚本：${report.inlineScripts} · 外部脚本：${report.externalScripts} · 样式表：${report.stylesheets} · 内联样式块：${report.inlineStyleBlocks}")
+            Text("事件处理器：${report.inlineEventHandlers} · 表单：${report.forms} · 框架：${report.frames}")
+            Text("第三方来源：${report.thirdPartyHosts.joinToString().ifBlank { "未在快照中识别" }}")
+            Text("WebSocket：${report.usesWebSocket} · WebAssembly：${report.usesWebAssembly} · Service Worker：${report.referencesServiceWorker} · eval/Function：${report.usesEvalLikeCode}")
+            Text("敏感权限 API 引用：${report.requestsSensitivePermissions}")
+            report.warnings.forEach { Text("• $it", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall) }
+            Text("注意：这是静态能力识别，不是恶意代码检测，也不能证明页面安全。动态脚本、跨域 iframe、Worker、混淆代码和运行时加载内容可能无法完整识别。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    @Composable private fun SitePolicyToggle(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color(0xFFE8ECF5))
+                Text(detail, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            }
+            Checkbox(checked = checked, onCheckedChange = onChange)
+        }
+        Divider(color = Color(0xFF303543))
+    }
+
+    @Composable private fun AiToolsPanel(modifier: Modifier = Modifier) {
+        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
+            Text("AI 工具请求处理", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
+            Text("把 AI 模型输出的工具请求 JSON 粘贴到这里。先校验白名单和参数，再由你点击执行；不执行网页代码、Shell 或任意命令。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = aiToolInput,
+                onValueChange = { aiToolInput = it; aiToolError = ""; aiToolRequests = emptyList() },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 5,
+                maxLines = 12,
+                label = { Text("粘贴 AI 输出的 JSON / tool_calls") },
+                placeholder = { Text("""[{"tool":"get_network_events","arguments":{"limit":100}}]""") }
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    runCatching { AiToolRequestProcessor.parse(aiToolInput) }
+                        .onSuccess { aiToolRequests = it; aiToolError = "" }
+                        .onFailure { aiToolRequests = emptyList(); aiToolError = it.message ?: "JSON 解析失败" }
+                }) { Text("校验请求") }
+                OutlinedButton(onClick = { copyToClipboard("WebForge AI 提示词", AiToolRequestProcessor.prompt()) }) { Text("复制预设提示词") }
+                OutlinedButton(onClick = { aiToolInput = ""; aiToolRequests = emptyList(); aiToolError = "" }) { Text("清空") }
+            }
+            if (aiToolError.isNotBlank()) Text(aiToolError, color = Color(0xFFFF9A9A))
+            if (aiToolRequests.isNotEmpty()) {
+                Text("已识别 ${aiToolRequests.size} 个只读请求：", color = Color(0xFF9FE3B1))
+                aiToolRequests.forEachIndexed { index, request -> Text("${index + 1}. ${request.name} · 参数 ${request.arguments}") }
+                Button(onClick = { executeAiToolBatch() }) { Text("执行已审核的 ${aiToolRequests.size} 个请求") }
+            }
+            if (aiToolOutput.isNotBlank()) {
+                Text("工具执行结果", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(onClick = { copyToClipboard("WebForge AI 工具执行结果", aiToolOutput) }) { Text("复制结果交给 AI") }
+                Text(aiToolOutput, color = Color(0xFFE1E4EF), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+            }
+            Divider(color = Color.DarkGray)
+            Text("MCP 服务", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
+            Text("只读 MCP Streamable HTTP 服务，仅绑定 127.0.0.1；需要用户主动启动，并使用随机 Bearer Token 鉴权。不会向局域网或公网监听。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Text(mcpServerStatus, color = if (mcpServerRunning) Color(0xFF9FE3B1) else Color.LightGray)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    if (mcpServerRunning) {
+                        mcpServer.stop()
+                        mcpServerStatus = mcpServer.status
+                        mcpServerRunning = false
+                    } else {
+                        mcpServerRunning = mcpServer.start()
+                        mcpServerStatus = mcpServer.status
+                    }
+                }) { Text(if (mcpServerRunning) "停止 MCP 服务" else "启动 MCP 服务") }
+                if (mcpServerRunning) OutlinedButton(onClick = {
+                    val config = JSONObject().put("mcpServers", JSONObject().put("webforge-studio",
+                        JSONObject().put("url", "http://127.0.0.1:8765/mcp")
+                            .put("headers", JSONObject().put("Authorization", "Bearer ${mcpServer.authToken}")))).toString(2)
+                    copyToClipboard("WebForge MCP 客户端配置", "电脑端先执行：adb reverse tcp:8765 tcp:8765\n然后将以下配置加入支持 Streamable HTTP 的 MCP 客户端：\n$config")
+                }) { Text("复制连接配置") }
+            }
+            if (mcpServerRunning) {
+                Text("Endpoint: http://127.0.0.1:8765/mcp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                Text("Bearer Token：${mcpServer.authToken}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { copyToClipboard("MCP Bearer Token", mcpServer.authToken) }) { Text("复制令牌") }
+            }
+            Text("已注册工具：get_page_context、get_page_capabilities、get_network_events、get_console_logs、get_archive_history；资源：当前页面、能力诊断、最近网络事件；提示词：页面审查、安全审查。全部只读。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Text("桌面端通过 USB 调试执行 adb reverse tcp:8765 tcp:8765 后，可连接 127.0.0.1:8765。令牌等同访问凭据，不要发给不可信模型或网站。", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
         }
     }
 
