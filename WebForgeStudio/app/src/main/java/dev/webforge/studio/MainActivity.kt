@@ -1276,7 +1276,7 @@ class MainActivity : ComponentActivity() {
                 latch.countDown()
             }
         }
-        val waitSeconds = if (name == "get_page_context" || name == "get_page_capabilities") 15L else 5L
+        val waitSeconds = if (name == "get_page_context" || name == "get_page_capabilities") 55L else 5L
         if (!latch.await(waitSeconds, java.util.concurrent.TimeUnit.SECONDS)) return JSONObject().put("error", "Main-thread snapshot timed out")
         return when (val captured = result.get()) {
             is PageContextInput -> PageContextBuilder.build(captured)
