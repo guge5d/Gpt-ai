@@ -286,7 +286,10 @@ class MainActivity : ComponentActivity() {
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (view === browser) pageUrl = url ?: pageUrl
-                    if (view != null) applyCssPolicy(view, sitePolicyStore.get(url ?: view.url).cssEnabled)
+                    if (view != null) {
+                    val policyUrl = webViewOrigins[view] ?: url ?: view.url
+                    applyCssPolicy(view, sitePolicyStore.get(policyUrl).cssEnabled)
+                }
                     if ((panel == "Network" || panel == "Elements") && view?.settings?.javaScriptEnabled == true) installPageInstrumentation(view)
                     if (view === activeWebView() && (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools")) refreshPageDiagnostics(view)
                     if (queuedTaskId != null && view === browser) {
@@ -1782,7 +1785,10 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (popupWindows.lastOrNull() === view) popupUrl = url ?: popupUrl
-                if (view != null) applyCssPolicy(view, sitePolicyStore.get(url ?: view.url).cssEnabled)
+                if (view != null) {
+                    val policyUrl = webViewOrigins[view] ?: url ?: view.url
+                    applyCssPolicy(view, sitePolicyStore.get(policyUrl).cssEnabled)
+                }
                 if ((panel == "Network" || panel == "Elements") && view?.settings?.javaScriptEnabled == true) installPageInstrumentation(view)
                 if (view === activeWebView() && (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools")) refreshPageDiagnostics(view)
             }
@@ -1808,8 +1814,8 @@ class MainActivity : ComponentActivity() {
         popup.webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean =
                 createPopupWindow(isUserGesture, resultMsg, view)
-            override fun onPermissionRequest(request: PermissionRequest?) { request?.deny() }
-            override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) { callback?.invoke(origin, false, false) }
+            override fun onPermissionRequest(request: PermissionRequest?) { denyWebPermission(request) }
+            override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) { denyGeolocation(origin, callback) }
             override fun onCloseWindow(window: WebView?) {
                 window?.let(::closePopupWindow)
             }
