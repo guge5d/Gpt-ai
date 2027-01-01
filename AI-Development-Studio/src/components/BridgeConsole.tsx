@@ -12,7 +12,7 @@ const SAMPLE = JSON.stringify({
   operations: [
     { operation_id: 'op_001', tool: 'project.inspect', arguments: { include: ['tree', 'manifest'] } },
     { operation_id: 'op_002', tool: 'project.search', arguments: { query: 'TODO' }, depends_on: ['op_001'] },
-    { operation_id: 'op_003', tool: 'file.propose_update', arguments: { path: 'src/example.ts', reason: '示例提案，不会写入文件' }, depends_on: ['op_002'] }
+    { operation_id: 'op_003', tool: 'file.propose_update', arguments: { path: 'src/example.ts', content: '// proposed content', reason: '示例提案，不会写入文件' }, depends_on: ['op_002'] }
   ]
 }, null, 2);
 
