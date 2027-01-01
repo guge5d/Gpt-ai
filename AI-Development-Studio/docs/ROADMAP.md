@@ -43,7 +43,7 @@
 - [ ] Secret storage and redaction
 
 ## Phase 6 — Desktop runtime and hardening
-- [ ] Tauri 2 host and Rust core
+- [x] Tauri 2 host and Rust core scaffold (status command only; no filesystem or process permissions)
 - [ ] Process supervision and OS sandbox
 - [ ] Symlink-safe filesystem boundary and resource quotas
 - [ ] Accessibility, performance and large-project tests
