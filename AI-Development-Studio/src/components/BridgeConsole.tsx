@@ -1,3 +1,4 @@
+import './bridge-console.css';
 import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clipboard, FileJson2, ShieldAlert } from 'lucide-react';
 import { parseToolBatch, topologicalOrder } from '../core/protocol';
