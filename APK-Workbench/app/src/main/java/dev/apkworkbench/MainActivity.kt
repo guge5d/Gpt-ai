@@ -27,6 +27,8 @@ import dev.apkworkbench.runtime.collectors.UsageAccess
 import dev.apkworkbench.runtime.collectors.UsageStatsUsageCollector
 import dev.apkworkbench.runtime.collectors.NetworkStatsUsageCollector
 import dev.apkworkbench.runtime.collectors.PcapFileImporter
+import dev.apkworkbench.runtime.collectors.LogcatFileImporter
+import java.security.MessageDigest
 import dev.apkworkbench.runtime.store.DatabaseRuntimeEventSink
 import dev.apkworkbench.runtime.store.RuntimeEventDatabase
 import dev.apkworkbench.runtime.engine.RuntimeCompatibility
@@ -50,6 +52,8 @@ class MainActivity : ComponentActivity() {
         var usageCollectionStatus by remember { mutableStateOf("UsageStats 尚未启动。") }
         var networkCollectionStatus by remember { mutableStateOf("NetworkStats 尚未启动。") }
         var pcapImportStatus by remember { mutableStateOf("尚未导入 PCAP 文件。") }
+        var logcatImportStatus by remember { mutableStateOf("尚未导入 ADB Logcat 文件。") }
+        var snapshotStatus by remember { mutableStateOf("尚未保存静态分析快照。") }
         var usageEvents by remember { mutableStateOf(emptyList<dev.apkworkbench.runtime.model.RuntimeEvent>()) }
         var entries by remember { mutableStateOf<List<String>>(emptyList()) }
         var report by remember { mutableStateOf("选择一个 APK、DEX、JSON 或 XML 文件开始分析。") }
@@ -141,6 +145,28 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val logcatPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            val config = activeSandboxConfig
+            if (uri != null) {
+                if (config == null) logcatImportStatus = "请先创建分析会话，再导入 Logcat。"
+                else {
+                    logcatImportStatus = "正在解析 Logcat…"
+                    scope.launch {
+                        val result = runCatching {
+                            withContext(Dispatchers.IO) {
+                                contentResolver.openInputStream(uri)?.use { LogcatFileImporter.import(it, config, usageEventSink) }
+                                    ?: error("无法打开所选 Logcat 文件。")
+                            }
+                        }
+                        logcatImportStatus = result.fold(
+                            onSuccess = { s -> "导入完成：\${s.linesRead} 行；事件 \${s.eventsWritten}；续行 \${s.continuationLines}；忽略 \${s.ignoredLines}。" },
+                            onFailure = { e -> "导入失败：" + (e.message ?: e.javaClass.simpleName) }
+                        )
+                        usageEvents = withContext(Dispatchers.IO) { SandboxSessionManager(this@MainActivity).listEvents(config.sessionId, 2000) }
+                    }
+                }
+            }
+        }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
                 runCatching {
@@ -155,6 +181,22 @@ class MainActivity : ComponentActivity() {
                     entries = result.entries
                     report = result.report
                     endpoints = result.endpoints
+                    val saved = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val digest = MessageDigest.getInstance("SHA-256")
+                            contentResolver.openInputStream(uri)?.buffered()?.use { input ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
+                            } ?: error("无法重新读取文件以计算 SHA-256。")
+                            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+                            runtimeEventDatabase.saveAnalysisSnapshot(sha, result.name, result.report, result.entries, result.endpoints)
+                            sha
+                        }
+                    }
+                    snapshotStatus = saved.fold(
+                        onSuccess = { "静态快照已保存 · SHA-256 \${it.take(16)}…" },
+                        onFailure = { "分析完成，但快照保存失败：\${it.message}" }
+                    )
                     busy = false
                 }
             }
@@ -250,8 +292,7 @@ class MainActivity : ComponentActivity() {
                                 val config = activeSandboxConfig
                                 if (config != null) scope.launch {
                                     usageEvents = withContext(Dispatchers.IO) {
-                                        SandboxSessionManager(this@MainActivity).listEvents(config.sessionId, 500)
-                                            .filter { it.collector == "android-usage-stats" || it.collector == "android-network-stats" || it.collector == "pcap-file-import" }
+                                        SandboxSessionManager(this@MainActivity).listEvents(config.sessionId, 2000)
                                     }
                                 }
                             }, enabled = activeSandboxConfig != null) { Text("刷新采集事件") }
@@ -295,7 +336,13 @@ class MainActivity : ComponentActivity() {
                         Text("选择已有抓包文件，解析 Ethernet / IPv4 / IPv6 / TCP / UDP 与 DNS 查询元数据；不保留载荷，也不把抓包自动归因给目标 APK。当前仅支持经典 PCAP，不支持 PCAPNG。", style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = { pcapPicker.launch(arrayOf("*/*")) }, enabled = activeSandboxConfig != null && !busy) { Text("导入 PCAP 文件") }
                         Text(pcapImportStatus, style = MaterialTheme.typography.bodySmall)
-                        
+                        Divider()
+                        Text("ADB Logcat · 离线日志导入", style = MaterialTheme.typography.titleSmall)
+                        Text("选择 adb logcat -v threadtime 文本文件，提取时间、PID/TID、级别、Tag 和消息。年份按当前本地年份估算；PID 不会自动归因给目标 APK。", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { logcatPicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) }, enabled = activeSandboxConfig != null && !busy) { Text("导入 Logcat 文件") }
+                        Text(logcatImportStatus, style = MaterialTheme.typography.bodySmall)
+                        Text(snapshotStatus, style = MaterialTheme.typography.bodySmall)
+
                         Text("说明：UsageStats 只记录系统可见的已安装目标包前后台活动事件；NetworkStats 是 UID 级系统历史统计；PCAP 事件来自用户导入的抓包文件。三者均不证明 APK 已在虚拟机中执行。", style = MaterialTheme.typography.bodySmall)
                         usageEvents.takeLast(10).reversed().forEach { event ->
                             Text(
