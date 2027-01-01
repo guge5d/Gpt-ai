@@ -20,6 +20,7 @@ fun ReportMcpWorkbench(
     entries: List<String>,
     endpoints: List<String>,
     runtimeEvents: List<RuntimeEvent>,
+    eventTotalCount: Long,
     sessions: List<StoredSandboxSession>,
     activeSessionId: String?,
     mcpEndpoint: String?,
@@ -54,7 +55,7 @@ fun ReportMcpWorkbench(
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("智能报告压缩", style = MaterialTheme.typography.titleMedium)
                 Text("APK：$selectedName · 会话：${activeSessionId ?: "未选择"}")
-                Text("静态条目：${entries.size} · 静态端点：${endpoints.size} · 动态原始事件：${runtimeEvents.size} · 聚合操作段：${groups.size}")
+                Text("静态报告：${staticReport.length} 字符 · 条目：${entries.size} · 端点：${endpoints.size} · 动态原始事件：${eventTotalCount} · 当前预览：${runtimeEvents.size} 条 / ${groups.size} 组")
                 Text("规则：同会话、同类别、同操作、同主体、同进程/线程、同采集器、同覆盖/置信度、完整参数完全相同，且相邻时间间隔不超过 1000ms 才合并。参数只要不同就分组；时间范围和原始事件 ID 保留。", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onExport("md", rawEventsIncluded, otherReportName, otherReport) }) { Text("导出 Markdown") }
