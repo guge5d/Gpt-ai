@@ -416,6 +416,7 @@ class MainActivity : ComponentActivity() {
                 const w=window;
                 const sheetStates=w.__wfSheetStates||(w.__wfSheetStates=new WeakMap());
                 const inlineStates=w.__wfInlineStyleStates||(w.__wfInlineStyleStates=new WeakMap());
+                const inlineNodes=w.__wfInlineStyleNodes||(w.__wfInlineStyleNodes=new Set());
                 const selector='style,link[rel~="stylesheet"],[style]';
                 const disableNode=(e)=>{
                   if(!e||e.nodeType!==1)return;
@@ -425,6 +426,7 @@ class MainActivity : ComponentActivity() {
                   }
                   if(e.hasAttribute('style')){
                     if(!inlineStates.has(e))inlineStates.set(e,e.getAttribute('style'));
+                    if(inlineNodes.size<20000)inlineNodes.add(e);
                     if(e.getAttribute('style')!=='')e.setAttribute('style','');
                   }
                   if(e.querySelectorAll)e.querySelectorAll(selector).forEach(disableNode);
@@ -437,6 +439,8 @@ class MainActivity : ComponentActivity() {
                 if(w.__wfCssObserver){w.__wfCssObserver.disconnect();w.__wfCssObserver=null}
                 if(enable){
                   w.__wfCssApplying=true;
+                  inlineNodes.forEach(restoreNode);
+                  inlineNodes.clear();
                   document.querySelectorAll(selector).forEach(restoreNode);
                   Array.from(document.styleSheets||[]).forEach(sheet=>{
                     try{if(sheetStates.has(sheet)){sheet.disabled=sheetStates.get(sheet);sheetStates.delete(sheet)}}catch(_){}
