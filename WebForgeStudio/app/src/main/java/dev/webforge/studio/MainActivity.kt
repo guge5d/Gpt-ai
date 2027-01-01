@@ -1572,7 +1572,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     fun fetchNextChunk() {
-                        if (view !== activeWebView() || view.url != requestedUrl) { complete(); return }
+                        if (view !== activeWebView() || view.url != requestedUrl) { clearSnapshotCache(); complete(); return }
                         if (htmlBuilder.length >= expectedLength) { finishSnapshot(); return }
                         val offset = htmlBuilder.length
                         val end = (offset + chunkSize).coerceAtMost(expectedLength)
@@ -1587,7 +1587,7 @@ class MainActivity : ComponentActivity() {
                                     htmlBuilder.append(chunk)
                                     fetchNextChunk()
                                 }.onFailure {
-                                    runCatching { view.evaluateJavascript("window.__wfSnapshotPayload=null", null) }
+                                    clearSnapshotCache()
                                     complete()
                                 }
                             }
