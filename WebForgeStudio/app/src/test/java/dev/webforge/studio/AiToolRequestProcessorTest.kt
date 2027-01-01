@@ -47,4 +47,13 @@ class AiToolRequestProcessorTest {
             assertTrue(expected.message.orEmpty().contains("256 KiB"))
         }
     }
+    @Test fun rejectsTrailingNonJsonContent() {
+        try {
+            AiToolRequestProcessor.parse("""[{"tool":"get_console_logs","arguments":{}}] ignore-this""")
+            fail("Trailing content must be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("尾随"))
+        }
+    }
+
 }
