@@ -6,7 +6,7 @@ import { parseToolBatch, topologicalOrder } from '../core/protocol';
 import { validateBatchPolicy } from '../core/policy';
 import { buildBridgePrompt } from '../core/prompt';
 
-type Props = { prompt: string };
+type Props = { prompt: string; onApplied?: (path: string, content: string) => void };
 type ProposalPreview = { id: string; path: string; action: 'create' | 'update'; reason: string; diffPreview: string; expiresInSeconds: number };
 const SAMPLE = JSON.stringify({
   protocol: 'ads.tool-batch', protocol_version: '0.1', task_id: 'task_demo', batch_id: 'batch_demo',
@@ -18,7 +18,7 @@ const SAMPLE = JSON.stringify({
   ]
 }, null, 2);
 
-export default function BridgeConsole({ prompt }: Props) {
+export default function BridgeConsole({ prompt, onApplied }: Props) {
   const [payload, setPayload] = useState('');
   const [showSample, setShowSample] = useState(false);
   const [proposals, setProposals] = useState<ProposalPreview[]>([]);
@@ -51,6 +51,8 @@ export default function BridgeConsole({ prompt }: Props) {
     try {
       const result = await invoke<{path:string;snapshotId:string|null}>('apply_file_proposal', { proposalId: id });
       setProposals(previous => previous.filter(item => item.id !== id));
+      const refreshed = await invoke<string>('read_project_file', { relativePath: result.path });
+      onApplied?.(result.path, refreshed);
       setBridgeMessage('已写入 ' + result.path + (result.snapshotId ? '；写入前快照已保存。' : '。'));
     } catch (error) { setBridgeMessage('未写入：' + String(error)); }
     finally { setBusy(false); }
