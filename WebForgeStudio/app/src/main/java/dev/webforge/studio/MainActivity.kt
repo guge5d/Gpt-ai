@@ -485,13 +485,24 @@ class MainActivity : ComponentActivity() {
 
     private fun executeAiToolBatch() {
         val results = org.json.JSONArray()
+        var remainingBudget = 2_000_000
         aiToolRequests.forEachIndexed { index, request ->
+            if (remainingBudget <= 0) return@forEachIndexed
             val result = runCatching { readMcpTool(request.name, request.arguments) }
                 .getOrElse { JSONObject().put("error", it.message ?: "执行失败") }
-            results.put(JSONObject().put("index", index + 1).put("tool", request.name).put("result", result))
+            val serialized = result.toString()
+            if (serialized.length > remainingBudget) {
+                results.put(JSONObject().put("index", index + 1).put("tool", request.name)
+                    .put("result", JSONObject().put("error", "批量结果达到 2 MB 安全上限；请拆分请求或降低条数。")))
+                remainingBudget = 0
+            } else {
+                results.put(JSONObject().put("index", index + 1).put("tool", request.name).put("result", result))
+                remainingBudget -= serialized.length
+            }
         }
         aiToolOutput = JSONObject().put("schemaVersion", "webforge.ai-tool-results.v1")
-            .put("executedAt", System.currentTimeMillis()).put("results", results).toString(2)
+            .put("executedAt", System.currentTimeMillis()).put("results", results)
+            .put("truncated", remainingBudget <= 0).toString(2)
         aiToolError = ""
     }
 
