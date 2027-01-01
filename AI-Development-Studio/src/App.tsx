@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import BridgeConsole from './components/BridgeConsole';
 import { Activity, Bot, Braces, ChevronDown, Code2, Command, FileCode2, FolderOpen, GitBranch, LockKeyhole, MessageSquareText, Plus, Search, ShieldCheck, Sparkles, Terminal, Workflow } from 'lucide-react';
 
 type Mode = 'API 自动' | '人工中转' | '纯手动';
@@ -58,7 +59,7 @@ export default function App() {
             <div className="ai-intro"><div className="ai-icon"><Sparkles size={18}/></div><div><b>{mode}模式</b><p>{mode==='人工中转'?'由你把提示词交给外部 AI，再将工具请求带回工作站。':mode==='API 自动'?'连接模型 API，由工作站编排任务并执行审批流程。':'使用编辑器、终端和项目工具手动完成开发。'}</p></div></div>
             <label className="field-label">给 AI 的任务指令</label><textarea rows={4} value={prompt} onChange={e=>setPrompt(e.target.value)}/>
             <div className="actions"><button className="secondary" onClick={()=>navigator.clipboard?.writeText(prompt)}><MessageSquareText size={14}/>复制提示词</button><button className="primary small" onClick={()=>setPrompt(prompt+'\n\n请输出符合工作站工具协议的 JSON 请求，不要直接输出 shell 脚本。')}><Sparkles size={14}/>生成工具请求规范</button></div>
-            <div className="request-box"><div className="request-head"><b>AI TOOL REQUEST</b><span>● 等待粘贴</span></div><textarea rows={4} placeholder="将外部 AI 返回的 JSON 工具请求粘贴到这里……" value={payload} onChange={e=>setPayload(e.target.value)}/><div className="request-foot"><span>JSON Schema · 路径检查 · 权限检查</span><button disabled={!payload.trim()}>解析请求 →</button></div></div>
+            <BridgeConsole prompt={prompt} />
           </article>
         </section>
         {showApproval&&<section className="approval panel"><div className="approval-icon"><ShieldCheck size={18}/></div><div><b>写入审批保护已就绪</b><p>AI 请求不会直接修改项目。工作站将在执行前展示文件 Diff、目标路径、风险等级与影响范围。</p></div><div className="policy"><small>默认策略</small><b>仅生成 Patch</b></div><button className="close" onClick={()=>setShowApproval(false)}>×</button></section>}
