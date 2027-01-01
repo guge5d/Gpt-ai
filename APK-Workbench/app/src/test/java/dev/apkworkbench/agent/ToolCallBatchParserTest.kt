@@ -15,6 +15,19 @@ class ToolCallBatchParserTest {
         assertEquals("get_analysis_summary", parsed.calls.single().name)
     }
 
+    @Test fun parsesFencedJsonAndChatCompletionWrapper() {
+        val parsed = ToolCallBatchParser.parse("""```json
+{"choices":[{"message":{"tool_calls":[{"id":"x","function":{"name":"get_analysis_summary","arguments":{}}}]}}]}
+```""")
+        assertEquals("get_analysis_summary", parsed.calls.single().name)
+    }
+
+    @Test fun parsesMcpCallsInsideBatchArray() {
+        val parsed = ToolCallBatchParser.parse("""[{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_runtime_events","arguments":{"limit":10}}}]""")
+        assertEquals("list_runtime_events", parsed.calls.single().name)
+        assertEquals("""{"limit":10}""", parsed.calls.single().argumentsJson)
+    }
+
     @Test fun rejectsMalformedArguments() {
         try {
             ToolCallBatchParser.parse("""{"name":"x","arguments":"not-json"}""")
