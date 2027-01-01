@@ -467,15 +467,16 @@ class MainActivity : ComponentActivity() {
         val latch = java.util.concurrent.CountDownLatch(1)
         val result = java.util.concurrent.atomic.AtomicReference<Any?>()
         mainHandler.post {
-            if (name == "get_page_context") {
+            if (name == "get_page_context" || name == "get_page_capabilities") {
                 val target = activeWebView()
                 if (target != null && target.settings.javaScriptEnabled && !activityTearingDown) {
-                    refreshPageDiagnostics(target, maxHtmlChars = 2_097_152) {
-                        result.set(capturePageContextInput())
+                    val snapshotLimit = if (name == "get_page_context") 2_097_152 else 262_144
+                    refreshPageDiagnostics(target, maxHtmlChars = snapshotLimit) {
+                        result.set(if (name == "get_page_context") capturePageContextInput() else readMcpTool(name, arguments))
                         latch.countDown()
                     }
                 } else {
-                    result.set(capturePageContextInput())
+                    result.set(if (name == "get_page_context") capturePageContextInput() else readMcpTool(name, arguments))
                     latch.countDown()
                 }
             } else {
@@ -485,7 +486,7 @@ class MainActivity : ComponentActivity() {
                 latch.countDown()
             }
         }
-        val waitSeconds = if (name == "get_page_context") 15L else 5L
+        val waitSeconds = if (name == "get_page_context" || name == "get_page_capabilities") 15L else 5L
         if (!latch.await(waitSeconds, java.util.concurrent.TimeUnit.SECONDS)) return JSONObject().put("error", "Main-thread snapshot timed out")
         return when (val captured = result.get()) {
             is PageContextInput -> PageContextBuilder.build(captured)
