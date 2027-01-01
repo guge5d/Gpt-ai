@@ -239,10 +239,10 @@ class MainActivity : ComponentActivity() {
             settings.loadsImagesAutomatically = true
             settings.safeBrowsingEnabled = true
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            settings.javaScriptCanOpenWindowsAutomatically = true
+            settings.javaScriptCanOpenWindowsAutomatically = inheritedPolicy.popupsEnabled
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            settings.setSupportMultipleWindows(true)
+            settings.setSupportMultipleWindows(inheritedPolicy.popupsEnabled)
             addJavascriptInterface(ConsoleBridge(
                 logSink = { line -> runOnUiThread { appendBounded(consoleLines, line, 500) } },
                 networkSink = { entry -> enqueueNetworkEntry(entry) },
@@ -455,7 +455,7 @@ class MainActivity : ComponentActivity() {
         val target = activeWebView() ?: return
         val url = target.url ?: pageUrl
         val origin = SiteOrigin.fromUrl(url) ?: return
-        val previous = sitePolicy
+        val previous = sitePolicyStore.get(url)
         if (!sitePolicyStore.put(url, updated)) {
             android.widget.Toast.makeText(this, "站点策略保存失败", android.widget.Toast.LENGTH_SHORT).show()
             return
@@ -1593,10 +1593,12 @@ class MainActivity : ComponentActivity() {
         if (!isUserGesture || sourceView == null || !sitePolicyStore.get(sourceView.url).popupsEnabled) return false
         if (popupWindows.size >= 4) return false
         val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+        val inheritedPolicy = sitePolicyStore.get(sourceView.url)
         val popup = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.loadsImagesAutomatically = true
+            settings.javaScriptEnabled = inheritedPolicy.javaScriptEnabled
+            settings.domStorageEnabled = inheritedPolicy.domStorageEnabled
+            settings.loadsImagesAutomatically = inheritedPolicy.imagesEnabled
+            settings.mediaPlaybackRequiresUserGesture = inheritedPolicy.mediaPlaybackRequiresUserGesture
             settings.safeBrowsingEnabled = true
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.javaScriptCanOpenWindowsAutomatically = true
@@ -1666,6 +1668,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         popupWindows.add(popup)
+        applySitePolicy(popup, sourceView.url)
         popupTitle = "新窗口"
         popupUrl = "about:blank"
         transport.webView = popup
@@ -1689,7 +1692,7 @@ class MainActivity : ComponentActivity() {
         }
         val parent = popupWindows.lastOrNull()
         val active = parent ?: if (::browser.isInitialized) browser else null
-        popupUrl = parent?.url ?: browser.url ?: pageUrl
+        popupUrl = parent?.url ?: (if (::browser.isInitialized) browser.url else null) ?: pageUrl
         popupTitle = parent?.title ?: pageTitle
         latestHtmlSnapshot = ""
         latestHtmlCharacters = 0
