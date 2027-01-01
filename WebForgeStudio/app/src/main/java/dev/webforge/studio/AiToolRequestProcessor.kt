@@ -18,7 +18,9 @@ object AiToolRequestProcessor {
     fun parse(input: String): List<AiToolRequest> {
         require(input.length <= 256_000 && input.toByteArray(Charsets.UTF_8).size <= 262_144) { "输入超过 256 KiB 限制" }
         val cleaned = input.trim().removePrefix("```json").removePrefix("```JSON").removePrefix("```").removeSuffix("```").trim()
-        val root = JSONTokener(cleaned).nextValue()
+        val tokener = JSONTokener(cleaned)
+        val root = tokener.nextValue()
+        require(tokener.nextClean() == '\u0000') { "JSON 后存在未解析的尾随内容" }
         val candidates = when (root) {
             is JSONArray -> (0 until root.length()).map { root.opt(it) }
             is JSONObject -> {
