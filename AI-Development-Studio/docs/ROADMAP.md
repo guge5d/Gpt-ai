@@ -1,26 +1,33 @@
 # Development Roadmap
 
 ## Phase 0 — Foundation
-- [x] Independent project directory and branch
+- [x] Independent project directory and feature branch
 - [x] Architecture, security and bridge protocol baseline
-- [ ] CI typecheck and production build
+- [x] React + TypeScript + Vite workspace shell
+- [ ] CI typecheck and production build (run only when explicitly requested)
 
 ## Phase 1 — Workspace and editor
 - [ ] Project open/create, file tree, tabs, search and diagnostics
-- [ ] Monaco editor, settings and recent projects
-- [ ] Git status/diff view
+- [ ] Monaco editor integration (dependency present; editor host not connected)
+- [ ] Git status/diff view backed by a local project host
 
 ## Phase 2 — Policy and change engine
-- [ ] Typed tool registry and JSON Schema validation
-- [ ] File proposal/diff/apply separation
-- [ ] Path confinement, hash conflict detection and snapshots
+- [x] Initial tool allow-list and policy decisions
+- [x] Relative path normalization and traversal/protected-path checks
+- [x] Separate read-only, proposal, approval-required and blocked decisions
+- [ ] Per-tool JSON Schema registry and strict argument validation
+- [ ] File proposal/diff/apply separation in a trusted desktop host
+- [ ] Symlink/realpath confinement, hash conflict detection and snapshots
 - [ ] Approval queue, audit history and rollback
 
 ## Phase 3 — Manual AI Bridge
-- [ ] Context pack and prompt generator
-- [ ] Strict batch parser and schema validator
-- [ ] DAG scheduler, idempotency, cancellation and checkpoint recovery
-- [ ] Result envelope for subsequent AI rounds
+- [x] Protocol envelope parser with version, size, ID and dependency checks
+- [x] Dependency DAG ordering and cycle detection
+- [x] Protocol-aware external prompt generator with constrained tool catalogue
+- [x] UI preflight for imported JSON and per-operation policy display
+- [x] Deterministic unit test cases added (not yet executed)
+- [ ] Persistent task state, idempotency, cancellation and checkpoint recovery
+- [ ] Approved execution and result envelope for subsequent AI rounds
 
 ## Phase 4 — Language adapters
 - [ ] HTML/CSS/JavaScript
@@ -38,5 +45,9 @@
 ## Phase 6 — Desktop runtime and hardening
 - [ ] Tauri 2 host and Rust core
 - [ ] Process supervision and OS sandbox
+- [ ] Symlink-safe filesystem boundary and resource quotas
 - [ ] Accessibility, performance and large-project tests
 - [ ] Release packaging and signed updates
+
+## Current boundary
+The current browser UI can parse and preflight a pasted batch only. It has no filesystem, terminal, MCP or model-provider executor. A passing preflight is not an execution grant. All real operations must move into a trusted local host with fresh user approval.
