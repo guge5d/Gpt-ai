@@ -44,9 +44,10 @@ object SiteOrigin {
         val scheme = uri.scheme?.lowercase() ?: return null
         val host = uri.host?.lowercase() ?: return null
         if (scheme != "http" && scheme != "https") return null
+        val hostPart = if (host.contains(":") && !host.startsWith("[")) "[$host]" else host
         val port = uri.port
         val defaultPort = (scheme == "http" && port == 80) || (scheme == "https" && port == 443) || port == -1
-        "$scheme://$host" + if (defaultPort) "" else ":$port"
+        "$scheme://$hostPart" + if (defaultPort) "" else ":$port"
     }.getOrNull()
 }
 
