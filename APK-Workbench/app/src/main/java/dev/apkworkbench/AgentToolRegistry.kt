@@ -154,7 +154,8 @@ object AgentToolRegistry {
                     val groupCount = context.runtimeEventSequence?.invoke()?.let {
                         SmartEventAggregator.aggregateOrdered(it).count()
                     } ?: SmartEventAggregator.aggregate(context.runtimeEvents).size
-                    val categories = context.runtimeEvents.groupingBy { it.category.name }.eachCount()
+                    val categories = context.runtimeEventSequence?.invoke()?.groupingBy { it.category.name }?.eachCount()
+                        ?: context.runtimeEvents.groupingBy { it.category.name }.eachCount()
                     JSONObject().put("ok", true).put("sessionId", context.activeSessionId)
                         .put("rawEventCount", context.runtimeEventCount).put("operationGroupCount", groupCount)
                         .put("categories", JSONObject(categories as Map<*, *>))
@@ -174,7 +175,7 @@ object AgentToolRegistry {
                                 put(JSONObject().put("count", group.count)
                                     .put("firstTimestampEpochMs", group.firstTimestampEpochMs)
                                     .put("lastTimestampEpochMs", group.lastTimestampEpochMs)
-                                    .put("eventIds", JSONArray(group.eventIds))
+                                    .put("eventIds", JSONArray(group.eventIds)).put("eventIdsTruncated", group.eventIdsTruncated)
                                     .put("category", e.category.name).put("action", e.action)
                                     .put("subject", e.subject).put("attributes", JSONObject().apply { e.attributes.forEach { (k, v) -> put(k, v) } })
                                     .put("collector", e.collector).put("coverage", e.coverage.name).put("confidence", e.confidence.name))
