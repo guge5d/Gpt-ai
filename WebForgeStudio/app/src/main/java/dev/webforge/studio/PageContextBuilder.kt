@@ -74,7 +74,7 @@ object PageContextBuilder {
                 .put("status", entry.status)
                 .put("durationMs", entry.durationMs)
                 .put("headers", redact(entry.headers).take(500))
-                .put("preview", if (includeNetworkPreviews) redact(entry.preview).take(900) else JSONObject.NULL)
+                .put("preview", if (includeNetworkPreviews) redactHtmlSnapshot(entry.preview).take(900) else JSONObject.NULL)
                 .put("failed", entry.failed)
                 .put("sourcePage", safeUrl(entry.pageUrl)))
         }
@@ -83,7 +83,7 @@ object PageContextBuilder {
         val nativeJson = JSONArray()
         nativeRequests.takeLast(500).forEach { nativeJson.put(redact(it).take(2000)) }
         val selectedJson = JSONArray()
-        selectedElement.take(20).forEach { selectedJson.put(redact(it).take(4000)) }
+        selectedElement.take(20).forEach { selectedJson.put(redactHtmlSnapshot(it).take(4000)) }
         val warnings = JSONArray()
             .put("此 JSON 是有界诊断快照，不是浏览器完整内存/网络状态。")
             .put("不会主动读取 Cookie、Authorization 值、localStorage 或 sessionStorage；密码输入值与 textarea 内容会遮蔽，其他页面可见文本仍需人工复核。")
@@ -96,7 +96,7 @@ object PageContextBuilder {
                 .put("url", safeUrl(url))
                 .put("title", redact(title).take(300))
                 .put("origin", origin ?: JSONObject.NULL)
-                .put("htmlSnapshot", redactHtml(boundedHtml))
+                .put("htmlSnapshot", redactHtmlSnapshot(boundedHtml))
                 .put("htmlSnapshotMethod", "bounded-dom-serialization")
                 .put("htmlCharactersMeaning", "captured serialized characters; original document size is not measured")
                 .put("htmlSnapshotAvailable", boundedHtml.isNotBlank())
@@ -156,7 +156,7 @@ object PageContextBuilder {
         return safe.take(1200)
     }
 
-    private fun redactHtml(html: String): String {
+    fun redactHtmlSnapshot(html: String): String {
         var safe = html
         safe = Regex("""(?is)(<input\b[^>]*?\bvalue\s*=\s*['"])[^'"]*(['"])""").replace(safe) { match ->
             match.groupValues[1] + "[REDACTED]" + match.groupValues[2]
