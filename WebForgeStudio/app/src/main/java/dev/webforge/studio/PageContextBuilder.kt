@@ -160,22 +160,28 @@ object PageContextBuilder {
 
     fun redactHtmlSnapshot(html: String): String {
         var safe = html
-        safe = Regex("""(?is)(<input\b[^>]*?\bvalue\s*=\s*['"])[^'"]*(['"])""").replace(safe) { match ->
-            match.groupValues[1] + "[REDACTED]" + match.groupValues[2]
+        safe = Regex("""(?is)(<input\b[^>]*?\bvalue\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s>]+)""").replace(safe) { match ->
+            match.groupValues[1] + "\"[REDACTED]\""
         }
         safe = Regex("""(?is)(<textarea\b[^>]*>)[\s\S]*?(</textarea\s*>)""").replace(safe) { match ->
             match.groupValues[1] + "[REDACTED]" + match.groupValues[2]
         }
-        safe = Regex("""(?is)<input\b[^>]*type\s*=\s*['"]password['"][^>]*>""").replace(safe, "[PASSWORD INPUT REDACTED]")
+        safe = Regex("""(?is)<input\b(?=[^>]*\btype\s*=\s*["']?password\b)[^>]*>""").replace(safe, "[PASSWORD INPUT REDACTED]")
         safe = Regex("""(?is)<meta\b[^>]*(?:csrf|token|secret|password|auth)[^>]*>""").replace(safe, "[SENSITIVE META REDACTED]")
         return redact(safe).take(PageSnapshotBounds.MAX_HTML_CHARS)
     }
 
     fun redact(value: String): String {
         var output = value
-        output = Regex("""(?i)(authorization\s*[:=]\s*)[^,\r\n]+""").replace(output) { it.groupValues[1] + "[REDACTED]" }
-        output = Regex("""(?im)((?:cookie|set-cookie)\s*[:=]\s*)[^\r\n]+""").replace(output) { it.groupValues[1] + "[REDACTED]" }
-        output = Regex("""(?i)(password|passwd|token|secret|key|api[_-]?key|access[_-]?(?:key|token)|refresh[_-]?token|client[_-]?secret|session[_-]?id|user[_-]?id|account[_-]?id|email|phone|mobile|address|dob|birthdate|csrf|xsrf|jwt)(\s*[:=]\s*)[^\s,;]+""").replace(output) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
+        output = Regex("""(?i)(["']?(?:authorization)["']?\s*[:=]\s*)(["']?)([^"',\r\n]+)(["']?)""").replace(output) {
+            it.groupValues[1] + it.groupValues[2] + "[REDACTED]" + it.groupValues[4]
+        }
+        output = Regex("""(?im)(["']?(?:cookie|set-cookie)["']?\s*[:=]\s*)(["']?)([^"',\r\n]+)(["']?)""").replace(output) {
+            it.groupValues[1] + it.groupValues[2] + "[REDACTED]" + it.groupValues[4]
+        }
+        output = Regex("""(?i)(["']?(?:password|passwd|token|secret|key|api[_-]?key|access[_-]?(?:key|token)|refresh[_-]?token|client[_-]?secret|session[_-]?id|user[_-]?id|account[_-]?id|email|phone|mobile|address|dob|birthdate|csrf|xsrf|jwt)["']?\s*[:=]\s*)(["']?)([^"'\s,;}{]+)(["']?)""").replace(output) {
+            it.groupValues[1] + it.groupValues[2] + "[REDACTED]" + it.groupValues[4]
+        }
         output = Regex("""(?i)(https?://[^\s?#]+\?[^\s#]*)""").replace(output) { match -> safeUrl(match.value) }
         return output
     }
