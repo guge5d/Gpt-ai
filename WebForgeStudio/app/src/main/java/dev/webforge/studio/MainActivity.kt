@@ -622,17 +622,17 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = {
                     val payload = when (panel) {
-                        "Console" -> consoleLines.joinToString("\\n")
-                        "Sources" -> sourceLines.joinToString("\\n")
-                        "Elements" -> (listOf("URL: ${activeWebView()?.url ?: pageUrl}", "Title: ${activeWebView()?.title ?: pageTitle}", "选择器：$selectedElementSelector") + selectedElementLines + elementLines).joinToString("\\n")
+                        "Console" -> consoleLines.joinToString("\n")
+                        "Sources" -> sourceLines.joinToString("\n")
+                        "Elements" -> (listOf("URL: ${activeWebView()?.url ?: pageUrl}", "Title: ${activeWebView()?.title ?: pageTitle}", "选择器：$selectedElementSelector") + selectedElementLines + elementLines).joinToString("\n")
                         "Network" -> buildString {
                             appendLine("# Network (${filteredNetwork.size} 条匹配记录)")
                             filteredNetwork.forEach { entry -> appendLine("${entry.kind} | ${entry.status} | ${entry.durationMs}ms | ${entry.url}"); if (entry.headers.isNotBlank()) appendLine("headers: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("preview: ${entry.preview}") }
-                            appendLine("\\n# Native requests")
+                            appendLine("\n# Native requests")
                             requestLines.forEach { appendLine(it) }
                         }
-                        "Archives" -> (listOf(archiveStatus, archiveProgress) + taskLines + archiveLines).joinToString("\\n")
-                        else -> lines.joinToString("\\n")
+                        "Archives" -> (listOf(archiveStatus, archiveProgress) + taskLines + archiveLines).joinToString("\n")
+                        else -> lines.joinToString("\n")
                     }
                     copyToClipboard("WebForge $panel", payload)
                 }) { Text("复制全部可用内容") }
@@ -688,7 +688,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (panel == "Elements" && selectedElementSelector.isNotBlank()) {
-                    TextButton(onClick = { copyToClipboard("选中 DOM 节点", (listOf("Selector: $selectedElementSelector") + selectedElementLines).joinToString("\\n")) }) { Text("复制选中节点") }
+                    TextButton(onClick = { copyToClipboard("选中 DOM 节点", (listOf("Selector: $selectedElementSelector") + selectedElementLines).joinToString("\n")) }) { Text("复制选中节点") }
                     OutlinedButton(onClick = {
                         val selector = JSONObject.quote(selectedElementSelector)
                         (activeWebView() ?: browser).evaluateJavascript("(function(){document.querySelectorAll('[data-wf-selected]').forEach(e=>{e.style.outline=e.dataset.wfOldOutline||'';delete e.dataset.wfSelected;delete e.dataset.wfOldOutline});const e=document.querySelector($selector);if(e){e.dataset.wfOldOutline=e.style.outline;e.dataset.wfSelected='1';e.style.outline='3px solid #ffb84d';e.scrollIntoView({block:'center',behavior:'smooth'})}})()", null)
