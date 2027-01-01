@@ -1,16 +1,13 @@
 name: AI Development Studio CI
 
 on:
-  push:
-    branches: [main, "codex/ai-development-studio-bootstrap"]
-    paths:
-      - "AI-Development-Studio/**"
-      - ".github/workflows/ai-development-studio.yml"
-  pull_request:
-    paths:
-      - "AI-Development-Studio/**"
-      - ".github/workflows/ai-development-studio.yml"
   workflow_dispatch:
+    inputs:
+      run_tests:
+        description: Run unit tests before typecheck and production build
+        required: true
+        default: true
+        type: boolean
 
 jobs:
   web:
@@ -25,6 +22,9 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Unit tests
+        if: inputs.run_tests
+        run: npm test
       - name: Typecheck
         run: npm run typecheck
       - name: Production build
