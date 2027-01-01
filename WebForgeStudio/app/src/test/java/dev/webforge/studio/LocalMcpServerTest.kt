@@ -272,4 +272,30 @@ class LocalMcpServerTest {
         }
     }
 
+    @Test fun avoidsDuplicatingLargeResultsInStructuredContent() {
+        val server = LocalMcpServer(McpSnapshotProvider { name, _ ->
+            if (name == "get_page_context") JSONObject().put("html", "x".repeat(300_000))
+            else JSONObject().put("ok", true)
+        }, port = 0)
+        assertTrue(server.start())
+        try {
+            val initialized = post(server, initializeRequest(1))
+            val session = initialized.header("MCP-Session-Id") ?: error("Missing session header")
+            fun call(id: Int, name: String) = JSONObject().put("jsonrpc", "2.0").put("id", id)
+                .put("method", "tools/call").put("params", JSONObject()
+                    .put("name", name).put("arguments", JSONObject()))
+
+            val small = JSONObject(post(server, call(2, "get_console_logs"), session).body)
+                .getJSONObject("result")
+            assertTrue(small.has("structuredContent"))
+
+            val large = JSONObject(post(server, call(3, "get_page_context"), session).body)
+                .getJSONObject("result")
+            assertFalse(large.has("structuredContent"))
+            assertTrue(large.getJSONArray("content").getJSONObject(0).getString("text").contains("html"))
+        } finally {
+            server.stop()
+        }
+    }
+
 }
