@@ -15,16 +15,20 @@ const MAX_TREE_ENTRIES: usize = 5_000;
 const MAX_TREE_DEPTH: usize = 12;
 const PROPOSAL_TTL: Duration = Duration::from_secs(10 * 60);
 static PROPOSAL_COUNTER: AtomicU64 = AtomicU64::new(1);
+static PROJECT_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Default)]
 struct WorkspaceState {
     root: Mutex<Option<PathBuf>>,
+    project_id: Mutex<Option<String>>,
+    revision: std::sync::atomic::AtomicU64,
     proposals: Mutex<HashMap<String, FileProposal>>,
 }
 
 #[derive(Clone)]
 struct FileProposal {
     project_root: PathBuf,
+    project_id: String,
     path: String,
     reason: String,
     original: Option<Vec<u8>>,
@@ -42,12 +46,16 @@ struct HostStatus {
     filesystem_ready: bool,
     file_write_ready: bool,
     process_execution_ready: bool,
+    project_id: Option<String>,
+    revision: u64,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ProjectSummary {
     name: String,
+    project_id: String,
+    revision: u64,
 }
 
 #[derive(Serialize)]
@@ -175,6 +183,7 @@ fn make_diff_preview(original: Option<&[u8]>, proposed: &[u8]) -> String {
 #[tauri::command]
 fn get_host_status(state: State<'_, WorkspaceState>) -> HostStatus {
     let attached = state.root.lock().map(|guard| guard.is_some()).unwrap_or(false);
+    let project_id = state.project_id.lock().ok().and_then(|guard| guard.clone());
     HostStatus {
         host: "tauri",
         version: env!("CARGO_PKG_VERSION"),
@@ -182,6 +191,8 @@ fn get_host_status(state: State<'_, WorkspaceState>) -> HostStatus {
         filesystem_ready: attached,
         file_write_ready: attached,
         process_execution_ready: false,
+        project_id,
+        revision: state.revision.load(Ordering::Relaxed),
     }
 }
 
@@ -194,9 +205,13 @@ fn select_project_root(state: State<'_, WorkspaceState>) -> Result<Option<Projec
     if !canonical.is_dir() { return Err("所选路径不是文件夹".into()); }
     if is_protected(&canonical) { return Err("不能将系统敏感目录或依赖目录作为项目根目录".into()); }
     let name = canonical.file_name().and_then(|v| v.to_str()).unwrap_or("Project").to_string();
+    let sequence = PROJECT_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let project_id = format!("project-{}-{}-{sequence}", SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos(), std::process::id());
     *state.root.lock().map_err(|_| "工作区状态锁不可用".to_string())? = Some(canonical);
+    *state.project_id.lock().map_err(|_| "项目身份锁不可用".to_string())? = Some(project_id.clone());
+    state.revision.store(0, Ordering::Relaxed);
     state.proposals.lock().map_err(|_| "提案状态锁不可用".to_string())?.clear();
-    Ok(Some(ProjectSummary { name }))
+    Ok(Some(ProjectSummary { name, project_id, revision: 0 }))
 }
 
 fn collect_tree(root: &Path, current: &Path, depth: usize, output: &mut Vec<ProjectEntry>, truncated: &mut bool) -> Result<(), String> {
@@ -234,6 +249,8 @@ fn list_project_files(state: State<'_, WorkspaceState>) -> Result<ProjectTree, S
 #[tauri::command]
 fn read_project_file(relative_path: String, state: State<'_, WorkspaceState>) -> Result<ProjectFile, String> {
     let root = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
+    let active_project_id = state.project_id.lock().map_err(|_| "项目身份锁不可用".to_string())?.clone().ok_or_else(|| "项目身份不可用".to_string())?;
+    if active_project_id != expected_project_id || state.revision.load(Ordering::Relaxed) != expected_revision { return Err("项目或项目版本已变化，请重新导出上下文并生成请求".into()); }
     let relative = safe_relative_path(&relative_path)?;
     let target = root.join(relative).canonicalize().map_err(|e| format!("无法打开文件：{e}"))?;
     if !target.starts_with(&root) || is_protected(target.strip_prefix(&root).unwrap_or(Path::new(""))) {
@@ -248,7 +265,7 @@ fn read_project_file(relative_path: String, state: State<'_, WorkspaceState>) ->
 }
 
 #[tauri::command]
-fn propose_file_write(relative_path: String, expected_action: String, expected_hash: Option<String>, content: String, reason: String, state: State<'_, WorkspaceState>) -> Result<ProposalPreview, String> {
+fn propose_file_write(relative_path: String, expected_action: String, expected_hash: Option<String>, expected_project_id: String, expected_revision: u64, content: String, reason: String, state: State<'_, WorkspaceState>) -> Result<ProposalPreview, String> {
     if content.len() as u64 > MAX_FILE_BYTES { return Err("提议内容超过 2 MB 限制".into()); }
     if reason.trim().is_empty() || reason.len() > 500 { return Err("变更原因必须为 1 至 500 个字符".into()); }
     let root = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
@@ -297,7 +314,7 @@ fn propose_file_write(relative_path: String, expected_action: String, expected_h
         diff_preview: make_diff_preview(original.as_deref(), &proposed),
         expires_in_seconds: PROPOSAL_TTL.as_secs(),
     };
-    proposals.insert(id, FileProposal { project_root: root.clone(), path: relative_path, reason, original, original_permissions, proposed, created_at: now });
+    proposals.insert(id, FileProposal { project_root: root.clone(), project_id: active_project_id, path: relative_path, reason, original, original_permissions, proposed, created_at: now });
     Ok(preview)
 }
 
@@ -313,6 +330,8 @@ fn apply_file_proposal(proposal_id: String, app: tauri::AppHandle, state: State<
     }
     let root = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
     if root != proposal.project_root { return Err("提案所属项目已切换，必须重新生成提案".into()); }
+    let active_project_id = state.project_id.lock().map_err(|_| "项目身份锁不可用".to_string())?.clone();
+    if active_project_id.as_deref() != Some(proposal.project_id.as_str()) { return Err("提案所属项目会话已变化".into()); }
     let relative = safe_relative_path(&proposal.path)?;
     let target = root.join(relative);
     ensure_parent_inside(&root, &target)?;
@@ -380,6 +399,7 @@ fn apply_file_proposal(proposal_id: String, app: tauri::AppHandle, state: State<
         temporary.persist_noclobber(&target).map_err(|e| format!("新文件创建失败，目标可能已存在：{}", e.error))?;
     }
     state.proposals.lock().map_err(|_| "提案状态锁不可用".to_string())?.remove(&proposal_id);
+    state.revision.fetch_add(1, Ordering::Relaxed);
     Ok(ApplyResult { path: proposal.path, snapshot_id })
 }
 
