@@ -1038,7 +1038,8 @@ class MainActivity : ComponentActivity() {
                     return null // Observe only; let WebView perform the actual request.
                 }
                 override fun onLoadResource(view: WebView?, url: String?) {
-                    if (captureNativeRequests && url != null && requestUrlSeen.add(url)) {
+                    val dedupeKey = "${view?.let { System.identityHashCode(it) } ?: 0}|$url"
+                    if (captureNativeRequests && url != null && requestUrlSeen.add(dedupeKey)) {
                         if (requestUrlSeen.size > 1000) requestUrlSeen.remove(requestUrlSeen.first())
                         enqueueRequestLine("[origin=${view?.let { webViewOrigins[it] }.orEmpty()}] LOAD $url")
                     }
@@ -2442,15 +2443,17 @@ class MainActivity : ComponentActivity() {
                 if (captureNativeRequests) request?.let {
                     val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
                         .take(12).joinToString(",")
-                    val line = "${it.method} ${it.url} ${if (it.isForMainFrame) "[document]" else "[resource]"} headers=$safeHeaders"
+                    val pageOrigin = view?.let { webViewOrigins[it] }.orEmpty()
+                    val line = "[origin=$pageOrigin] ${it.method} ${it.url} ${if (it.isForMainFrame) "[document]" else "[resource]"} headers=$safeHeaders"
                     enqueueRequestLine(line)
                 }
                 return null
             }
             override fun onLoadResource(view: WebView?, url: String?) {
-                if (captureNativeRequests && url != null && requestUrlSeen.add(url)) {
+                val dedupeKey = "${view?.let { System.identityHashCode(it) } ?: 0}|$url"
+                if (captureNativeRequests && url != null && requestUrlSeen.add(dedupeKey)) {
                     if (requestUrlSeen.size > 1000) requestUrlSeen.remove(requestUrlSeen.first())
-                    enqueueRequestLine("LOAD $url")
+                    enqueueRequestLine("[origin=${view?.let { webViewOrigins[it] }.orEmpty()}] LOAD $url")
                 }
             }
         }
