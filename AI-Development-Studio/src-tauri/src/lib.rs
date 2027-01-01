@@ -1,4 +1,5 @@
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fs,
@@ -47,6 +48,13 @@ struct HostStatus {
 #[serde(rename_all = "camelCase")]
 struct ProjectSummary {
     name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectFile {
+    content: String,
+    sha256: String,
 }
 
 #[derive(Serialize)]
@@ -103,6 +111,11 @@ fn is_protected(path: &Path) -> bool {
         lower.ends_with(".key") || lower.ends_with(".p12") || lower.ends_with(".pfx") ||
         lower.ends_with(".keystore")
     })
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    format!("{digest:x}")
 }
 
 fn safe_relative_path(raw: &str) -> Result<PathBuf, String> {
@@ -219,7 +232,7 @@ fn list_project_files(state: State<'_, WorkspaceState>) -> Result<ProjectTree, S
 }
 
 #[tauri::command]
-fn read_project_file(relative_path: String, state: State<'_, WorkspaceState>) -> Result<String, String> {
+fn read_project_file(relative_path: String, state: State<'_, WorkspaceState>) -> Result<ProjectFile, String> {
     let root = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
     let relative = safe_relative_path(&relative_path)?;
     let target = root.join(relative).canonicalize().map_err(|e| format!("无法打开文件：{e}"))?;
@@ -229,11 +242,13 @@ fn read_project_file(relative_path: String, state: State<'_, WorkspaceState>) ->
     let metadata = fs::metadata(&target).map_err(|e| format!("无法读取文件信息：{e}"))?;
     if !metadata.is_file() { return Err("目标不是普通文件".into()); }
     if metadata.len() > MAX_FILE_BYTES { return Err("文件超过 2 MB 读取限制".into()); }
-    fs::read_to_string(&target).map_err(|e| format!("文件不是可读取的 UTF-8 文本：{e}"))
+    let bytes = fs::read(&target).map_err(|e| format!("无法读取文件：{e}"))?;
+    let content = String::from_utf8(bytes.clone()).map_err(|e| format!("文件不是可读取的 UTF-8 文本：{e}"))?;
+    Ok(ProjectFile { content, sha256: sha256_hex(&bytes) })
 }
 
 #[tauri::command]
-fn propose_file_write(relative_path: String, expected_action: String, content: String, reason: String, state: State<'_, WorkspaceState>) -> Result<ProposalPreview, String> {
+fn propose_file_write(relative_path: String, expected_action: String, expected_hash: Option<String>, content: String, reason: String, state: State<'_, WorkspaceState>) -> Result<ProposalPreview, String> {
     if content.len() as u64 > MAX_FILE_BYTES { return Err("提议内容超过 2 MB 限制".into()); }
     if reason.trim().is_empty() || reason.len() > 500 { return Err("变更原因必须为 1 至 500 个字符".into()); }
     let root = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
@@ -256,6 +271,13 @@ fn propose_file_write(relative_path: String, expected_action: String, content: S
         Err(error) => return Err(format!("无法检查目标文件：{error}")),
     };
     let actual_action = if original.is_some() { "update" } else { "create" };
+    match (actual_action, expected_hash.as_deref(), original.as_deref()) {
+        ("update", Some(expected), Some(bytes)) if expected == sha256_hex(bytes) => {},
+        ("update", _, _) => return Err("目标文件版本与 AI 读取时的版本不一致，已阻止生成过期提案；请重新读取文件并生成请求".into()),
+        ("create", None, None) => {},
+        ("create", _, _) => return Err("新建文件请求不应携带旧文件哈希，或目标文件已存在".into()),
+        _ => return Err("文件操作类型无效".into()),
+    }
     if expected_action != actual_action { return Err(format!("AI 请求的是 {expected_action}，但文件当前状态要求 {actual_action}；请重新读取项目后生成提案")); }
     let mut proposals = state.proposals.lock().map_err(|_| "提案状态锁不可用".to_string())?;
     proposals.retain(|_, item| item.created_at.elapsed().unwrap_or_default() <= PROPOSAL_TTL);
