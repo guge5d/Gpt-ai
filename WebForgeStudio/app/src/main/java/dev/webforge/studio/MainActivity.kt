@@ -494,10 +494,10 @@ class MainActivity : ComponentActivity() {
         val target = activeWebView()
         val url = target?.url ?: pageUrl
         val title = target?.title ?: pageTitle
-        val tasks = if (::taskStore.isInitialized) taskStore.list().takeLast(50).map { task ->
+        val tasks = if (::taskStore.isInitialized) taskStore.list().take(50).map { task ->
             "${task.status} | ${task.saved}/${task.processed} | ${task.pageUrl} | ${task.error.orEmpty()}"
         } else emptyList()
-        val archives = runCatching { ArchiveLibrary(this).list().takeLast(50).map { "${it.fileName} | ${it.fileBytes} bytes | ${it.pageUrl}" } }.getOrDefault(emptyList())
+        val archives = runCatching { ArchiveLibrary(this).list().take(50).map { "${it.fileName} | ${it.fileBytes} bytes | ${it.pageUrl}" } }.getOrDefault(emptyList())
         return PageContextInput(
             url = url,
             title = title,
