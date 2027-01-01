@@ -38,6 +38,12 @@ import dev.apkworkbench.runtime.collectors.LogcatFileImporter
 import java.security.MessageDigest
 import dev.apkworkbench.runtime.store.DatabaseRuntimeEventSink
 import dev.apkworkbench.runtime.store.RuntimeEventDatabase
+import dev.apkworkbench.runtime.store.ApkWorkbenchRepository
+import dev.apkworkbench.runtime.store.StoredToolBatch
+import dev.apkworkbench.agent.ToolCallBatchParser
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import dev.apkworkbench.runtime.engine.RuntimeCompatibility
 import dev.apkworkbench.runtime.importer.ApkImportInspector
 import dev.apkworkbench.runtime.session.SandboxSessionManager
@@ -67,6 +73,7 @@ class MainActivity : ComponentActivity() {
         var currentArtifactSha by remember { mutableStateOf<String?>(null) }
         var reportEvents by remember { mutableStateOf(emptyList<dev.apkworkbench.runtime.model.RuntimeEvent>()) }
         var reportEventTotal by remember { mutableStateOf(0L) }
+        var batchHistory by remember { mutableStateOf(emptyList<StoredToolBatch>()) }
         var sandboxStatus by remember { mutableStateOf("尚未创建分析会话。") }
         var sandboxSessions by remember { mutableStateOf<List<StoredSandboxSession>>(emptyList()) }
         var activeSandboxConfig by remember { mutableStateOf<SandboxSessionConfig?>(null) }
@@ -128,7 +135,9 @@ class MainActivity : ComponentActivity() {
         val pageStateHolder = rememberSaveableStateHolder()
         val usageCollector = remember { UsageStatsUsageCollector(applicationContext) }
         val networkStatsCollector = remember { NetworkStatsUsageCollector(applicationContext) }
-        val runtimeEventDatabase = remember { RuntimeEventDatabase(applicationContext) }
+        val repository = remember { ApkWorkbenchRepository(applicationContext) }
+        val runtimeEventDatabase = remember(repository) { repository.runtimeEvents }
+        val toolBatchHistoryStore = remember(repository) { repository.toolBatches }
         val buildAgentContext: () -> AgentToolRegistry.Context = {
             val active = activeSandboxConfig
             AgentToolRegistry.Context(
@@ -180,8 +189,14 @@ class MainActivity : ComponentActivity() {
                 scope.launch { withContext(Dispatchers.IO) { runtimeEventDatabase.saveCaptureSelection(config.sessionId, updated) } }
             }
         }
-        DisposableEffect(usageCollector, networkStatsCollector, mcpServer) {
-            onDispose { usageCollector.stop(); networkStatsCollector.stop(); mcpServer.stop() }
+        LaunchedEffect(Unit) {
+            withContext(Dispatchers.IO) {
+                repository.recoverInterruptedToolBatches()
+                toolBatchHistoryStore.listBatches()
+            }.also { batchHistory = it }
+        }
+        DisposableEffect(usageCollector, networkStatsCollector, mcpServer, repository) {
+            onDispose { usageCollector.stop(); networkStatsCollector.stop(); mcpServer.stop(); repository.close() }
         }
         LaunchedEffect(selectedPage, activeSandboxConfig?.sessionId, usageEvents.size, pcapImportStatus, logcatImportStatus) {
             if (selectedPage == "report_mcp") {
@@ -194,6 +209,7 @@ class MainActivity : ComponentActivity() {
                 }
                 reportEventTotal = loaded.first
                 reportEvents = loaded.second
+                batchHistory = withContext(Dispatchers.IO) { toolBatchHistoryStore.listBatches() }
             }
         }
         val outputSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination: Uri? ->
@@ -318,6 +334,7 @@ class MainActivity : ComponentActivity() {
                         runtimeEvents = reportEvents,
                         eventTotalCount = reportEventTotal,
                         sessions = sandboxSessions,
+                        batchHistory = batchHistory,
                         activeSessionId = activeSandboxConfig?.sessionId,
                         mcpEndpoint = mcpEndpoint,
                         mcpToken = mcpToken,
@@ -340,19 +357,77 @@ class MainActivity : ComponentActivity() {
                             mcpToken = null
                             mcpStatus = "MCP 服务已停止，旧令牌已失效。"
                         },
-                        onExecuteBatch = { calls ->
-                            withContext(Dispatchers.IO) {
+                        onExecuteBatch = { calls, rawRequest ->
+                            val output = withContext(Dispatchers.IO) {
+                                val batchId = UUID.randomUUID().toString()
+                                val format = runCatching { ToolCallBatchParser.parse(rawRequest).format }.getOrDefault("External AI")
+                                toolBatchHistoryStore.createBatch(batchId, format, rawRequest, calls.mapIndexed { index, call ->
+                                    (call.id.ifBlank { "$batchId-$index" }) to (call.name to call.argumentsJson)
+                                })
                                 val context = buildAgentContext()
-                                JSONArray().apply {
-                                    calls.forEach { call ->
-                                        val result = if (call.name == "run_apk_operation") {
-                                            JSONObject().put("ok", false).put("error", "此中间人页面仅允许只读工具调用。")
-                                        } else AgentToolRegistry.execute(call.name, call.argumentsJson, context)
-                                        put(JSONObject().put("tool_call_id", call.id).put("name", call.name)
-                                            .put("arguments", JSONObject(call.argumentsJson)).put("result", result))
+                                val results = JSONArray()
+                                try {
+                                    calls.forEachIndexed { index, call ->
+                                        coroutineContext.ensureActive()
+                                        toolBatchHistoryStore.markCallRunning(batchId, index)
+                                        try {
+                                            val result = if (call.name == "run_apk_operation") JSONObject().put("ok", false).put("error", "此中间人页面仅允许只读工具调用。")
+                                                else AgentToolRegistry.execute(call.name, call.argumentsJson, context)
+                                            toolBatchHistoryStore.completeCall(batchId, index, result.toString())
+                                            results.put(JSONObject().put("tool_call_id", call.id).put("name", call.name)
+                                                .put("arguments", JSONObject(call.argumentsJson)).put("result", result))
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            toolBatchHistoryStore.failCall(batchId, index, error.message ?: error.javaClass.simpleName)
+                                            results.put(JSONObject().put("tool_call_id", call.id).put("name", call.name)
+                                                .put("arguments", JSONObject(call.argumentsJson)).put("error", error.message ?: error.javaClass.simpleName))
+                                        }
                                     }
-                                }.toString(2)
+                                } catch (cancelled: CancellationException) {
+                                    toolBatchHistoryStore.finishBatch(batchId, results.toString())
+                                    throw cancelled
+                                }
+                                val json = results.toString(2)
+                                toolBatchHistoryStore.finishBatch(batchId, json)
+                                json
                             }
+                            batchHistory = withContext(Dispatchers.IO) { toolBatchHistoryStore.listBatches() }
+                            output
+                        },
+                        onResumeBatch = { batchId ->
+                            val output = withContext(Dispatchers.IO) {
+                                val context = buildAgentContext()
+                                val results = JSONArray()
+                                val calls = toolBatchHistoryStore.listCalls(batchId)
+                                calls.forEach { call ->
+                                    if (call.status == "PENDING" || call.status == "FAILED") {
+                                        coroutineContext.ensureActive()
+                                        toolBatchHistoryStore.markCallRunning(batchId, call.ordinal)
+                                        try {
+                                            val result = AgentToolRegistry.execute(call.toolName, call.argumentsJson, context)
+                                            toolBatchHistoryStore.completeCall(batchId, call.ordinal, result.toString())
+                                        } catch (cancelled: CancellationException) { throw cancelled }
+                                        catch (error: Exception) { toolBatchHistoryStore.failCall(batchId, call.ordinal, error.message ?: error.javaClass.simpleName) }
+                                    }
+                                }
+                                val refreshed = toolBatchHistoryStore.listCalls(batchId)
+                                refreshed.forEach { call ->
+                                    val item = JSONObject().put("tool_call_id", call.callId).put("name", call.toolName)
+                                        .put("arguments", JSONObject(call.argumentsJson)).put("status", call.status)
+                                    call.resultJson?.let { item.put("result", JSONObject(it)) }
+                                    call.error?.let { item.put("error", it) }
+                                    results.put(item)
+                                }
+                                val json = results.toString(2)
+                                toolBatchHistoryStore.finishBatch(batchId, json)
+                                json
+                            }
+                            batchHistory = withContext(Dispatchers.IO) { toolBatchHistoryStore.listBatches() }
+                            output
+                        },
+                        onRefreshBatchHistory = {
+                            scope.launch { batchHistory = withContext(Dispatchers.IO) { toolBatchHistoryStore.listBatches() } }
                         },
                         onExport = { format, includeRaw, otherName, otherContent ->
                             scope.launch {
