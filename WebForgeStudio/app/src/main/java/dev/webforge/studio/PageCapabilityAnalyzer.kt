@@ -22,6 +22,11 @@ data class PageCapabilityReport(
     fun toJson(): JSONObject = JSONObject()
         .put("analysisType", "bounded-static-html")
         .put("complete", false)
+        .put("reviewLevel", when {
+            usesEvalLikeCode || requestsSensitivePermissions || thirdPartyHosts.size >= 5 || inlineEventHandlers >= 10 -> "重点检查"
+            inlineScripts + externalScripts + frames + forms > 0 -> "存在可执行或交互能力"
+            else -> "静态快照未发现明显能力信号"
+        })
         .put("inlineScripts", inlineScripts)
         .put("externalScripts", externalScripts)
         .put("inlineStyleBlocks", inlineStyleBlocks)
@@ -52,7 +57,7 @@ data class PageCapabilityReport(
                 .distinct().take(50).toList()
             val serviceWorker = Regex("""(?is)navigator\.serviceWorker|serviceWorker\.register""").containsMatchIn(html)
             val evalLike = Regex("""(?is)\b(eval|new\s+Function)\s*\(""").containsMatchIn(html)
-            val sensitivePermissions = Regex("""(?is)getUserMedia|geolocation\.getCurrentPosition|Notification\.requestPermission""").containsMatchIn(html)
+            val sensitivePermissions = Regex("""(?is)getUserMedia|geolocation\.getCurrentPosition|Notification\.requestPermission|navigator\.clipboard|PaymentRequest""").containsMatchIn(html)
             val warnings = mutableListOf<String>()
             if (scripts.isNotEmpty()) warnings += "页面包含 JavaScript；静态扫描不能证明脚本行为安全。"
             if (inlineEvents > 0) warnings += "发现内联事件处理器，禁用脚本后相关交互可能失效。"
@@ -61,7 +66,7 @@ data class PageCapabilityReport(
             if (forms > 0) warnings += "页面包含表单；提交可能向远端发送用户输入。"
             if (serviceWorker) warnings += "页面引用 Service Worker 注册能力。"
             if (evalLike) warnings += "发现 eval/Function 类动态代码入口。"
-            if (sensitivePermissions) warnings += "发现敏感权限 API 引用；是否实际获权仍由 WebView/系统权限控制。"
+            if (sensitivePermissions) warnings += "发现敏感权限或设备能力 API 引用；是否实际获权仍由 WebView/系统权限控制。"
             return PageCapabilityReport(
                 inlineScripts = scripts.count { !Regex("""(?i)\bsrc\s*=""").containsMatchIn(it.groupValues[1]) },
                 externalScripts = scripts.count { Regex("""(?i)\bsrc\s*=""").containsMatchIn(it.groupValues[1]) },
