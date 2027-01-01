@@ -29,7 +29,11 @@ export default function BridgeConsole({ prompt, projectName, activeFile, code, f
   const policy = useMemo(() => batch ? validateBatchPolicy(batch.operations) : undefined, [batch]);
   const schedule = useMemo(() => batch ? topologicalOrder(batch.operations) : undefined, [batch]);
   const valid = !!batch && !parsed?.issues.length && !policy?.issues.length && !schedule?.cycle;
-  const projectContext = [\n    '项目文件列表（相对路径）：\\n' + files.slice(0, 300).join('\\n'),\n    activeFile ? '当前打开文件：' + activeFile + '\\n' + code.slice(0, 30000) : '当前没有打开文件内容。请先基于文件列表提出最小方案。',\n  ].join('\\n\\n');\n  const fullPrompt = buildBridgePrompt(projectName, prompt, projectContext);
+  const projectContext = [
+    '项目文件列表（相对路径）：\n' + files.slice(0, 300).join('\n'),
+    activeFile ? '当前打开文件：' + activeFile + '\n' + code.slice(0, 30000) : '当前没有打开文件内容。请先基于文件列表提出最小方案。',
+  ].join('\n\n');
+  const fullPrompt = buildBridgePrompt(projectName, prompt, projectContext);
   const copyPrompt = async () => { try { await navigator.clipboard.writeText(fullPrompt); } catch { /* Clipboard permission may be unavailable. */ } };
   const copySample = () => { setPayload(SAMPLE); setShowSample(false); setBridgeMessage('已载入示例；现有待审批提案仍保留在下方。'); };
   const proposalOperations = (batch?.operations ?? []).filter(op => op.tool === 'file.propose_create' || op.tool === 'file.propose_update');
