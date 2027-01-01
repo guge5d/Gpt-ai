@@ -176,14 +176,9 @@ class ToolBatchHistoryStore(context: Context) :
 
     fun finishBatch(batchId: String, resultJson: String, now: Long = System.currentTimeMillis()) {
         val calls = listCalls(batchId)
-        val succeeded = calls.count { it.status == "SUCCEEDED" }
-        val pending = calls.any { it.status == "PENDING" || it.status == "RUNNING" }
-        val status = when {
-            pending -> "INTERRUPTED"
-            succeeded == calls.size -> "COMPLETED"
-            succeeded > 0 -> "PARTIAL"
-            else -> "FAILED"
-        }
+        val statuses = calls.map { it.status }
+        val succeeded = statuses.count { it == "SUCCEEDED" }
+        val status = ToolBatchStatePolicy.resolveBatchStatus(statuses)
         writableDatabase.update("tool_batches", ContentValues().apply {
             put("status", status)
             put("completed_count", succeeded)
