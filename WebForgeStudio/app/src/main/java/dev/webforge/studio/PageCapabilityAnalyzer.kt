@@ -84,11 +84,18 @@ data class PageCapabilityReport(
         private fun originOf(raw: String): String? = runCatching {
             val uri = java.net.URI(raw)
             val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT) ?: return null
-            val host = uri.host?.lowercase(java.util.Locale.ROOT) ?: return null
             if (scheme != "http" && scheme != "https") return null
+            val authority = uri.rawAuthority?.substringAfterLast('@') ?: return null
+            val rawHost = when {
+                authority.startsWith("[") -> authority.substringBefore("]") + "]"
+                authority.count { it == ':' } == 1 -> authority.substringBeforeLast(':')
+                else -> authority
+            }
+            val host = rawHost.removePrefix("[").removeSuffix("]").lowercase(java.util.Locale.ROOT)
+            val canonicalHost = if (host.contains(":")) "[$host]" else java.net.IDN.toASCII(host, java.net.IDN.USE_STD3_ASCII_RULES).lowercase(java.util.Locale.ROOT)
             val port = uri.port
             val defaultPort = port == -1 || (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
-            "$scheme://$host" + if (defaultPort) "" else ":$port"
+            "$scheme://$canonicalHost" + if (defaultPort) "" else ":$port"
         }.getOrNull()
 
         fun analyze(html: String, pageUrl: String, effectiveOrigin: String? = null): PageCapabilityReport {
