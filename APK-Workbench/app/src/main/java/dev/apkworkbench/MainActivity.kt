@@ -139,13 +139,13 @@ class MainActivity : ComponentActivity() {
         val runtimeEventDatabase = remember(repository) { repository.runtimeEvents }
         val toolBatchHistoryStore = remember(repository) { repository.toolBatches }
         val buildAgentContext: (String?, String?) -> AgentToolRegistry.Context = { artifactSha256, requestedSessionId ->
-            val activeSessionId = requestedSessionId ?: activeSandboxConfig?.sessionId
+            val activeSessionId = requestedSessionId
             val snapshot = artifactSha256?.let { runtimeEventDatabase.getAnalysisSnapshot(it) }
             AgentToolRegistry.Context(
-                fileName = snapshot?.displayName ?: selectedName,
-                report = snapshot?.report ?: report,
-                entries = snapshot?.entries ?: entries,
-                endpoints = snapshot?.endpoints ?: endpoints,
+                fileName = snapshot?.displayName ?: "未绑定 APK",
+                report = snapshot?.report ?: "",
+                entries = snapshot?.entries ?: emptyList(),
+                endpoints = snapshot?.endpoints ?: emptyList(),
                 runtimeSessions = runtimeEventDatabase.listSessions(1000),
                 runtimeEvents = emptyList(),
                 activeSessionId = activeSessionId,
