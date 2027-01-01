@@ -851,6 +851,13 @@ class MainActivity : ComponentActivity() {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             Text("AI 工具请求处理", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
             Text("把 AI 模型输出的工具请求 JSON 粘贴到这里。先校验白名单和参数，再由你点击执行；不执行网页代码、Shell 或任意命令。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = includeNetworkPreviews, onCheckedChange = { includeNetworkPreviews = it })
+                Column(Modifier.weight(1f)) {
+                    Text("允许导出有限响应预览", color = Color(0xFFE8ECF5))
+                    Text("默认关闭；开启后，部分 Fetch/XHR 响应片段会进入 AI 上下文，可能含个人数据。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             OutlinedTextField(
                 value = aiToolInput,
                 onValueChange = { aiToolInput = it; aiToolError = ""; aiToolRequests = emptyList() },
@@ -867,6 +874,7 @@ class MainActivity : ComponentActivity() {
                         .onFailure { aiToolRequests = emptyList(); aiToolError = it.message ?: "JSON 解析失败" }
                 }) { Text("校验请求") }
                 OutlinedButton(onClick = { copyToClipboard("WebForge AI 提示词", AiToolRequestProcessor.prompt()) }) { Text("复制预设提示词") }
+                OutlinedButton(onClick = { copyToClipboard("WebForge AI 提示词与页面 JSON", AiToolRequestProcessor.prompt() + "\\n\\n页面上下文 JSON：\\n" + currentPageContext().toString(2)) }) { Text("复制提示词 + 当前 JSON") }
                 OutlinedButton(onClick = { aiToolInput = ""; aiToolRequests = emptyList(); aiToolError = "" }) { Text("清空") }
             }
             if (aiToolError.isNotBlank()) Text(aiToolError, color = Color(0xFFFF9A9A))
