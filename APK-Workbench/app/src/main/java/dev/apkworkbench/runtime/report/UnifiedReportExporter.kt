@@ -47,7 +47,7 @@ class UnifiedReportExporter(private val aggregationGapMs: Long = 1_000L) {
                             .put("firstTimestampEpochMs", group.firstTimestampEpochMs)
                             .put("lastTimestampEpochMs", group.lastTimestampEpochMs)
                             .put("durationMs", group.durationMs)
-                            .put("eventIds", JSONArray(group.eventIds))
+                            .put("eventIds", JSONArray(group.eventIds)).put("eventIdsTruncated", group.eventIdsTruncated)
                             .put("event", eventJson(group.representative)))
                     }
                 }))
@@ -77,7 +77,7 @@ class UnifiedReportExporter(private val aggregationGapMs: Long = 1_000L) {
             w.appendLine("- Compressed operation groups: ${groups.size}")
             w.appendLine("- Aggregation window: ${aggregationGapMs} ms; parameters are compared exactly.")
             w.appendLine()
-            w.appendLine("> Repeated events are grouped only when their complete semantic signature and parameters match. Original event IDs and time bounds are retained in JSON export. This is evidence compaction, not event deletion.")
+            w.appendLine("> Repeated events are grouped only when their complete semantic signature and parameters match. Representative event ID samples and time bounds are retained in compact groups; include rawEvents for the complete event list. This is evidence compaction, not event deletion.")
             w.appendLine()
             w.appendLine("## Static analysis")
             w.appendLine()
@@ -139,7 +139,7 @@ class UnifiedReportExporter(private val aggregationGapMs: Long = 1_000L) {
                     .put("firstTimestampEpochMs", group.firstTimestampEpochMs)
                     .put("lastTimestampEpochMs", group.lastTimestampEpochMs)
                     .put("durationMs", group.durationMs)
-                    .put("eventIds", JSONArray(group.eventIds))
+                    .put("eventIds", JSONArray(group.eventIds)).put("eventIdsTruncated", group.eventIdsTruncated)
                     .put("event", eventJson(group.representative)).toString())
             }
             w.write("],\"operationGroupCount\":$groupCount}")
