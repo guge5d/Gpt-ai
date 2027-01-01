@@ -1536,7 +1536,7 @@ class MainActivity : ComponentActivity() {
         elementLines.clear()
         selectedElementLines.clear()
         selectedElementSelector = ""
-        if (active != null) {
+        if (active != null && !isFinishing && !isDestroyed) {
             applySitePolicy(active, active.url)
             if (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools") refreshPageDiagnostics(active)
         }
