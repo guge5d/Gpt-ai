@@ -78,6 +78,9 @@ data class PageCapabilityReport(
         .put("warnings", JSONArray(warnings))
 
     companion object {
+        private val scriptTagPattern = Regex("""(?is)<script\b([^>]*)>""")
+        private val scriptSourcePattern = Regex("""(?i)\bsrc\s*=""")
+
         private fun originOf(raw: String): String? = runCatching {
             val uri = java.net.URI(raw)
             val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT) ?: return null
@@ -92,8 +95,8 @@ data class PageCapabilityReport(
             val base = originOf(pageUrl)
             var inlineScripts = 0
             var externalScripts = 0
-            Regex("""(?is)<script\b([^>]*)>(.*?)</script\s*>""").findAll(html).forEach { match ->
-                if (Regex("""(?i)\bsrc\s*=""").containsMatchIn(match.groupValues[1])) externalScripts++ else inlineScripts++
+            scriptTagPattern.findAll(html).forEach { match ->
+                if (scriptSourcePattern.containsMatchIn(match.groupValues[1])) externalScripts++ else inlineScripts++
             }
             val styles = Regex("""(?is)<style\b""").findAll(html).count()
             val links = Regex("""(?is)<link\b[^>]*rel\s*=\s*['"][^'"]*stylesheet""").findAll(html).count()
