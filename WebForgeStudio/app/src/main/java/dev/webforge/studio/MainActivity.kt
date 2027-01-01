@@ -84,6 +84,8 @@ class MainActivity : ComponentActivity() {
     @Volatile private var captureNativeRequests = false
     private val requestFlushScheduled = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pageSnapshotQueue = java.util.ArrayDeque<() -> Unit>()
+    private var pageSnapshotInProgress = false
     private val requestUrlSeen = ConcurrentHashMap.newKeySet<String>()
     private var networkSearch by mutableStateOf("")
     private var networkFilter by mutableStateOf("ALL")
@@ -1462,9 +1464,27 @@ class MainActivity : ComponentActivity() {
         """.trimIndent(), null)
     }
     private fun refreshPageDiagnostics(view: WebView?, maxHtmlChars: Int = PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS, onComplete: (() -> Unit)? = null) {
+        if (activityTearingDown || view == null) { onComplete?.invoke(); return }
+        if (pageSnapshotInProgress) {
+            if (pageSnapshotQueue.size < 8) {
+                pageSnapshotQueue.addLast { refreshPageDiagnostics(view, maxHtmlChars, onComplete) }
+            } else {
+                onComplete?.invoke()
+            }
+            return
+        }
+        pageSnapshotInProgress = true
         val callbackDelivered = AtomicBoolean(false)
-        val complete = { if (callbackDelivered.compareAndSet(false, true)) onComplete?.invoke() }
-        if (view == null) { complete(); return }
+        val complete = {
+            if (callbackDelivered.compareAndSet(false, true)) {
+                pageSnapshotInProgress = false
+                onComplete?.invoke()
+                if (!activityTearingDown && pageSnapshotQueue.isNotEmpty()) {
+                    val next = pageSnapshotQueue.removeFirst()
+                    mainHandler.post { next() }
+                }
+            }
+        }
         if (!view.settings.javaScriptEnabled) {
             android.widget.Toast.makeText(this, "当前站点已禁用 JavaScript，无法通过脚本读取 DOM 快照", android.widget.Toast.LENGTH_LONG).show()
             complete()
@@ -2344,6 +2364,7 @@ class MainActivity : ComponentActivity() {
         queuedTaskId = null
         archiveTaskControl?.cancel()
         if (::mcpServer.isInitialized) mcpServer.stop()
+        pageSnapshotQueue.clear()
         while (popupWindows.isNotEmpty()) closePopupWindow(popupWindows.last())
         if (::browser.isInitialized) { browser.stopLoading(); webViewOrigins.remove(browser); browser.webChromeClient = null; browser.webViewClient = WebViewClient(); browser.destroy() }
         previewWebView?.let { it.stopLoading(); it.destroy() }
