@@ -1469,16 +1469,18 @@ class MainActivity : ComponentActivity() {
             if (pageSnapshotQueue.size < 8) {
                 pageSnapshotQueue.addLast { refreshPageDiagnostics(view, maxHtmlChars, onComplete) }
             } else {
-                onComplete?.invoke()
+                runCatching { onComplete?.invoke() }
             }
             return
         }
         pageSnapshotInProgress = true
         val callbackDelivered = AtomicBoolean(false)
+        var timeoutTask: Runnable? = null
         val complete = {
             if (callbackDelivered.compareAndSet(false, true)) {
                 pageSnapshotInProgress = false
-                onComplete?.invoke()
+                timeoutTask?.let(mainHandler::removeCallbacks)
+                runCatching { onComplete?.invoke() }
                 if (!activityTearingDown && pageSnapshotQueue.isNotEmpty()) {
                     val next = pageSnapshotQueue.removeFirst()
                     mainHandler.post { next() }
@@ -1494,7 +1496,7 @@ class MainActivity : ComponentActivity() {
             complete()
             return
         }
-        mainHandler.postDelayed({
+        timeoutTask = Runnable {
             if (!callbackDelivered.get()) {
                 latestHtmlSnapshot = ""
                 latestHtmlCharacters = 0
@@ -1502,7 +1504,8 @@ class MainActivity : ComponentActivity() {
                 clearSnapshotCache()
                 complete()
             }
-        }, 12_000L)
+        }
+        mainHandler.postDelayed(timeoutTask!!, 12_000L)
         val serializer = """
             (function(){
               const maxChars=${boundedChars};
