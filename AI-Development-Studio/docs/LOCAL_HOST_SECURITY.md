@@ -1,23 +1,29 @@
 # Local Host Security Boundary
 
-The Tauri 2 host is the only component that may access project files or eventually start approved processes. The browser UI and external AI are untrusted clients.
+The Tauri 2 host is the authority for project access and file mutations. The browser UI and external AI are untrusted clients.
 
 ## Current host capabilities
-- Tauri command get_host_status reports actual host and workspace readiness.
 - Native folder selection uses the OS folder picker; the canonical root is stored in Rust-managed state and is never returned to the frontend.
-- list_project_files returns relative paths only, skips symlinks and protected folders, and caps traversal depth and entry count.
-- read_project_file accepts only project-relative paths, canonicalizes the target, verifies it remains inside the canonical root, blocks protected paths and caps reads at 2 MiB.
-- No shell, process, network, MCP or write command is enabled.
-- The default Tauri capability grants only core runtime permissions; custom Rust commands expose the narrow read-only operations.
-- execution_ready remains false even when a project is open.
+- list_project_files returns relative paths only, skips symlinks and protected folders, caps traversal depth and reports truncation.
+- read_project_file accepts project-relative paths, canonicalizes the target, verifies it remains inside the canonical root, blocks protected paths and caps reads at 2 MiB.
+- propose_file_write stores an in-memory proposal bound to the project-relative path, original bytes, proposed bytes, reason and a 10-minute expiry.
+- Proposal generation rejects symlinks, out-of-root parents, protected paths, binary files, files over 2 MiB and duplicate pending proposals for the same path.
+- apply_file_proposal rechecks the project root and original bytes before and after a native OS Yes/No confirmation. It writes through a temporary file and atomic persist; updates first save the original bytes under the app data snapshots directory and preserve existing file permissions.
+- Pending proposals are capped at 20 and disappear when the desktop process exits.
+- Process execution, shell, MCP and file deletion remain disabled. processExecutionReady remains false.
 
-## Required before enabling writes
-1. Keep the canonical project root in managed Rust state, never in model-controlled arguments.
-2. Create immutable file proposals bound to project revision, canonical path, original file hash and proposed content hash.
-3. Render a real diff from the trusted host before requesting approval.
-4. Require a host-issued, short-lived approval record bound to operation ID, canonical path, content hash, project revision and requested action.
-5. Revalidate root, path, file hash and approval immediately before mutation.
-6. Write through a temporary file and atomic rename where supported; snapshot before replacement and record rollback metadata.
-7. Do not add a shell plugin until command allow-lists, working-directory confinement, timeouts, output caps and OS sandboxing are implemented.
+## Security limitations still to close
+- Filesystem checks use canonical paths and revalidation, but do not yet use handle-relative openat/NT native handle operations; a hostile local process racing directory replacement is outside the current guarantee.
+- Snapshot metadata and a user-facing rollback browser are not yet implemented. Update snapshots are stored, but rollback is not exposed.
+- The native confirmation dialog summarizes path, reason and a content excerpt; the full proposed diff must be reviewed in the workstation before invoking approval.
+- The proposal store is in memory and is not crash-resilient.
+- Directory traversal is bounded by depth and entry count; very large projects may show a truncated list.
 
-A frontend state flag or model-supplied approved=true is never an authorization mechanism. Symlink checks in the Rust host are mandatory even though the frontend also performs lexical path validation.
+## Required before production release
+1. Replace path-based filesystem operations with handle-relative operations where supported, or equivalent race-resistant APIs.
+2. Persist proposal/audit metadata safely and implement snapshot indexing, restore and rollback verification.
+3. Add file delete only as a separate high-risk proposal type with dedicated confirmation and recovery.
+4. Do not add a shell plugin until command allow-lists, working-directory confinement, timeouts, output caps and OS sandboxing are implemented.
+5. Add integration tests for symlink escapes, concurrent file edits, permission preservation, atomic replacement and app interruption.
+
+A frontend state flag or model-supplied approved=true is never an authorization mechanism. The model cannot provide an approval token; the user must trigger the local confirmation flow.
