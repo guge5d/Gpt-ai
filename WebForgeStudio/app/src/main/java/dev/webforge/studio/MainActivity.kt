@@ -242,7 +242,12 @@ class MainActivity : ComponentActivity() {
             
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.mediaPlaybackRequiresUserGesture = true
+
             addJavascriptInterface(ConsoleBridge(
                 logSink = { line -> runOnUiThread { appendBounded(consoleLines, line, 500) } },
                 networkSink = { entry -> enqueueNetworkEntry(entry) },
@@ -1721,6 +1726,8 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptCanOpenWindowsAutomatically = inheritedPolicy.popupsEnabled
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
             settings.setSupportMultipleWindows(inheritedPolicy.popupsEnabled)
         }
         popup.addJavascriptInterface(ConsoleBridge(
