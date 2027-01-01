@@ -5,7 +5,10 @@ import Editor from '@monaco-editor/react';
 import { Activity, Bot, Braces, ChevronDown, Code2, Command, FileCode2, FolderOpen, GitBranch, LockKeyhole, MessageSquareText, Plus, Search, ShieldCheck, Sparkles, Terminal, Workflow } from 'lucide-react';
 
 type Mode = 'API 自动' | '人工中转' | '纯手动';
-type HostStatus = { host: string; version: string; projectAttached: boolean; filesystemReady: boolean; executionReady: boolean };\ntype ProjectEntry = { path: string; name: string; kind: 'file' | 'directory' };\ntype ProjectSummary = { name: string };\nconst languageForPath = (path: string) => { const ext = path.split('.').pop()?.toLowerCase(); return ({ html:'HTML', htm:'HTML', css:'CSS', js:'JavaScript', jsx:'JavaScript', ts:'JavaScript', tsx:'JavaScript', php:'PHP', cpp:'C++', cc:'C++', c:'C++', h:'C++', hpp:'C++', cs:'C#', rs:'Rust', java:'Java', lua:'Lua' } as Record<string,string>)[ext ?? ''] ?? 'JavaScript'; };
+type HostStatus = { host: string; version: string; projectAttached: boolean; filesystemReady: boolean; executionReady: boolean };
+type ProjectEntry = { path: string; name: string; kind: 'file' | 'directory' };
+type ProjectSummary = { name: string };
+const languageForPath = (path: string) => { const ext = path.split('.').pop()?.toLowerCase(); return ({ html:'HTML', htm:'HTML', css:'CSS', js:'JavaScript', jsx:'JavaScript', ts:'JavaScript', tsx:'JavaScript', php:'PHP', cpp:'C++', cc:'C++', c:'C++', h:'C++', hpp:'C++', cs:'C#', rs:'Rust', java:'Java', lua:'Lua' } as Record<string,string>)[ext ?? ''] ?? 'JavaScript'; };
 const languages = ['HTML', 'CSS', 'JavaScript', 'PHP', 'C++', 'C#', 'Rust', 'Java', 'Lua'];
 const monacoLanguages: Record<string,string> = { HTML:'html', CSS:'css', JavaScript:'javascript', PHP:'php', 'C++':'cpp', 'C#':'csharp', Rust:'rust', Java:'java', Lua:'lua' };
 const sample = [
@@ -31,8 +34,14 @@ const sample = [
 
 export default function App() {
   const [mode, setMode] = useState<Mode>('人工中转');
-  const [hostStatus, setHostStatus] = useState<HostStatus | null>(null);\n  const [projectName, setProjectName] = useState('Untitled Project');\n  const [files, setFiles] = useState<ProjectEntry[]>([]);\n  const [activeFile, setActiveFile] = useState('');\n  const [hostError, setHostError] = useState('');
-  useEffect(() => { let active = true; invoke<HostStatus>('get_host_status').then(status => { if (active) setHostStatus(status); }).catch(() => { if (active) setHostStatus(null); }); return () => { active = false; }; }, []);\n  const openProject = async () => { try { const selected = await invoke<ProjectSummary | null>('select_project_root'); if (!selected) return; const tree = await invoke<ProjectEntry[]>('list_project_files'); setProjectName(selected.name); setFiles(tree); setActiveFile(''); setHostError(''); setHostStatus(await invoke<HostStatus>('get_host_status')); } catch (error) { setHostError(String(error)); } };\n  const openFile = async (path: string) => { if (!path) return; try { const value = await invoke<string>('read_project_file', { relativePath: path }); setCode(value); setActiveFile(path); setLanguage(languageForPath(path)); setHostError(''); } catch (error) { setHostError(String(error)); } };
+  const [hostStatus, setHostStatus] = useState<HostStatus | null>(null);
+  const [projectName, setProjectName] = useState('Untitled Project');
+  const [files, setFiles] = useState<ProjectEntry[]>([]);
+  const [activeFile, setActiveFile] = useState('');
+  const [hostError, setHostError] = useState('');
+  useEffect(() => { let active = true; invoke<HostStatus>('get_host_status').then(status => { if (active) setHostStatus(status); }).catch(() => { if (active) setHostStatus(null); }); return () => { active = false; }; }, []);
+  const openProject = async () => { try { const selected = await invoke<ProjectSummary | null>('select_project_root'); if (!selected) return; const tree = await invoke<ProjectEntry[]>('list_project_files'); setProjectName(selected.name); setFiles(tree); setActiveFile(''); setHostError(''); setHostStatus(await invoke<HostStatus>('get_host_status')); } catch (error) { setHostError(String(error)); } };
+  const openFile = async (path: string) => { if (!path) return; try { const value = await invoke<string>('read_project_file', { relativePath: path }); setCode(value); setActiveFile(path); setLanguage(languageForPath(path)); setHostError(''); } catch (error) { setHostError(String(error)); } };
   const [language, setLanguage] = useState('JavaScript');
   const [code, setCode] = useState(sample);
   const [prompt, setPrompt] = useState('请先理解当前项目结构，提出实现计划。未经审批不要写入文件或执行命令。');
