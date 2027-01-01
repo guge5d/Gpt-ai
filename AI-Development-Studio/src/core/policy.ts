@@ -3,7 +3,7 @@ import { validateToolArguments } from './toolSchemas';
 export type Risk = 'read' | 'low' | 'medium' | 'high';
 export type PolicyDecision = { operationId: string; risk: Risk; status: 'allowed_read' | 'needs_approval' | 'blocked'; reasons: string[] };
 const READ_TOOLS = new Set(['project.inspect','project.search','project.read_file','git.status','git.diff','language.detect','language.diagnostics','file.diff']);
-const MUTATION_TOOLS = new Set(['file.propose_create','file.propose_update','file.propose_delete']);
+const MUTATION_TOOLS = new Set(['file.propose_create','file.propose_update']);
 const LOCAL_ONLY_TOOLS = new Set(['file.apply','file.rollback']);
 const COMMAND_TOOLS = new Set(['build.propose','test.propose']);
 const PROTECTED = /(^|\/)(\.git|node_modules|\.ssh|\.aws|\.config|\.kube|\.docker|\.azure|secrets?)(\/|$)|(^|\/)(\.env(?:\.[^/]*)?|\.npmrc|\.pypirc|\.netrc|\.git-credentials|credentials|id_rsa|id_ecdsa|id_ed25519|.*\.(pem|key|p12|pfx|keystore))$/i;
