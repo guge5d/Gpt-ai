@@ -117,6 +117,7 @@ object ToolCallBatchParser {
         }
     }
 
+    /** Handles OpenAI function envelopes and Gemini top-level args. */
     private fun parseOne(item: JSONObject, index: Int): ParsedToolCall {
         if (item.optString("method") == "tools/call") return parseMcp(item, index)
         val function = item.optJSONObject("function")
