@@ -430,7 +430,7 @@ class MainActivity : ComponentActivity() {
         if (request.isForMainFrame) return false
         val scheme = request.url.scheme?.lowercase() ?: return false
         if (scheme != "http" && scheme != "https") return false
-        val topOrigin = webViewOrigins[view] ?: SiteOrigin.fromUrl(view.url) ?: return false
+        val topOrigin = webViewOrigins[view] ?: return false
         val policy = sitePolicyStore.get(topOrigin)
         val targetOrigin = SiteOrigin.fromUrl(request.url.toString()) ?: return false
         if (targetOrigin != topOrigin && !policy.thirdPartyResourcesEnabled) return true
