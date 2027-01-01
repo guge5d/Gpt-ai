@@ -1,4 +1,4 @@
-# WebForge Studio architecture (1.4.0)
+# WebForge Studio architecture (1.6.0)
 
 ## Runtime layers
 
@@ -7,6 +7,24 @@
 - **Discovery:** DOM parsing with Jsoup; CSS, JavaScript and web-manifest reference scanning; canonical HTTP(S) URL identity.
 - **Transport:** OkHttp with bounded timeouts, manual redirect handling, CookieManager lookup and validating DNS resolution.
 - **Archive:** SHA-256 duplicate detection for binary assets; text resources use URL-salted paths when relative references are base-sensitive, URL/final-URL mapping, parent-reference provenance, local reference rewriting and ZIP packaging.
+
+## Shared page context and site policy
+
+- `SitePolicyStore` persists a separate policy for each HTTP(S) Origin. The policy covers JavaScript, CSS, image loading, third-party resources, popups, DOM Storage, third-party cookies and media autoplay gesture requirements.
+- Navigation callbacks apply the destination Origin policy before page load where possible; redirects are re-evaluated on page start. CSS is applied after the document commits.
+- JavaScript is a WebView-level setting and therefore applies to all frames in that WebView. CSS toggling targets the inspected document; cross-origin frame styles are not individually controlled.
+- Third-party resource blocking compares the request Origin to the top-level WebView Origin. It does not constitute a complete network firewall; redirects, browser-internal traffic and some worker/service-worker behavior are outside the current observer.
+- WebView file/content access remains disabled, mixed content is blocked, Safe Browsing is enabled, and camera/microphone/geolocation permission prompts are explicitly denied.
+- `PageContextBuilder` is the shared serialization path for JSON export, the AI request processor and MCP reads. It labels the schema version and capture time, includes bounded HTML and diagnostics, tracks truncation, and applies common redaction.
+- Page JSON includes at most 2 MiB HTML, 500 recent Network events, 500 Console messages and 500 native request records. Sensitive URL query keys/userinfo, common credential headers, password input values and textarea contents are redacted. Response previews are opt-in.
+
+## AI request processing and MCP
+
+- `AiToolRequestProcessor` accepts a single JSON object, JSON arrays, `requests`, OpenAI-style `tool_calls`, MCP `tools/call` envelopes and fenced JSON. It accepts only five read-only tool names, at most 50 requests and 256 KiB input.
+- Batch results share the same `readMcpTool` path as MCP, have a 2 MiB output budget and do not execute arbitrary code or mutate browser state.
+- `LocalMcpServer` implements a loopback-only JSON-RPC Streamable HTTP endpoint at `127.0.0.1:8765/mcp`, with random Bearer authentication, Origin validation, MCP session IDs, a 1 MiB request cap, four concurrent clients and a bounded session set.
+- Registered primitives: five read-only tools, three resources and two review prompts. Responses use JSON; GET SSE subscription is not implemented. The endpoint is user-started and runs only while the application process remains alive.
+- Desktop access over USB uses `adb forward tcp:8765 tcp:8765`. The app UI provides the endpoint and a generated client configuration fragment.
 
 ## Archive flow
 
