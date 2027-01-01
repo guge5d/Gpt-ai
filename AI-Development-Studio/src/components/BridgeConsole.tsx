@@ -6,6 +6,11 @@ import { parseToolBatch, topologicalOrder } from '../core/protocol';
 import { validateBatchPolicy } from '../core/policy';
 import { buildBridgePrompt } from '../core/prompt';
 
+async function sha256Text(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 type Props = { prompt: string; projectName: string; projectId: string; revision: number; activeFile: string; activeFileHash: string; code: string; files: string[]; onApplied?: (path: string, content: string, sha256: string) => void };
 type ProposalPreview = { id: string; path: string; action: 'create' | 'update'; reason: string; diffPreview: string; expiresInSeconds: number };
 export default function BridgeConsole({ prompt, projectName, projectId, revision, activeFile, activeFileHash, code, files, onApplied }: Props) {
