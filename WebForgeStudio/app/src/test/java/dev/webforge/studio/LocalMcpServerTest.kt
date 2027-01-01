@@ -1,0 +1,102 @@
+package dev.webforge.studio
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.net.Socket
+
+class LocalMcpServerTest {
+    private data class HttpResult(val status: Int, val headers: String, val body: String) {
+        fun header(name: String): String? = Regex("(?im)^" + Regex.escape(name) + ":\\s*(.+)$")
+            .find(headers)?.groupValues?.get(1)?.trim()
+    }
+
+    private fun post(server: LocalMcpServer, body: JSONObject, session: String? = null): HttpResult {
+        val bytes = body.toString().toByteArray(Charsets.UTF_8)
+        Socket("127.0.0.1", server.boundPort).use { socket ->
+            val headers = buildString {
+                append("POST /mcp HTTP/1.1\r\n")
+                append("Host: 127.0.0.1:${server.boundPort}\r\n")
+                append("Authorization: Bearer ${server.authToken}\r\n")
+                append("Content-Type: application/json\r\n")
+                append("Accept: application/json, text/event-stream\r\n")
+                append("Content-Length: ${bytes.size}\r\n")
+                if (session != null) {
+                    append("MCP-Session-Id: $session\r\n")
+                    append("MCP-Protocol-Version: 2025-11-25\r\n")
+                }
+                append("Connection: close\r\n\r\n")
+            }
+            socket.getOutputStream().apply {
+                write(headers.toByteArray(Charsets.ISO_8859_1))
+                write(bytes)
+                flush()
+            }
+            val response = socket.getInputStream().readBytes().toString(Charsets.UTF_8)
+            val split = response.indexOf("\r\n\r\n")
+            assertTrue("HTTP response must contain header separator", split >= 0)
+            val responseHeaders = response.substring(0, split)
+            val status = responseHeaders.lineSequence().first().split(" ").getOrNull(1)?.toInt()
+                ?: error("Invalid HTTP status line")
+            return HttpResult(status, responseHeaders, response.substring(split + 4))
+        }
+    }
+
+    private fun initializeRequest(id: Int) = JSONObject()
+        .put("jsonrpc", "2.0")
+        .put("id", id)
+        .put("method", "initialize")
+        .put("params", JSONObject()
+            .put("protocolVersion", "2025-11-25")
+            .put("capabilities", JSONObject())
+            .put("clientInfo", JSONObject().put("name", "unit-test").put("version", "1")))
+
+    @Test fun preservesExistingSessionsWhenCapacityIsReached() {
+        val server = LocalMcpServer(McpSnapshotProvider { _, _ -> JSONObject() }, port = 0)
+        assertTrue(server.start())
+        try {
+            val sessions = (1..16).map { index ->
+                val response = post(server, initializeRequest(index))
+                assertEquals(200, response.status)
+                response.header("MCP-Session-Id") ?: error("Missing session header")
+            }
+            val overflow = post(server, initializeRequest(17))
+            assertEquals(503, overflow.status)
+
+            val ping = post(
+                server,
+                JSONObject().put("jsonrpc", "2.0").put("id", 99).put("method", "ping"),
+                sessions.first()
+            )
+            assertEquals(200, ping.status)
+            assertTrue(JSONObject(ping.body).has("result"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun requiresNegotiatedProtocolVersionForSessionRequests() {
+        val server = LocalMcpServer(McpSnapshotProvider { _, _ -> JSONObject() }, port = 0)
+        assertTrue(server.start())
+        try {
+            val initialized = post(server, initializeRequest(1))
+            val session = initialized.header("MCP-Session-Id") ?: error("Missing session header")
+            // Deliberately omit MCP-Protocol-Version after initialization.
+            val response = Socket("127.0.0.1", server.boundPort).use { socket ->
+                val body = JSONObject().put("jsonrpc", "2.0").put("id", 2).put("method", "ping")
+                    .toString().toByteArray(Charsets.UTF_8)
+                val headers = "POST /mcp HTTP/1.1\\r\\nHost: 127.0.0.1:${server.boundPort}\\r\\n" +
+                    "Authorization: Bearer ${server.authToken}\\r\\nContent-Type: application/json\\r\\n" +
+                    "Accept: application/json, text/event-stream\\r\\nMCP-Session-Id: $session\\r\\n" +
+                    "Content-Length: ${body.size}\\r\\nConnection: close\\r\\n\\r\\n"
+                socket.getOutputStream().apply {
+                    write(headers.toByteArray(Charsets.ISO_8859_1)); write(body); flush()
+                }
+                socket.getInputStream().readBytes().toString(Charsets.UTF_8)
+            }
+            assertTrue(response.startsWith("HTTP/1.1 400"))
+        } finally {
+            server.stop()
+        }
+    }
+}
