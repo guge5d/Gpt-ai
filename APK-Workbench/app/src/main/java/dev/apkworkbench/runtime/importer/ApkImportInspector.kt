@@ -15,7 +15,8 @@ data class ApkImportResult(
     val target: SandboxTarget,
     val localApk: File,
     val fileSizeBytes: Long,
-    val signerCertificatesSha256: List<String>
+    val signerCertificatesSha256: List<String>,
+    val capabilityProfile: ApkCapabilityProfile
 )
 
 /** Copies a user-selected APK into app-private staging and inspects identity. Never executes it. */
@@ -60,7 +61,8 @@ class ApkImportInspector(private val context: Context) {
                 supportedAbis = readSupportedAbis(destination),
                 privateApkPath = destination.absolutePath
             )
-            ApkImportResult(target, destination, destination.length(), signerDigests(info))
+            val profile = capabilityProfile(destination, info)
+            ApkImportResult(target, destination, destination.length(), signerDigests(info), profile)
         } catch (error: Throwable) {
             destination.delete()
             throw error
@@ -87,6 +89,29 @@ class ApkImportInspector(private val context: Context) {
             MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
                 .joinToString("") { "%02x".format(it) }
         } ?: emptyList()
+    }
+
+    private fun capabilityProfile(apk: File, info: PackageInfo): ApkCapabilityProfile {
+        val dexCount: Int
+        val nativeLibraries: List<String>
+        ZipFile(apk).use { zip ->
+            val names = zip.entries().asSequence().filter { !it.isDirectory }.map { it.name }.toList()
+            dexCount = names.count { it.matches(Regex("classes(\\\\d*)?\\\\.dex")) }
+            nativeLibraries = names.filter { it.startsWith("lib/") && it.endsWith(".so", true) }.sorted()
+        }
+        val appInfo = info.applicationInfo
+        return ApkCapabilityProfile(
+            fileSizeBytes = apk.length(),
+            minSdkVersion = appInfo?.minSdkVersion,
+            targetSdkVersion = appInfo?.targetSdkVersion,
+            requestedPermissions = info.requestedPermissions?.toList().orEmpty(),
+            activityCount = info.activities?.size ?: 0,
+            serviceCount = info.services?.size ?: 0,
+            receiverCount = info.receivers?.size ?: 0,
+            providerCount = info.providers?.size ?: 0,
+            dexCount = dexCount,
+            nativeLibraries = nativeLibraries
+        )
     }
 
     private fun readSupportedAbis(apk: File): List<String> {
