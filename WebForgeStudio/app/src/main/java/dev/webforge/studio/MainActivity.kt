@@ -133,6 +133,9 @@ class MainActivity : ComponentActivity() {
     private var aiToolOutput by mutableStateOf("")
     private var aiToolError by mutableStateOf("")
     private var aiToolRequests by mutableStateOf<List<AiToolRequest>>(emptyList())
+    private var aiBatchRunning by mutableStateOf(false)
+    private var aiBatchProgress by mutableStateOf("")
+    private var activityTearingDown = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -502,7 +505,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun executeAiToolBatch() {
+        if (aiBatchRunning) return
         val requests = aiToolRequests.toList()
+        aiBatchRunning = true
+        aiBatchProgress = "准备执行 ${requests.size} 个只读请求…"
         Thread {
             val results = org.json.JSONArray()
             var remainingBudget = 2_000_000
@@ -519,11 +525,17 @@ class MainActivity : ComponentActivity() {
                     results.put(JSONObject().put("index", index + 1).put("tool", request.name).put("result", result))
                     remainingBudget -= serialized.length
                 }
+                runOnUiThread { aiBatchProgress = "已处理 ${index + 1}/${requests.size}" }
             }
             val output = JSONObject().put("schemaVersion", "webforge.ai-tool-results.v1")
                 .put("executedAt", System.currentTimeMillis()).put("results", results)
                 .put("truncated", remainingBudget <= 0).toString(2)
-            runOnUiThread { aiToolOutput = output; aiToolError = "" }
+            runOnUiThread {
+                aiToolOutput = output
+                aiToolError = ""
+                aiBatchRunning = false
+                aiBatchProgress = "批量处理完成"
+            }
         }.start()
     }
 
@@ -916,6 +928,7 @@ class MainActivity : ComponentActivity() {
             OutlinedTextField(
                 value = aiToolInput,
                 onValueChange = { aiToolInput = it; aiToolError = ""; aiToolRequests = emptyList() },
+                enabled = !aiBatchRunning,
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 5,
                 maxLines = 12,
@@ -927,7 +940,7 @@ class MainActivity : ComponentActivity() {
                     runCatching { AiToolRequestProcessor.parse(aiToolInput) }
                         .onSuccess { aiToolRequests = it; aiToolError = "" }
                         .onFailure { aiToolRequests = emptyList(); aiToolError = it.message ?: "JSON 解析失败" }
-                }) { Text("校验请求") }
+                }, enabled = !aiBatchRunning) { Text("校验请求") }
                 OutlinedButton(onClick = { copyToClipboard("WebForge AI 提示词", AiToolRequestProcessor.prompt()) }) { Text("复制预设提示词") }
                 OutlinedButton(onClick = { copyAiPromptAndContext() }) { Text("复制提示词 + 当前 JSON") }
                 OutlinedButton(onClick = { aiToolInput = ""; aiToolRequests = emptyList(); aiToolError = "" }) { Text("清空") }
@@ -936,12 +949,13 @@ class MainActivity : ComponentActivity() {
             if (aiToolRequests.isNotEmpty()) {
                 Text("已识别 ${aiToolRequests.size} 个只读请求：", color = Color(0xFF9FE3B1))
                 aiToolRequests.forEachIndexed { index, request -> Text("${index + 1}. ${request.name} · 参数 ${request.arguments}") }
-                Button(onClick = { executeAiToolBatch() }) { Text("执行已审核的 ${aiToolRequests.size} 个请求") }
+                Button(onClick = { executeAiToolBatch() }, enabled = !aiBatchRunning) { Text(if (aiBatchRunning) "正在处理…" else "执行已审核的 ${aiToolRequests.size} 个请求") }
+                if (aiBatchProgress.isNotBlank()) Text(aiBatchProgress, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             }
             if (aiToolOutput.isNotBlank()) {
-                Text("工具执行结果", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
+                Text("工具执行结果 · ${aiToolOutput.length} 字符", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
                 OutlinedButton(onClick = { copyToClipboard("WebForge AI 工具执行结果", aiToolOutput) }) { Text("复制结果交给 AI") }
-                Text(aiToolOutput, color = Color(0xFFE1E4EF), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                Text(aiToolOutput.take(6000) + if (aiToolOutput.length > 6000) "\\n…（界面预览已截断，复制按钮包含完整结果）" else "", color = Color(0xFFE1E4EF), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
             }
             Divider(color = Color.DarkGray)
             Text("MCP 服务", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
@@ -1404,6 +1418,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        activityTearingDown = true
         activeTaskId?.let { id ->
             taskStore.update(id) {
                 if (it.status == "RUNNING" || it.status == "PAUSED") {
@@ -1536,7 +1551,7 @@ class MainActivity : ComponentActivity() {
         elementLines.clear()
         selectedElementLines.clear()
         selectedElementSelector = ""
-        if (active != null && !isFinishing && !isDestroyed) {
+        if (active != null && !activityTearingDown && !isFinishing && !isDestroyed) {
             applySitePolicy(active, active.url)
             if (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools") refreshPageDiagnostics(active)
         }
