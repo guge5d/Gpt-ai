@@ -612,7 +612,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readMcpTool(name: String, arguments: JSONObject): JSONObject {
-        val limit = arguments.optInt("limit", 100).coerceIn(1, if (name == "get_archive_history") 100 else 500)
+        val limit = arguments.optInt("limit", 100).coerceIn(1, 100)
         return when (name) {
             "get_page_context" -> currentPageContext()
             "get_page_capabilities" -> {
@@ -621,16 +621,16 @@ class MainActivity : ComponentActivity() {
                     .put("sitePolicy", sitePolicyStore.get(activeWebView()?.url ?: pageUrl).toJson()).put("capabilities", report.toJson())
             }
             "get_network_events" -> JSONObject().put("events", org.json.JSONArray(networkEntries.toList().takeLast(limit).map { entry ->
-                JSONObject().put("type", entry.kind).put("url", PageContextBuilder.safeUrl(entry.url))
+                JSONObject().put("type", entry.kind).put("url", PageContextBuilder.safeUrl(entry.url).take(2000))
                     .put("status", entry.status).put("durationMs", entry.durationMs)
-                    .put("sourcePage", PageContextBuilder.safeUrl(entry.pageUrl))
+                    .put("sourcePage", PageContextBuilder.safeUrl(entry.pageUrl).take(1200))
                     .put("headers", PageContextBuilder.redact(entry.headers))
-                    .put("preview", if (includeNetworkPreviews) PageContextBuilder.redactHtmlSnapshot(entry.preview) else JSONObject.NULL).put("failed", entry.failed)
+                    .put("preview", if (includeNetworkPreviews) PageContextBuilder.redactHtmlSnapshot(entry.preview).take(900) else JSONObject.NULL).put("failed", entry.failed)
             }))
             "get_console_logs" -> JSONObject().put("logs", org.json.JSONArray(consoleLines.toList().takeLast(limit).map { PageContextBuilder.redact(it) }))
             "get_archive_history" -> JSONObject()
-                .put("tasks", org.json.JSONArray(if (::taskStore.isInitialized) taskStore.list().take(limit).map { JSONObject().put("status", it.status).put("url", PageContextBuilder.safeUrl(it.pageUrl)).put("saved", it.saved).put("processed", it.processed).put("error", PageContextBuilder.redact(it.error.orEmpty()).take(1500)) } else emptyList<JSONObject>()))
-                .put("archives", org.json.JSONArray(runCatching { ArchiveLibrary(this).list().take(limit).map { JSONObject().put("name", it.fileName).put("bytes", it.fileBytes).put("url", PageContextBuilder.safeUrl(it.pageUrl)) } }.getOrDefault(emptyList())))
+                .put("tasks", org.json.JSONArray(if (::taskStore.isInitialized) taskStore.list().take(limit).map { JSONObject().put("status", it.status).put("url", PageContextBuilder.safeUrl(it.pageUrl).take(1200)).put("saved", it.saved).put("processed", it.processed).put("error", PageContextBuilder.redact(it.error.orEmpty()).take(1500)) } else emptyList<JSONObject>()))
+                .put("archives", org.json.JSONArray(runCatching { ArchiveLibrary(this).list().take(limit).map { JSONObject().put("name", it.fileName).put("bytes", it.fileBytes).put("url", PageContextBuilder.safeUrl(it.pageUrl).take(1200)) } }.getOrDefault(emptyList())))
             else -> JSONObject().put("error", "Tool is not allowed")
         }
     }
