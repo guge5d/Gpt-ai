@@ -43,6 +43,7 @@ describe('local policy', () => {
     expect(assessOperation(op('x','shell.exec')).status).toBe('blocked');
     expect(assessOperation(op('y','file.propose_delete')).status).toBe('blocked');
     expect(assessOperation(op('z','file.propose_update',{path:'src/a.ts'})).status).toBe('blocked');
+    expect(assessOperation(op('h','file.propose_update',{path:'src/a.ts',content:'x',reason:'test',expected_hash:'not-a-hash'})).status).toBe('blocked');
     expect(assessOperation(op('q','file.apply',{path:'src/a.ts'})).status).toBe('blocked');
   });
 });
