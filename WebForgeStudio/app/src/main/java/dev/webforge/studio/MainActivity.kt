@@ -1481,11 +1481,27 @@ class MainActivity : ComponentActivity() {
             if (pageSnapshotQueue.size < 8) {
                 pageSnapshotQueue.addLast { refreshPageDiagnostics(view, maxHtmlChars, onComplete) }
             } else {
+                latestHtmlSnapshot = ""
+                latestHtmlCharacters = 0
+                latestHtmlTruncated = true
+                sourceLines.clear()
+                elementLines.clear()
+                selectedElementLines.clear()
+                selectedElementSelector = ""
                 runCatching { onComplete?.invoke() }
             }
             return
         }
         pageSnapshotInProgress = true
+        val invalidateSnapshot = {
+            latestHtmlSnapshot = ""
+            latestHtmlCharacters = 0
+            latestHtmlTruncated = true
+            sourceLines.clear()
+            elementLines.clear()
+            selectedElementLines.clear()
+            selectedElementSelector = ""
+        }
         val callbackDelivered = AtomicBoolean(false)
         var timeoutTask: Runnable? = null
         val complete = {
@@ -1504,15 +1520,13 @@ class MainActivity : ComponentActivity() {
         val snapshotId = java.util.UUID.randomUUID().toString().replace("-", "")
         val clearSnapshotCache = { runCatching { view.evaluateJavascript("window.__wfSnapshotPayloads&&delete window.__wfSnapshotPayloads['$snapshotId']", null) } }
         if (!view.settings.javaScriptEnabled) {
-            android.widget.Toast.makeText(this, "当前站点已禁用 JavaScript，无法通过脚本读取 DOM 快照", android.widget.Toast.LENGTH_LONG).show()
+            invalidateSnapshot()
             complete()
             return
         }
         timeoutTask = Runnable {
             if (!callbackDelivered.get()) {
-                latestHtmlSnapshot = ""
-                latestHtmlCharacters = 0
-                latestHtmlTruncated = true
+                invalidateSnapshot()
                 clearSnapshotCache()
                 complete()
             }
@@ -1599,7 +1613,7 @@ class MainActivity : ComponentActivity() {
                     val chunkSize = 32_768
 
                     fun finishSnapshot() {
-                        if (view !== activeWebView() || view.url != requestedUrl) { clearSnapshotCache(); complete(); return }
+                        if (view !== activeWebView() || view.url != requestedUrl) { invalidateSnapshot(); clearSnapshotCache(); complete(); return }
                         val html = htmlBuilder.toString()
                         latestHtmlSnapshot = html
                         latestHtmlCharacters = reportedLength
@@ -1633,18 +1647,20 @@ class MainActivity : ComponentActivity() {
                                     htmlBuilder.append(chunk)
                                     fetchNextChunk()
                                 }.onFailure {
+                                    invalidateSnapshot()
                                     clearSnapshotCache()
                                     complete()
                                 }
                             }
                         }.onFailure {
+                            invalidateSnapshot()
                             clearSnapshotCache()
                             complete()
                         }
                     }
 
                     fetchNextChunk()
-                }.onFailure { clearSnapshotCache(); complete() }
+                }.onFailure { invalidateSnapshot(); clearSnapshotCache(); complete() }
             }
         }.onFailure { clearSnapshotCache(); complete() }
     }
