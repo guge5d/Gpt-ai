@@ -133,7 +133,7 @@ object PageContextBuilder {
         if (raw.isBlank()) return ""
         return runCatching {
             val uri = Uri.parse(raw)
-            val host = uri.host ?: return raw.take(1200)
+            val host = uri.host ?: return fallbackRedactUrl(raw)
             val hostPart = if (host.contains(":") && !host.startsWith("[")) "[$host]" else host
             val authority = hostPart + if (uri.port == -1) "" else ":${uri.port}"
             val builder = uri.buildUpon().encodedAuthority(authority).clearQuery()
@@ -143,7 +143,16 @@ object PageContextBuilder {
                 else uri.getQueryParameters(key).forEach { builder.appendQueryParameter(key, it.take(256)) }
             }
             builder.fragment(null).build().toString().take(1200)
-        }.getOrDefault(raw.take(1200))
+        }.getOrDefault(fallbackRedactUrl(raw))
+    }
+
+    private fun fallbackRedactUrl(raw: String): String {
+        var safe = Regex("""(?i)(https?://)[^/@\\s]+@""").replace(raw) { it.groupValues[1] + "[REDACTED]@" }
+        sensitiveQueryKeys.forEach { key ->
+            val pattern = Regex("""(?i)([?&]${Regex.escape(key)}=)[^&#\\s]*""")
+            safe = pattern.replace(safe) { it.groupValues[1] + "[REDACTED]" }
+        }
+        return safe.take(1200)
     }
 
     private fun redactHtml(html: String): String {
