@@ -96,6 +96,7 @@ data class PageCapabilityReport(
             val workers = Regex("""(?is)\bnew\s+(?:Shared)?Worker\s*\(""").containsMatchIn(html)
             val webRtc = Regex("""(?is)\bRTCPeerConnection\b|\bgetUserMedia\b""").containsMatchIn(html)
             val indexedDb = Regex("""(?is)\bindexedDB\b""").containsMatchIn(html)
+            val domStorage = Regex("""(?is)\b(localStorage|sessionStorage)\b""").containsMatchIn(html)
             val webGl = Regex("""(?is)\bWebGL(?:2)?RenderingContext\b|\bgetContext\s*\(\s*['"]webgl""").containsMatchIn(html)
             val broadcast = Regex("""(?is)\bBroadcastChannel\b""").containsMatchIn(html)
             val clipboard = Regex("""(?is)navigator\.clipboard""").containsMatchIn(html)
