@@ -20,7 +20,8 @@ data class PageContextInput(
     val archiveHistory: List<String>,
     val includeNetworkPreviews: Boolean,
     val htmlCharacters: Int,
-    val htmlTruncated: Boolean
+    val htmlTruncated: Boolean,
+    val effectiveOrigin: String? = null
 )
 
 object PageContextBuilder {
@@ -42,7 +43,8 @@ object PageContextBuilder {
         archiveHistory = input.archiveHistory,
         includeNetworkPreviews = input.includeNetworkPreviews,
         htmlCharacters = input.htmlCharacters,
-        htmlTruncated = input.htmlTruncated
+        htmlTruncated = input.htmlTruncated,
+        effectiveOrigin = input.effectiveOrigin
     )
 
     fun build(
@@ -61,13 +63,14 @@ object PageContextBuilder {
         archiveHistory: List<String>,
         includeNetworkPreviews: Boolean = false,
         htmlCharacters: Int = html.length,
-        htmlTruncated: Boolean = html.length > PageSnapshotBounds.MAX_HTML_CHARS
+        htmlTruncated: Boolean = html.length > PageSnapshotBounds.MAX_HTML_CHARS,
+        effectiveOrigin: String? = null
     ): JSONObject {
         val boundedSnapshot = PageSnapshotBounds.bound(html)
         val boundedHtml = boundedSnapshot.text
         val safeHtmlSnapshot = redactHtmlSnapshot(boundedHtml)
-        val capability = PageCapabilityAnalyzer.analyze(boundedHtml, url)
-        val origin = SiteOrigin.fromUrl(url)
+        val origin = effectiveOrigin ?: SiteOrigin.fromUrl(url)
+        val capability = PageCapabilityAnalyzer.analyze(boundedHtml, url, origin)
         val networkJson = JSONArray()
         network.takeLast(50).forEach { entry ->
             networkJson.put(JSONObject()
