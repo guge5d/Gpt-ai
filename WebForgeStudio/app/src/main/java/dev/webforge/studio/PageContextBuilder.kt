@@ -54,7 +54,7 @@ object PageContextBuilder {
                 .put("url", safeUrl(url))
                 .put("title", redact(title).take(300))
                 .put("origin", origin ?: JSONObject.NULL)
-                .put("htmlSnapshot", boundedHtml)
+                .put("htmlSnapshot", redactHtml(boundedHtml))
                 .put("htmlCharacters", html.length)
                 .put("htmlTruncated", html.length > boundedHtml.length))
             .put("sitePolicy", JSONObject()
@@ -93,13 +93,21 @@ object PageContextBuilder {
                 else uri.getQueryParameters(key).forEach { builder.appendQueryParameter(key, it.take(256)) }
             }
             builder.fragment(null).build().toString().take(1200)
-        }.getOrDefault(redact(raw).take(1200))
+        }.getOrDefault(raw.take(1200))
+    }
+
+    private fun redactHtml(html: String): String {
+        var safe = html
+        safe = Regex("(?is)(<input\\b[^>]*?\\bvalue\\s*=\\s*['\"])[^'\"]*(['"])").replace(safe, "$1[REDACTED]$2")
+        safe = Regex("(?is)(<textarea\\b[^>]*>)[\\s\\S]*?(</textarea\\s*>)").replace(safe, "$1[REDACTED]$2")
+        safe = Regex("(?is)(<input\\b[^>]*type\\s*=\\s*['\"]password['\"][^>]*>)").replace(safe, "[PASSWORD INPUT REDACTED]")
+        return redact(safe).take(262_144)
     }
 
     fun redact(value: String): String {
         var output = value
-        output = Regex("(?i)(authorization\\s*[:=]\\s*(?:bearer\\s+)?)[^\\s,;]+").replace(output, "$1[REDACTED]")
-        output = Regex("(?i)(cookie|set-cookie|password|passwd|token|secret|api[_-]?key|access[_-]?key)(\\s*[:=]\\s*)[^\\s,;]+").replace(output, "$1$2[REDACTED]")
+        output = Regex("(?i)(authorization\\s*[:=]\\s*(?:bearer\\s+)?)[^\\s,;]+").replace(output, "\\$1[REDACTED]")
+        output = Regex("(?i)(cookie|set-cookie|password|passwd|token|secret|api[_-]?key|access[_-]?key)(\\s*[:=]\\s*)[^\\s,;]+").replace(output, "\\$1\\$2[REDACTED]")
         output = Regex("(?i)(https?://[^\\s?#]+\\?[^\\s#]*)").replace(output) { match -> safeUrl(match.value) }
         return output
     }
