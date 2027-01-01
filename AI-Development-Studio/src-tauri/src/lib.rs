@@ -228,7 +228,7 @@ fn read_project_file(relative_path: String, state: State<'_, WorkspaceState>) ->
 }
 
 #[tauri::command]
-fn propose_file_write(relative_path: String, content: String, reason: String, state: State<'_, WorkspaceState>) -> Result<ProposalPreview, String> {
+fn propose_file_write(relative_path: String, expected_action: String, content: String, reason: String, state: State<'_, WorkspaceState>) -> Result<ProposalPreview, String> {
     if content.len() as u64 > MAX_FILE_BYTES { return Err("提议内容超过 2 MB 限制".into()); }
     if reason.trim().is_empty() || reason.len() > 500 { return Err("变更原因必须为 1 至 500 个字符".into()); }
     let root = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
@@ -248,7 +248,7 @@ fn propose_file_write(relative_path: String, content: String, reason: String, st
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(format!("无法检查目标文件：{error}")),
     };
-    let mut proposals = state.proposals.lock().map_err(|_| "提案状态锁不可用".to_string())?;
+    let actual_action = if original.is_some() { "update" } else { "create" };\n    if expected_action != actual_action { return Err(format!("AI 请求的是 {expected_action}，但文件当前状态要求 {actual_action}；请重新读取项目后生成提案")); }\n    let mut proposals = state.proposals.lock().map_err(|_| "提案状态锁不可用".to_string())?;
     if proposals.values().any(|item| item.path == relative_path) {
         return Err("该文件已有待审批提案，请先处理旧提案".into());
     }
@@ -301,6 +301,23 @@ fn apply_file_proposal(proposal_id: String, app: tauri::AppHandle, state: State<
         .set_buttons(rfd::MessageButtons::YesNo)
         .show();
     if !confirmed { return Err("用户取消了文件变更".into()); }
+
+    let root_now = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
+    if root_now != root { return Err("审批期间项目根目录发生变化，已取消写入".into()); }
+    let target_now = root_now.join(safe_relative_path(&proposal.path)?);
+    ensure_parent_inside(&root_now, &target_now)?;
+    let current_now = match fs::symlink_metadata(&target_now) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.is_file() { return Err("审批期间目标文件类型发生变化".into()); }
+            let canonical = target_now.canonicalize().map_err(|e| format!("目标文件不可用：{e}"))?;
+            if canonical != target_now || !canonical.starts_with(&root_now) { return Err("审批期间目标文件路径发生变化".into()); }
+            if meta.len() > MAX_FILE_BYTES { return Err("目标文件超过 2 MB 保护上限".into()); }
+            Some(fs::read(&target_now).map_err(|e| format!("无法重新读取目标文件：{e}"))?)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(format!("无法重新检查目标文件：{error}")),
+    };
+    if current_now != proposal.original { return Err("审批期间文件内容发生变化，已取消写入".into()); }
 
     let mut snapshot_id = None;
     if let Some(original) = &proposal.original {
