@@ -35,11 +35,11 @@ describe('local policy', () => {
   it.each(['../outside','/etc/passwd','C:/Windows/file','src/../../secret','.env.local','config/.ssh/key','certs/private.pem'])('blocks unsafe path %s', path => expect(normalizeProjectPath(path).error).toBeTruthy());
   it('allows read-only tools but requires approval for mutations', () => {
     expect(assessOperation(op('r','project.inspect')).status).toBe('allowed_read');
-    expect(assessOperation(op('w','file.propose_update',{path:'src/app.ts'})).status).toBe('needs_approval');
+    expect(assessOperation(op('w','file.propose_update',{path:'src/app.ts',content:'updated',reason:'test'})).status).toBe('needs_approval');
     expect(assessOperation(op('a','file.apply',{path:'src/app.ts'})).risk).toBe('high');
   });
-  it('blocks unknown tools and mutations without paths', () => {
+  it('blocks unknown tools, malformed schemas and mutations without paths', () => {
     expect(assessOperation(op('x','shell.exec')).status).toBe('blocked');
-    expect(assessOperation(op('y','file.propose_delete')).status).toBe('blocked');
+    expect(assessOperation(op('y','file.propose_delete')).status).toBe('blocked');\n    expect(assessOperation(op('z','file.propose_update',{path:'src/a.ts'})).status).toBe('blocked');\n    expect(assessOperation(op('q','file.apply',{path:'src/a.ts'})).status).toBe('blocked');
   });
 });
