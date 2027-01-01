@@ -21,7 +21,7 @@ WebForge Studio 的 **AI Tools** 面板提供独立输入框，用于粘贴 AI �
 ]
 ```
 
-OpenAI 风格 `tool_calls`、MCP `tools/call` JSON-RPC 请求，以及 Markdown JSON 代码围栏也可解析。
+OpenAI 风格 `tool_calls`、Anthropic `tool_use`、Gemini `functionCalls`、MCP `tools/call` JSON-RPC 请求，以及 Markdown JSON 代码围栏也可解析。
 
 ## 白名单
 
