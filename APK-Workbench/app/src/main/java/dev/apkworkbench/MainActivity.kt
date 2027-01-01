@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,9 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.io.File
 import dev.apkworkbench.runtime.engine.RuntimeHostProfile
+import dev.apkworkbench.runtime.engine.RuntimeCaptureSelection
+import dev.apkworkbench.runtime.engine.LiveViewPolicy
+import dev.apkworkbench.runtime.importer.ApkCapabilityProfile
 import dev.apkworkbench.runtime.engine.SandboxSessionConfig
 import dev.apkworkbench.runtime.collectors.UsageAccess
 import dev.apkworkbench.runtime.collectors.UsageStatsUsageCollector
@@ -49,6 +53,12 @@ class MainActivity : ComponentActivity() {
         var sandboxStatus by remember { mutableStateOf("尚未创建分析会话。") }
         var sandboxSessions by remember { mutableStateOf<List<StoredSandboxSession>>(emptyList()) }
         var activeSandboxConfig by remember { mutableStateOf<SandboxSessionConfig?>(null) }
+        var apkProfile by remember { mutableStateOf<ApkCapabilityProfile?>(null) }
+        var captureSelection by remember { mutableStateOf(RuntimeCaptureSelection()) }
+        val configuration = LocalConfiguration.current
+        val liveViewDecision = apkProfile?.let { profile ->
+            LiveViewPolicy.evaluate(profile.fileSizeBytes, configuration.smallestScreenWidthDp, guestDisplayAdapterAvailable = false)
+        }
         var usageCollectionStatus by remember { mutableStateOf("UsageStats 尚未启动。") }
         var networkCollectionStatus by remember { mutableStateOf("NetworkStats 尚未启动。") }
         var pcapImportStatus by remember { mutableStateOf("尚未导入 PCAP 文件。") }
@@ -98,6 +108,12 @@ class MainActivity : ComponentActivity() {
         )
         val endpointStatus = remember { mutableStateMapOf<String, String>() }
         val scope = rememberCoroutineScope()
+        val updateCaptureSelection: (RuntimeCaptureSelection) -> Unit = { updated ->
+            captureSelection = updated
+            activeSandboxConfig?.let { config ->
+                scope.launch { withContext(Dispatchers.IO) { runtimeEventDatabase.saveCaptureSelection(config.sessionId, updated) } }
+            }
+        }
         val usageCollector = remember { UsageStatsUsageCollector(applicationContext) }
         val networkStatsCollector = remember { NetworkStatsUsageCollector(applicationContext) }
         val runtimeEventDatabase = remember { RuntimeEventDatabase(applicationContext) }
@@ -201,7 +217,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        Scaffold(topBar = { TopAppBar(title = { Text("APK Workbench · 0.3") }) }) { padding ->
+        Scaffold(topBar = { TopAppBar(title = { Text("APK Workbench · 0.4") }) }) { padding ->
             Column(
                 Modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -225,18 +241,25 @@ class MainActivity : ComponentActivity() {
                                             runCatching {
                                                 val imported = ApkImportInspector(this@MainActivity).import(uri).getOrThrow()
                                                 try {
-                                                    SandboxSessionManager(this@MainActivity).create(
+                                                    val created = SandboxSessionManager(this@MainActivity).create(
                                                         imported.localApk,
                                                         imported.target,
                                                         networkEnabled = false
                                                     ).getOrThrow()
+                                                    created to imported.capabilityProfile
                                                 } finally {
                                                     imported.localApk.delete()
                                                 }
                                             }
                                         }
-                                        val createdConfig = result.getOrNull()?.config
+                                        val createdConfig = result.getOrNull()?.first?.config
                                         if (createdConfig != null) {
+                                            apkProfile = result.getOrNull()?.second
+                                            captureSelection = withContext(Dispatchers.IO) {
+                                                runtimeEventDatabase.getCaptureSelection(createdConfig.sessionId) ?: RuntimeCaptureSelection().also {
+                                                    runtimeEventDatabase.saveCaptureSelection(createdConfig.sessionId, it)
+                                                }
+                                            }
                                             val snapshot = withContext(Dispatchers.IO) {
                                                 runtimeEventDatabase.getAnalysisSnapshot(createdConfig.target.apkSha256)
                                             }
@@ -250,10 +273,11 @@ class MainActivity : ComponentActivity() {
                                         }
                                         sandboxStatus = result.fold(
                                             onSuccess = {
-                                                activeSandboxConfig = it.config
+                                                activeSandboxConfig = it.first.config
+                                                apkProfile = it.second
                                                 val host = RuntimeHostProfile.capture(this@MainActivity)
-                                                val abi = RuntimeCompatibility.assess(host, it.config.target.supportedAbis)
-                                                "会话已创建：${it.config.sessionId}\n目标包：${it.config.target.packageName}\nSHA-256：${it.config.target.apkSha256}\n主机：${host.manufacturer} ${host.model} · API ${host.sdkInt}\n进程：${if (host.is64BitProcess) "64-bit" else "32-bit"} · ABI：${host.supportedAbis.joinToString()}\n目标 ABI 匹配：${abi.abiCompatibility}\n${abi.warnings.joinToString("\n")}\n网络：默认关闭。尚未启动虚拟化引擎。"
+                                                val abi = RuntimeCompatibility.assess(host, it.first.config.target.supportedAbis)
+                                                "会话已创建：${it.first.config.sessionId}\n目标包：${it.first.config.target.packageName}\nSHA-256：${it.first.config.target.apkSha256}\n主机：${host.manufacturer} ${host.model} · API ${host.sdkInt}\n进程：${if (host.is64BitProcess) "64-bit" else "32-bit"} · ABI：${host.supportedAbis.joinToString()}\n目标 ABI 匹配：${abi.abiCompatibility}\n${abi.warnings.joinToString("\n")}\n网络：默认关闭。尚未启动虚拟化引擎。"
                                             },
                                             onFailure = { "创建失败：${it.message ?: it.javaClass.simpleName}" }
                                         )
@@ -267,6 +291,34 @@ class MainActivity : ComponentActivity() {
                             enabled = !busy && importedUri != null
                         ) { Text("导入并创建虚拟会话") }
                         Text(sandboxStatus, style = MaterialTheme.typography.bodySmall)
+                        Text("APK 能力画像", style = MaterialTheme.typography.titleSmall)
+                        Text(apkProfile?.summary() ?: "创建会话后读取安装包组件、SDK、DEX、Native 库与静态权限声明。", style = MaterialTheme.typography.bodySmall)
+                        Text("本次采集内容（设置按会话保存）", style = MaterialTheme.typography.titleSmall)
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Checkbox(checked = captureSelection.appLifecycle, onCheckedChange = { updateCaptureSelection(captureSelection.copy(appLifecycle = it)) })
+                            Text("应用前后台活动 · UsageStats")
+                        }
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Checkbox(checked = captureSelection.uidNetworkStats, onCheckedChange = { updateCaptureSelection(captureSelection.copy(uidNetworkStats = it)) })
+                            Text("UID 网络流量统计 · NetworkStats")
+                        }
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Checkbox(checked = captureSelection.offlineLogcatImport, onCheckedChange = { updateCaptureSelection(captureSelection.copy(offlineLogcatImport = it)) })
+                            Text("导入离线 ADB Logcat")
+                        }
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Checkbox(checked = captureSelection.offlinePcapImport, onCheckedChange = { updateCaptureSelection(captureSelection.copy(offlinePcapImport = it)) })
+                            Text("导入离线 PCAP 网络元数据")
+                        }
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Checkbox(checked = false, onCheckedChange = {}, enabled = false)
+                            Text("Guest 实时画面 · 当前引擎未接入")
+                        }
+                        Text(liveViewDecision?.reason ?: "选择 APK 并创建会话后评估实时画面策略。", style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Checkbox(checked = false, onCheckedChange = {}, enabled = false)
+                            Text("Java 方法 / JNI / 文件访问 Hook · 尚未实现")
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = {
                                 startActivity(UsageAccess.settingsIntent())
@@ -288,7 +340,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 },
-                                enabled = activeSandboxConfig != null
+                                enabled = activeSandboxConfig != null && captureSelection.appLifecycle
                             ) { Text("开始采集") }
                             OutlinedButton(onClick = {
                                 scope.launch {
@@ -331,7 +383,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 },
-                                enabled = activeSandboxConfig != null
+                                enabled = activeSandboxConfig != null && captureSelection.uidNetworkStats
                             ) { Text("开始网络统计") }
                             OutlinedButton(onClick = {
                                 scope.launch {
@@ -347,12 +399,12 @@ class MainActivity : ComponentActivity() {
                         Divider()
                         Text("PCAP 文件导入 · 离线包元数据", style = MaterialTheme.typography.titleSmall)
                         Text("选择已有抓包文件，解析 Ethernet / IPv4 / IPv6 / TCP / UDP 与 DNS 查询元数据；不保留载荷，也不把抓包自动归因给目标 APK。当前仅支持经典 PCAP，不支持 PCAPNG。", style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick = { pcapPicker.launch(arrayOf("*/*")) }, enabled = activeSandboxConfig != null && !busy) { Text("导入 PCAP 文件") }
+                        OutlinedButton(onClick = { pcapPicker.launch(arrayOf("*/*")) }, enabled = activeSandboxConfig != null && captureSelection.offlinePcapImport && !busy) { Text("导入 PCAP 文件") }
                         Text(pcapImportStatus, style = MaterialTheme.typography.bodySmall)
                         Divider()
                         Text("ADB Logcat · 离线日志导入", style = MaterialTheme.typography.titleSmall)
                         Text("选择 adb logcat -v threadtime 文本文件，提取时间、PID/TID、级别、Tag 和消息。年份按当前本地年份估算；PID 不会自动归因给目标 APK。", style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick = { logcatPicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) }, enabled = activeSandboxConfig != null && !busy) { Text("导入 Logcat 文件") }
+                        OutlinedButton(onClick = { logcatPicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) }, enabled = activeSandboxConfig != null && captureSelection.offlineLogcatImport && !busy) { Text("导入 Logcat 文件") }
                         Text(logcatImportStatus, style = MaterialTheme.typography.bodySmall)
                         Text(snapshotStatus, style = MaterialTheme.typography.bodySmall)
 
