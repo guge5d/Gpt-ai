@@ -250,7 +250,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     snapshotStatus = saved.fold(
-                        onSuccess = { "静态快照已保存 · SHA-256 ${it.take(16)}…" },
+                        onSuccess = {
+                            currentArtifactSha = it
+                            "静态快照已保存 · SHA-256 ${it.take(16)}…"
+                        },
                         onFailure = { "分析完成，但快照保存失败：${it.message}" }
                     )
                     busy = false
@@ -276,7 +279,7 @@ class MainActivity : ComponentActivity() {
                         staticReport = report,
                         entries = entries,
                         endpoints = endpoints,
-                        runtimeEvents = activeSandboxConfig?.let { runtimeEventDatabase.listEvents(it.sessionId, 20000) }.orEmpty(),
+                        runtimeEvents = reportEvents,
                         sessions = sandboxSessions,
                         activeSessionId = activeSandboxConfig?.sessionId,
                         mcpEndpoint = mcpEndpoint,
@@ -320,7 +323,8 @@ class MainActivity : ComponentActivity() {
                                     val session = config?.let { cfg ->
                                         runtimeEventDatabase.listSessions().firstOrNull { it.sessionId == cfg.sessionId }
                                     }
-                                    val snapshot = config?.let { runtimeEventDatabase.getAnalysisSnapshot(it.target.apkSha256) }
+                                    val artifactSha = config?.target?.apkSha256 ?: currentArtifactSha
+                                    val snapshot = artifactSha?.let { runtimeEventDatabase.getAnalysisSnapshot(it) }
                                     val events = config?.let { runtimeEventDatabase.listEvents(it.sessionId, 20000) }.orEmpty()
                                     val extension = if (format == "md") "md" else "json"
                                     val file = File(cacheDir, "apk-workbench-" + System.currentTimeMillis() + "." + extension)
