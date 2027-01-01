@@ -25,13 +25,15 @@ const sample = [
   '  operation: "create" | "update" | "delete" | "command";',
   '  path?: string;',
   '  risk: "low" | "medium" | "high";',
-  '  approved: boolean;',\n  diffHash: string;',\n  approvedDiffHash: string;',
+  '  approved: boolean;',
+  '  diffHash: string;',
+  '  approvedDiffHash: string;',
   '}',
   '',
   'const policy: WritePolicy = "patch-only";',
   '',
   'export function canApply(request: ApprovalRequest): boolean {',
-  '  return request.approved;',
+  '  return request.approved && request.diffHash === request.approvedDiffHash;',
   '}',
 ].join('\n');
 
