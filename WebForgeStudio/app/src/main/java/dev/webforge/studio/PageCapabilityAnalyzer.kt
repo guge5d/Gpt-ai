@@ -91,7 +91,7 @@ data class PageCapabilityReport(
             "$scheme://$host" + if (defaultPort) "" else ":$port"
         }.getOrNull()
 
-        fun analyze(html: String, pageUrl: String): PageCapabilityReport {
+        fun analyze(html: String, pageUrl: String, effectiveOrigin: String? = null): PageCapabilityReport {
             val base = originOf(pageUrl)
             var inlineScripts = 0
             var externalScripts = 0
