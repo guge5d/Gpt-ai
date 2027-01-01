@@ -258,6 +258,7 @@ fn read_project_file(relative_path: String, state: State<'_, WorkspaceState>) ->
     if !metadata.is_file() { return Err("目标不是普通文件".into()); }
     if metadata.len() > MAX_FILE_BYTES { return Err("文件超过 2 MB 读取限制".into()); }
     let bytes = fs::read(&target).map_err(|e| format!("无法读取文件：{e}"))?;
+    if bytes.len() as u64 > MAX_FILE_BYTES { return Err("文件读取期间超过 2 MB 限制".into()); }
     let content = String::from_utf8(bytes.clone()).map_err(|e| format!("文件不是可读取的 UTF-8 文本：{e}"))?;
     Ok(ProjectFile { content, sha256: sha256_hex(&bytes) })
 }
@@ -281,6 +282,7 @@ fn propose_file_write(relative_path: String, expected_action: String, expected_h
             if meta.len() > MAX_FILE_BYTES { return Err("原文件超过 2 MB 保护上限".into()); }
             original_permissions = Some(meta.permissions());
             let bytes = fs::read(&target).map_err(|e| format!("无法读取原文件：{e}"))?;
+            if bytes.len() as u64 > MAX_FILE_BYTES { return Err("原文件读取期间超过 2 MB 限制".into()); }
             if std::str::from_utf8(&bytes).is_err() { return Err("暂不支持覆盖二进制文件".into()); }
             Some(bytes)
         }
@@ -369,7 +371,9 @@ fn apply_file_proposal(proposal_id: String, app: tauri::AppHandle, state: State<
             let canonical = target_now.canonicalize().map_err(|e| format!("目标文件不可用：{e}"))?;
             if canonical != target_now || !canonical.starts_with(&root_now) { return Err("审批期间目标文件路径发生变化".into()); }
             if meta.len() > MAX_FILE_BYTES { return Err("目标文件超过 2 MB 保护上限".into()); }
-            Some(fs::read(&target_now).map_err(|e| format!("无法重新读取目标文件：{e}"))?)
+            let bytes = fs::read(&target_now).map_err(|e| format!("无法重新读取目标文件：{e}"))?;
+            if bytes.len() as u64 > MAX_FILE_BYTES { return Err("目标文件读取期间超过 2 MB 限制".into()); }
+            Some(bytes)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(format!("无法重新检查目标文件：{error}")),
