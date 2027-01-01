@@ -93,7 +93,14 @@ data class PageCapabilityReport(
             }
             val host = rawHost.removePrefix("[").removeSuffix("]").lowercase(java.util.Locale.ROOT)
             val canonicalHost = if (host.contains(":")) "[$host]" else java.net.IDN.toASCII(host, java.net.IDN.USE_STD3_ASCII_RULES).lowercase(java.util.Locale.ROOT)
-            val port = uri.port
+            val portText = when {
+                authority.startsWith("[") -> authority.substringAfter("]", "").removePrefix(":").takeIf { it.isNotEmpty() }
+                authority.count { it == ':' } == 1 -> authority.substringAfterLast(':')
+                else -> null
+            }
+            val port = uri.port.takeIf { it >= 0 } ?: portText?.toIntOrNull() ?: -1
+            if (portText != null && port == -1) return null
+            if (port !in -1..65535) return null
             val defaultPort = port == -1 || (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
             "$scheme://$canonicalHost" + if (defaultPort) "" else ":$port"
         }.getOrNull()
