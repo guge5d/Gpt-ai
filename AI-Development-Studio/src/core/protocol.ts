@@ -20,7 +20,7 @@ export function parseToolBatch(input: string): { batch?: ToolBatch; issues: Vali
   const seen = new Set<string>(), operations: ToolOperation[] = [];
   for (const [i, item] of (raw.operations as unknown[]).entries()) {
     if (!isRecord(item) || !isString(item.operation_id) || !isString(item.tool) || !isRecord(item.arguments)) { issues.push({ code: 'INVALID_OPERATION', message: `第 ${i + 1} 个操作结构无效。` }); continue; }
-    const id = item.operation_id;
+    const id = item.operation_id;\n    if (id.length > 128 || item.tool.length > 128) { issues.push({ code: 'FIELD_TOO_LONG', message: '操作 ID 或工具名称超过长度限制。', operationId: id }); continue; }
     if (seen.has(id)) issues.push({ code: 'DUPLICATE_OPERATION_ID', message: `操作 ID 重复：${id}`, operationId: id });
     seen.add(id);
     if (item.depends_on !== undefined && (!Array.isArray(item.depends_on) || !item.depends_on.every(isString))) issues.push({ code: 'INVALID_DEPENDENCIES', message: 'depends_on 必须是字符串数组。', operationId: id });
