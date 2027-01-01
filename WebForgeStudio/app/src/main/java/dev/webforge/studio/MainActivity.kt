@@ -353,7 +353,10 @@ class MainActivity : ComponentActivity() {
         val policy = sitePolicyStore.get(rawUrl)
         webViewOrigins[view] = origin
         view.settings.javaScriptEnabled = policy.javaScriptEnabled
+        view.settings.domStorageEnabled = policy.domStorageEnabled
         view.settings.loadsImagesAutomatically = policy.imagesEnabled
+        view.settings.mediaPlaybackRequiresUserGesture = policy.mediaPlaybackRequiresUserGesture
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(view, policy.thirdPartyCookiesEnabled)
         view.settings.javaScriptCanOpenWindowsAutomatically = policy.popupsEnabled
         view.settings.setSupportMultipleWindows(policy.popupsEnabled)
         if (view === activeWebView() || (view === browser && popupWindows.isEmpty())) {
@@ -837,7 +840,10 @@ class MainActivity : ComponentActivity() {
             SitePolicyToggle("自动加载图片", "关闭可减少图片流量和页面绘制负担。", sitePolicy.imagesEnabled) { updateCurrentSitePolicy(sitePolicy.copy(imagesEnabled = it)) }
             SitePolicyToggle("允许第三方来源资源", "关闭会拦截跨 Origin 的 HTTP(S) 子资源；可能影响 CDN、登录、视频和字体。", sitePolicy.thirdPartyResourcesEnabled) { updateCurrentSitePolicy(sitePolicy.copy(thirdPartyResourcesEnabled = it)) }
             SitePolicyToggle("允许弹出窗口", "仅允许带用户手势的弹窗；默认关闭。", sitePolicy.popupsEnabled) { updateCurrentSitePolicy(sitePolicy.copy(popupsEnabled = it)) }
-            Text("摄像头、麦克风和地理位置请求：当前统一拒绝，不因网页脚本提示而自动授权。", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
+            SitePolicyToggle("允许 DOM Storage", "控制网页 localStorage/sessionStorage 等 DOM 存储能力。", sitePolicy.domStorageEnabled) { updateCurrentSitePolicy(sitePolicy.copy(domStorageEnabled = it)) }
+            SitePolicyToggle("允许第三方 Cookie", "默认关闭；关闭可能影响跨站登录、支付和嵌入式内容。", sitePolicy.thirdPartyCookiesEnabled) { updateCurrentSitePolicy(sitePolicy.copy(thirdPartyCookiesEnabled = it)) }
+            SitePolicyToggle("媒体播放需要用户手势", "开启可阻止页面自动播放媒体；默认开启。", sitePolicy.mediaPlaybackRequiresUserGesture) { updateCurrentSitePolicy(sitePolicy.copy(mediaPlaybackRequiresUserGesture = it)) }
+            Text("摄像头、麦克风和地理位置请求：当前统一拒绝，不因网页脚本提示而自动授权。文件访问、内容访问和混合内容也保持禁用/阻断。", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { refreshPageDiagnostics(target) }) { Text("重新分析页面") }
                 OutlinedButton(onClick = { target?.reload() }) { Text("按当前策略重新加载") }
