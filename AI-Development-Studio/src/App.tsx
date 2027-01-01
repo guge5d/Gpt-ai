@@ -9,6 +9,7 @@ type HostStatus = { host: string; version: string; projectAttached: boolean; fil
 type ProjectEntry = { path: string; name: string; kind: 'file' | 'directory' };
 type ProjectSummary = { name: string };
 type ProjectTree = { entries: ProjectEntry[]; truncated: boolean };
+type ProjectFile = { content: string; sha256: string };
 const languageForPath = (path: string) => { const ext = path.split('.').pop()?.toLowerCase(); return ({ html:'HTML', htm:'HTML', css:'CSS', js:'JavaScript', jsx:'JavaScript', ts:'JavaScript', tsx:'JavaScript', php:'PHP', cpp:'C++', cc:'C++', c:'C++', h:'C++', hpp:'C++', cs:'C#', rs:'Rust', java:'Java', lua:'Lua' } as Record<string,string>)[ext ?? ''] ?? 'JavaScript'; };
 const languages = ['HTML', 'CSS', 'JavaScript', 'PHP', 'C++', 'C#', 'Rust', 'Java', 'Lua'];
 const monacoLanguages: Record<string,string> = { HTML:'html', CSS:'css', JavaScript:'javascript', PHP:'php', 'C++':'cpp', 'C#':'csharp', Rust:'rust', Java:'java', Lua:'lua' };
@@ -40,6 +41,7 @@ export default function App() {
   const [files, setFiles] = useState<ProjectEntry[]>([]);
   const [treeTruncated, setTreeTruncated] = useState(false);
   const [activeFile, setActiveFile] = useState('');
+  const [activeFileHash, setActiveFileHash] = useState('');
   const [fileFilter, setFileFilter] = useState('');
   const [hostError, setHostError] = useState('');
   const [workspaceSession, setWorkspaceSession] = useState(0);
@@ -58,7 +60,7 @@ export default function App() {
     try {
       const selected = await invoke<ProjectSummary | null>('select_project_root');
       if (!selected) return;
-      setProjectName(selected.name); setFiles([]); setTreeTruncated(false); setActiveFile(''); setFileFilter(''); setCode(sample); setLanguage('JavaScript'); setHostError('');
+      setProjectName(selected.name); setFiles([]); setTreeTruncated(false); setActiveFile(''); setActiveFileHash(''); setFileFilter(''); setCode(sample); setLanguage('JavaScript'); setHostError('');
       setWorkspaceSession(value => value + 1);
       setHostStatus(await invoke<HostStatus>('get_host_status'));
       const tree = await invoke<ProjectTree>('list_project_files');
@@ -68,8 +70,8 @@ export default function App() {
   const openFile = async (path: string) => {
     if (!path) return;
     try {
-      const value = await invoke<string>('read_project_file', { relativePath: path });
-      setCode(value); setActiveFile(path); setLanguage(languageForPath(path)); setHostError('');
+      const value = await invoke<ProjectFile>('read_project_file', { relativePath: path });
+      setCode(value.content); setActiveFile(path); setActiveFileHash(value.sha256); setLanguage(languageForPath(path)); setHostError('');
     } catch (error) { setHostError(String(error)); }
   };
   return <main className="shell">
@@ -101,7 +103,7 @@ export default function App() {
             <div className="ai-intro"><div className="ai-icon"><Sparkles size={18}/></div><div><b>{mode}模式</b><p>{mode==='人工中转'?'由你把提示词交给外部 AI，再将工具请求带回工作站。':mode==='API 自动'?'连接模型 API，由工作站编排任务并执行审批流程。':'使用编辑器、终端和项目工具手动完成开发。'}</p></div></div>
             <label className="field-label">给 AI 的任务指令</label><textarea rows={4} value={prompt} onChange={e=>setPrompt(e.target.value)}/>
             <div className="actions"><button className="secondary" onClick={()=>navigator.clipboard?.writeText(prompt)}><MessageSquareText size={14}/>复制提示词</button><button className="primary small" onClick={()=>setPrompt(prompt+'\n\n请输出符合工作站工具协议的 JSON 请求，不要直接输出 shell 脚本。')}><Sparkles size={14}/>生成工具请求规范</button></div>
-            <BridgeConsole key={workspaceSession} prompt={prompt} projectName={projectName} activeFile={activeFile} code={code} files={files.filter(file => file.kind === 'file').map(file => file.path)} onApplied={async (path, content) => { if (path === activeFile) setCode(content); const tree = await invoke<ProjectTree>('list_project_files'); setFiles(tree.entries); setTreeTruncated(tree.truncated); }} />
+            <BridgeConsole key={workspaceSession} prompt={prompt} projectName={projectName} activeFile={activeFile} activeFileHash={activeFileHash} code={code} files={files.filter(file => file.kind === 'file').map(file => file.path)} onApplied={async (path, content, sha256) => { if (path === activeFile) { setCode(content); setActiveFileHash(sha256); } const tree = await invoke<ProjectTree>('list_project_files'); setFiles(tree.entries); setTreeTruncated(tree.truncated); }} />
           </article>
         </section>
         {showApproval&&<section className="approval panel"><div className="approval-icon"><ShieldCheck size={18}/></div><div><b>写入审批保护已就绪</b><p>AI 请求不会直接修改项目。工作站将在执行前展示文件 Diff、目标路径、风险等级与影响范围。</p></div><div className="policy"><small>默认策略</small><b>仅生成 Patch</b></div><button className="close" onClick={()=>setShowApproval(false)}>×</button></section>}
