@@ -254,7 +254,11 @@ class MainActivity : ComponentActivity() {
                                         }
                                         val createdConfig = result.getOrNull()?.first?.config
                                         if (createdConfig != null) {
-                                            apkProfile = result.getOrNull()?.second
+                                            val detectedProfile = result.getOrNull()?.second
+                                            apkProfile = withContext(Dispatchers.IO) {
+                                                detectedProfile?.let { runtimeEventDatabase.saveApkCapabilityProfile(createdConfig.target.apkSha256, it) }
+                                                runtimeEventDatabase.getApkCapabilityProfile(createdConfig.target.apkSha256) ?: detectedProfile
+                                            }
                                             captureSelection = withContext(Dispatchers.IO) {
                                                 runtimeEventDatabase.getCaptureSelection(createdConfig.sessionId) ?: RuntimeCaptureSelection().also {
                                                     runtimeEventDatabase.saveCaptureSelection(createdConfig.sessionId, it)
