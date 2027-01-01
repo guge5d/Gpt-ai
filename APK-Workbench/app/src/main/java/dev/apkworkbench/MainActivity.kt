@@ -138,19 +138,23 @@ class MainActivity : ComponentActivity() {
         val repository = remember { ApkWorkbenchRepository(applicationContext) }
         val runtimeEventDatabase = remember(repository) { repository.runtimeEvents }
         val toolBatchHistoryStore = remember(repository) { repository.toolBatches }
-        val buildAgentContext: () -> AgentToolRegistry.Context = {
-            val active = activeSandboxConfig
+        val buildAgentContext: (String?, String?) -> AgentToolRegistry.Context = { artifactSha256, requestedSessionId ->
+            val activeSessionId = requestedSessionId ?: activeSandboxConfig?.sessionId
+            val snapshot = artifactSha256?.let { runtimeEventDatabase.getAnalysisSnapshot(it) }
             AgentToolRegistry.Context(
-                fileName = selectedName, report = report, entries = entries, endpoints = endpoints,
+                fileName = snapshot?.displayName ?: selectedName,
+                report = snapshot?.report ?: report,
+                entries = snapshot?.entries ?: entries,
+                endpoints = snapshot?.endpoints ?: endpoints,
                 runtimeSessions = runtimeEventDatabase.listSessions(1000),
                 runtimeEvents = emptyList(),
-                activeSessionId = active?.sessionId,
-                runtimeEventSequence = active?.let { config ->
+                activeSessionId = activeSessionId,
+                runtimeEventSequence = activeSessionId?.let { sessionId ->
                     {
                         sequence {
                             var offset = 0
                             while (true) {
-                                val page = runtimeEventDatabase.listEvents(config.sessionId, 2000, offset)
+                                val page = runtimeEventDatabase.listEvents(sessionId, 2000, offset)
                                 if (page.isEmpty()) break
                                 yieldAll(page)
                                 offset += page.size
@@ -158,7 +162,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },
-                runtimeEventCount = active?.let { runtimeEventDatabase.countEvents(it.sessionId) } ?: 0L,
+                runtimeEventCount = activeSessionId?.let { runtimeEventDatabase.countEvents(it) } ?: 0L,
                 runtimeEventSequenceForSession = { sessionId ->
                     sequence {
                         var offset = 0
@@ -178,7 +182,7 @@ class MainActivity : ComponentActivity() {
                 toolsProvider = { AgentToolRegistry.mcpToolsJson() },
                 callHandler = { name, args ->
                     if (name == "run_apk_operation") JSONObject().put("ok", false).put("error", "Mutating tools are disabled on the MCP endpoint.")
-                    else AgentToolRegistry.execute(name, args.toString(), buildAgentContext())
+                    else AgentToolRegistry.execute(name, args.toString(), buildAgentContext(currentArtifactSha, activeSandboxConfig?.sessionId))
                 }
             )
         }
@@ -363,8 +367,8 @@ class MainActivity : ComponentActivity() {
                                 val format = runCatching { ToolCallBatchParser.parse(rawRequest).format }.getOrDefault("External AI")
                                 toolBatchHistoryStore.createBatch(batchId, format, rawRequest, calls.mapIndexed { index, call ->
                                     (call.id.ifBlank { "$batchId-$index" }) to (call.name to call.argumentsJson)
-                                })
-                                val context = buildAgentContext()
+                                }, activeSandboxConfig?.target?.apkSha256 ?: currentArtifactSha, activeSandboxConfig?.sessionId)
+                                val context = buildAgentContext(currentArtifactSha, activeSandboxConfig?.sessionId)
                                 val advertisedTools = AgentToolRegistry.mcpToolsJson()
                                 val allowedToolNames = (0 until advertisedTools.length())
                                     .mapNotNull { advertisedTools.optJSONObject(it)?.optString("name") }.toSet()
@@ -404,7 +408,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onResumeBatch = { batchId ->
                             val output = withContext(Dispatchers.IO) {
-                                val context = buildAgentContext()
+                                val batch = toolBatchHistoryStore.listBatches(100).firstOrNull { it.batchId == batchId }
+                                    ?: error("找不到要恢复的批量调用记录。")
+                                val context = buildAgentContext(batch.artifactSha256, batch.sessionId)
                                 val advertisedTools = AgentToolRegistry.mcpToolsJson()
                                 val allowedToolNames = (0 until advertisedTools.length())
                                     .mapNotNull { advertisedTools.optJSONObject(it)?.optString("name") }.toSet()
