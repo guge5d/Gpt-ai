@@ -1741,10 +1741,11 @@ class MainActivity : ComponentActivity() {
 
     private fun createPopupWindow(isUserGesture: Boolean, resultMsg: android.os.Message?, sourceView: WebView?): Boolean {
         val parentView = sourceView ?: return false
+        val message = resultMsg ?: return false
         // about:blank and blob: documents inherit the creator's effective origin.
         val parentOrigin = webViewOrigins[parentView] ?: SiteOrigin.fromUrl(parentView.url)
         val inheritedPolicy = sitePolicyStore.get(parentOrigin ?: parentView.url)
-        val transport = resultMsg?.obj as? WebView.WebViewTransport
+        val transport = message.obj as? WebView.WebViewTransport
         if (!PopupWindowLifecycle.canCreate(isUserGesture, inheritedPolicy.popupsEnabled, popupWindows.size, transport != null)) return false
         val popupTransport = transport ?: return false
         val popup = WebView(this).apply {
@@ -1832,7 +1833,10 @@ class MainActivity : ComponentActivity() {
         popupTitle = "新窗口"
         popupUrl = "about:blank"
         popupTransport.webView = popup
-        resultMsg?.sendToTarget()
+        if (!runCatching { message.sendToTarget() }.isSuccess) {
+            closePopupWindow(popup)
+            return false
+        }
         return true
     }
 
