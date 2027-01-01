@@ -19,9 +19,14 @@ data class StoredSandboxSession(
     val networkEnabled: Boolean
 )
 
+data class StoredAnalysisSnapshot(
+    val artifactSha256: String, val displayName: String, val report: String,
+    val entries: List<String>, val endpoints: List<String>, val updatedAtEpochMs: Long
+)
+
 /** Dependency-free SQLite evidence store. All SQL values are parameter-bound. */
 class RuntimeEventDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "runtime_sandbox.db", null, 1) {
+    SQLiteOpenHelper(context.applicationContext, "runtime_sandbox.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE sessions (
@@ -38,10 +43,43 @@ class RuntimeEventDatabase(context: Context) :
             FOREIGN KEY(session_id) REFERENCES sessions(session_id) ON DELETE CASCADE)""")
         db.execSQL("CREATE INDEX idx_events_session_time ON events(session_id, timestamp_ms)")
         db.execSQL("CREATE INDEX idx_events_category ON events(session_id, category)")
+        db.execSQL("""CREATE TABLE analysis_snapshots (
+            artifact_sha256 TEXT PRIMARY KEY NOT NULL, display_name TEXT NOT NULL,
+            report TEXT NOT NULL, entries_json TEXT NOT NULL, endpoints_json TEXT NOT NULL,
+            updated_at INTEGER NOT NULL)""")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Evidence is never silently dropped. Add explicit migrations when schema changes.
+        if (oldVersion < 2) db.execSQL("""CREATE TABLE IF NOT EXISTS analysis_snapshots (
+            artifact_sha256 TEXT PRIMARY KEY NOT NULL, display_name TEXT NOT NULL,
+            report TEXT NOT NULL, entries_json TEXT NOT NULL, endpoints_json TEXT NOT NULL,
+            updated_at INTEGER NOT NULL)""")
+    }
+
+    fun saveAnalysisSnapshot(artifactSha256: String, displayName: String, report: String,
+        entries: List<String>, endpoints: List<String>, now: Long = System.currentTimeMillis()) {
+        require(artifactSha256.matches(Regex("[0-9a-fA-F]{64}"))) { "Invalid SHA-256 digest" }
+        val values = ContentValues().apply {
+            put("artifact_sha256", artifactSha256.lowercase()); put("display_name", displayName)
+            put("report", report); put("entries_json", org.json.JSONArray(entries).toString())
+            put("endpoints_json", org.json.JSONArray(endpoints).toString()); put("updated_at", now)
+        }
+        writableDatabase.insertWithOnConflict("analysis_snapshots", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun getAnalysisSnapshot(artifactSha256: String): StoredAnalysisSnapshot? {
+        require(artifactSha256.matches(Regex("[0-9a-fA-F]{64}"))) { "Invalid SHA-256 digest" }
+        readableDatabase.query("analysis_snapshots", null, "artifact_sha256 = ?",
+            arrayOf(artifactSha256.lowercase()), null, null, null, "1").use { c ->
+            if (!c.moveToFirst()) return null
+            fun readArray(column: String): List<String> {
+                val a = org.json.JSONArray(c.getString(c.getColumnIndexOrThrow(column)))
+                return List(a.length()) { i -> a.optString(i) }
+            }
+            return StoredAnalysisSnapshot(c.getString(c.getColumnIndexOrThrow("artifact_sha256")),
+                c.getString(c.getColumnIndexOrThrow("display_name")), c.getString(c.getColumnIndexOrThrow("report")),
+                readArray("entries_json"), readArray("endpoints_json"), c.getLong(c.getColumnIndexOrThrow("updated_at")))
+        }
     }
 
     fun createSession(config: SandboxSessionConfig, now: Long = System.currentTimeMillis()) {
