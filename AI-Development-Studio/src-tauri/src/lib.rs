@@ -25,6 +25,7 @@ struct FileProposal {
     path: String,
     reason: String,
     original: Option<Vec<u8>>,
+    original_permissions: Option<fs::Permissions>,
     proposed: Vec<u8>,
     created_at: SystemTime,
 }
@@ -235,12 +236,14 @@ fn propose_file_write(relative_path: String, expected_action: String, content: S
     let relative = safe_relative_path(&relative_path)?;
     let target = root.join(&relative);
     ensure_parent_inside(&root, &target)?;
+    let mut original_permissions = None;
     let original = match fs::symlink_metadata(&target) {
         Ok(meta) => {
             if meta.file_type().is_symlink() || !meta.is_file() { return Err("目标不是普通文件或是符号链接".into()); }
             let canonical = target.canonicalize().map_err(|e| format!("目标文件不可用：{e}"))?;
             if !canonical.starts_with(&root) || canonical != target { return Err("目标文件包含符号链接或越过项目根目录".into()); }
             if meta.len() > MAX_FILE_BYTES { return Err("原文件超过 2 MB 保护上限".into()); }
+            original_permissions = Some(meta.permissions());
             let bytes = fs::read(&target).map_err(|e| format!("无法读取原文件：{e}"))?;
             if std::str::from_utf8(&bytes).is_err() { return Err("暂不支持覆盖二进制文件".into()); }
             Some(bytes)
@@ -265,7 +268,7 @@ fn propose_file_write(relative_path: String, expected_action: String, content: S
         diff_preview: make_diff_preview(original.as_deref(), &proposed),
         expires_in_seconds: PROPOSAL_TTL.as_secs(),
     };
-    proposals.insert(id, FileProposal { path: relative_path, reason, original, proposed, created_at: now });
+    proposals.insert(id, FileProposal { path: relative_path, reason, original, original_permissions, proposed, created_at: now });
     Ok(preview)
 }
 
@@ -296,7 +299,9 @@ fn apply_file_proposal(proposal_id: String, app: tauri::AppHandle, state: State<
     };
     if current != proposal.original { return Err("文件在提案生成后发生变化，已阻止覆盖。请重新读取并生成提案。".into()); }
     let action = if proposal.original.is_some() { "覆盖现有文件" } else { "创建新文件" };
-    let description = format!("操作：{action}\n路径：{}\n原因：{}\n提案 ID：{}\n\n确认后将写入项目文件。", proposal.path, proposal.reason, proposal_id);
+    let preview = String::from_utf8_lossy(&proposal.proposed);
+    let preview = preview.chars().take(900).collect::<String>();
+    let description = format!("操作：{action}\n路径：{}\n原因：{}\n提案 ID：{}\n\n提议内容预览：\n{}\n\n确认后将写入项目文件。", proposal.path, proposal.reason, proposal_id, preview);
     let confirmed = rfd::MessageDialog::new()
         .set_title("AI Development Studio · 文件变更审批")
         .set_description(&description)
@@ -334,6 +339,9 @@ fn apply_file_proposal(proposal_id: String, app: tauri::AppHandle, state: State<
     let mut temporary = tempfile::NamedTempFile::new_in(target.parent().ok_or_else(|| "目标父目录不存在".to_string())?)
         .map_err(|e| format!("无法创建临时文件：{e}"))?;
     temporary.write_all(&proposal.proposed).map_err(|e| format!("写入临时文件失败：{e}"))?;
+    if let Some(permissions) = &proposal.original_permissions {
+        temporary.as_file().set_permissions(permissions.clone()).map_err(|e| format!("无法保留原文件权限：{e}"))?;
+    }
     temporary.as_file().sync_all().map_err(|e| format!("同步临时文件失败：{e}"))?;
     if proposal.original.is_some() {
         temporary.persist(&target).map_err(|e| format!("原子替换失败，原文件保持不变：{}", e.error))?;
