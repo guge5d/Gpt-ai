@@ -139,6 +139,13 @@ fn collect_tree(
             continue;
         }
         let path = entry.path();
+        let canonical = match path.canonicalize() {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        if canonical != path || !canonical.starts_with(root) {
+            continue;
+        }
         let relative = path.strip_prefix(root).map_err(|_| "目录项越过项目根目录".to_string())?;
         if is_protected(relative) {
             continue;
