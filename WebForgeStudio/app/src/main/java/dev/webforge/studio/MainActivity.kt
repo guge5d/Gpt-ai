@@ -980,7 +980,8 @@ class MainActivity : ComponentActivity() {
         val target = activeWebView()
         val url = target?.url ?: pageUrl
         val canApply = SiteOrigin.fromUrl(url) != null
-        val report = PageCapabilityAnalyzer.analyze(sourceLines.joinToString("\n"), url)
+        val snapshotForAnalysis = remember(latestHtmlSnapshot, url) { latestHtmlSnapshot.take(262_144) }
+        val report = remember(snapshotForAnalysis, url) { PageCapabilityAnalyzer.analyze(snapshotForAnalysis, url) }
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             Text("站点权限与网页能力", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
             Text(currentSiteOrigin.ifBlank { SiteOrigin.fromUrl(url) ?: "当前页面不是 HTTP(S) 来源" }, color = Color.LightGray)
