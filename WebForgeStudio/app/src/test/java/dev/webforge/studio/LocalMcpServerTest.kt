@@ -47,14 +47,14 @@ class LocalMcpServerTest {
         val bytes = body.toString().toByteArray(Charsets.UTF_8)
         Socket("127.0.0.1", server.boundPort).use { socket ->
             val headers = buildString {
-                append("POST /mcp HTTP/1.1\\r\\n")
-                append("Host: 127.0.0.1:${server.boundPort}\\r\\n")
-                append("Authorization: Bearer ${server.authToken}\\r\\n")
-                append("Content-Type: application/json\\r\\n")
-                append("Accept: application/json, text/event-stream\\r\\n")
+                append("POST /mcp HTTP/1.1\r\n")
+                append("Host: 127.0.0.1:${server.boundPort}\r\n")
+                append("Authorization: Bearer ${server.authToken}\r\n")
+                append("Content-Type: application/json\r\n")
+                append("Accept: application/json, text/event-stream\r\n")
                 append(extraHeaders)
-                append("Content-Length: ${bytes.size}\\r\\n")
-                append("Connection: close\\r\\n\\r\\n")
+                append("Content-Length: ${bytes.size}\r\n")
+                append("Connection: close\r\n\r\n")
             }
             socket.getOutputStream().apply {
                 write(headers.toByteArray(Charsets.ISO_8859_1))
@@ -62,7 +62,7 @@ class LocalMcpServerTest {
                 flush()
             }
             val response = socket.getInputStream().readBytes().toString(Charsets.UTF_8)
-            val split = response.indexOf("\\r\\n\\r\\n")
+            val split = response.indexOf("\r\n\r\n")
             assertTrue(split >= 0)
             val responseHeaders = response.substring(0, split)
             val status = responseHeaders.lineSequence().first().split(" ").getOrNull(1)?.toInt()
@@ -171,12 +171,12 @@ class LocalMcpServerTest {
         assertTrue(server.start())
         try {
             val transferEncoding = postWithExtraHeaders(
-                server, initializeRequest(1), "Transfer-Encoding: chunked\\r\\n"
+                server, initializeRequest(1), "Transfer-Encoding: chunked\r\n"
             )
             assertEquals(400, transferEncoding.status)
 
             val duplicateLength = postWithExtraHeaders(
-                server, initializeRequest(2), "Content-Length: 1\\r\\n"
+                server, initializeRequest(2), "Content-Length: 1\r\n"
             )
             assertEquals(400, duplicateLength.status)
         } finally {
@@ -189,12 +189,12 @@ class LocalMcpServerTest {
         assertTrue(server.start())
         try {
             val invalidHost = postWithExtraHeaders(
-                server, initializeRequest(1), "Host: 127.0.0.1.evil\\r\\n"
+                server, initializeRequest(1), "Host: 127.0.0.1.evil\r\n"
             )
             assertEquals(403, invalidHost.status)
 
             val invalidOrigin = postWithExtraHeaders(
-                server, initializeRequest(2), "Origin: https://attacker.example\\r\\n"
+                server, initializeRequest(2), "Origin: https://attacker.example\r\n"
             )
             assertEquals(403, invalidOrigin.status)
         } finally {
