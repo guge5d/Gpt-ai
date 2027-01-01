@@ -1162,7 +1162,7 @@ class MainActivity : ComponentActivity() {
     @Composable private fun AiToolsPanel(modifier: Modifier = Modifier) {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             Text("AI 工具请求处理", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
-            OutlinedButton(onClick = { exportCurrentPageJson() }, enabled = SiteOrigin.fromUrl(activeWebView()?.url) != null) { Text("导出当前页面 JSON（最多 2 MiB HTML）") }
+            OutlinedButton(onClick = { exportCurrentPageJson() }, enabled = SiteOrigin.fromUrl(activeWebView()?.url) != null) { Text("导出页面 JSON（总量上限 1.8M 字符，HTML 最多 2 MiB）") }
             Text("把 AI 模型输出的工具请求 JSON 粘贴到这里。先校验白名单和参数，再由你点击执行；不执行网页代码、Shell 或任意命令。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text("页面可见文本仍可能包含姓名、订单或账号信息；常见凭据会尽力脱敏，但这不是完整 DLP。将 JSON 或 MCP 上下文交给外部模型前，请先检查内容。", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
