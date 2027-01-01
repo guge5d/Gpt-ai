@@ -85,10 +85,10 @@ class LocalMcpServerTest {
             val response = Socket("127.0.0.1", server.boundPort).use { socket ->
                 val body = JSONObject().put("jsonrpc", "2.0").put("id", 2).put("method", "ping")
                     .toString().toByteArray(Charsets.UTF_8)
-                val headers = "POST /mcp HTTP/1.1\\r\\nHost: 127.0.0.1:${server.boundPort}\\r\\n" +
-                    "Authorization: Bearer ${server.authToken}\\r\\nContent-Type: application/json\\r\\n" +
-                    "Accept: application/json, text/event-stream\\r\\nMCP-Session-Id: $session\\r\\n" +
-                    "Content-Length: ${body.size}\\r\\nConnection: close\\r\\n\\r\\n"
+                val headers = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:${server.boundPort}\r\n" +
+                    "Authorization: Bearer ${server.authToken}\r\nContent-Type: application/json\r\n" +
+                    "Accept: application/json, text/event-stream\r\nMCP-Session-Id: $session\r\n" +
+                    "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n"
                 socket.getOutputStream().apply {
                     write(headers.toByteArray(Charsets.ISO_8859_1)); write(body); flush()
                 }
