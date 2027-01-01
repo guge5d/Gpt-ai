@@ -559,7 +559,7 @@ class MainActivity : ComponentActivity() {
         if (Looper.myLooper() == Looper.getMainLooper()) return readMcpTool(name, arguments)
         val latch = java.util.concurrent.CountDownLatch(1)
         val result = java.util.concurrent.atomic.AtomicReference<Any?>()
-        mainHandler.post {
+        val posted = mainHandler.post {
             if (activityTearingDown) {
                 result.set(JSONObject().put("error", "WebForge Activity is shutting down"))
                 latch.countDown()
@@ -584,7 +584,8 @@ class MainActivity : ComponentActivity() {
                 latch.countDown()
             }
         }
-        val waitSeconds = if (name == "get_page_context" || name == "get_page_capabilities") 55L else 5L
+        if (!posted) return JSONObject().put("error", "Main-thread handler is unavailable")
+        val waitSeconds = if (name == "get_page_context" || name == "get_page_capabilities") 65L else 5L
         if (!latch.await(waitSeconds, java.util.concurrent.TimeUnit.SECONDS)) return JSONObject().put("error", "Main-thread snapshot timed out")
         return when (val captured = result.get()) {
             is PageContextInput -> PageContextBuilder.build(captured)
@@ -785,7 +786,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshPageDiagnostics(view: WebView?, maxHtmlChars: Int = PageSnapshotBounds.CAPABILITY_SAMPLE_CHARS, onComplete: (() -> Unit)? = null) {
         if (activityTearingDown || view == null) { onComplete?.invoke(); return }
         if (pageSnapshotInProgress) {
-            if (pageSnapshotQueue.size < 8) {
+            if (pageSnapshotQueue.size < 4) {
                 pageSnapshotQueue.addLast { refreshPageDiagnostics(view, maxHtmlChars, onComplete) }
             } else {
                 latestHtmlSnapshot = ""
