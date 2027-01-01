@@ -1011,7 +1011,7 @@ class MainActivity : ComponentActivity() {
             Text("WebSocket：${report.usesWebSocket} · WebAssembly：${report.usesWebAssembly} · Service Worker：${report.referencesServiceWorker} · eval/Function：${report.usesEvalLikeCode}")
             Text("DOM Storage：${report.usesDomStorage} · IndexedDB：${report.usesIndexedDb} · Worker：${report.usesWorkerApis} · BroadcastChannel：${report.usesBroadcastChannel}")
             Text("WebRTC：${report.usesWebRtc} · WebGL：${report.usesWebGl} · 下载链接：${report.downloadLinks}")
-            Text("剪贴板：${report.usesClipboard} · 地理位置：${report.usesGeolocation} · 媒体设备：${report.usesMediaDevices} · 通知：${report.usesNotifications} · 支付：${report.usesPaymentRequest}")
+            Text("剪贴板：${report.usesClipboard} · 地理位置：${report.usesGeolocation} · 媒体设备：${report.usesMediaDevices} · 通知：${report.usesNotifications} · 支付：${report.usesPaymentRequest} · 其他设备 API：${report.usesDeviceApis}")
             Text("密码输入框：${report.passwordFields} · 内联样式属性：${report.inlineStyleAttributes}")
             Text("敏感权限/设备能力 API 引用：${report.requestsSensitivePermissions}")
             report.warnings.forEach { Text("• $it", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall) }
