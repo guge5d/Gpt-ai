@@ -142,6 +142,11 @@ class LocalMcpServer(
             val methodName = request.optString("method")
             val id = request.opt("id")
             if (methodName == "initialize") {
+                val requestedVersion = request.optJSONObject("params")?.optString("protocolVersion")
+                if (requestedVersion != "2025-11-25") {
+                    respond(connection, 200, "OK", rpcError(id, -32602, "Unsupported MCP protocol version").toString())
+                    return
+                }
                 if (sessions.size >= 16) sessions.clear()
                 val session = UUID.randomUUID().toString()
                 sessions.add(session)
