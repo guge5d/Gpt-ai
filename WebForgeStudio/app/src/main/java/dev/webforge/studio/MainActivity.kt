@@ -720,12 +720,59 @@ class MainActivity : ComponentActivity() {
         val boundedChars = maxHtmlChars.coerceIn(262_144, 2_097_152)
         view.evaluateJavascript("""
             (function(){
+              const maxChars=${boundedChars};
+              const chunks=[];
+              let size=0;
+              let truncated=false;
+              const push=value=>{
+                const text=String(value||'');
+                if(size>=maxChars){truncated=true;return}
+                const part=text.slice(0,maxChars-size);
+                chunks.push(part);size+=part.length;
+                if(part.length<text.length)truncated=true;
+              };
+              const escAttr=value=>String(value||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+              const escText=value=>String(value||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+              const voidTags=new Set(['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr']);
+              const root=document.documentElement;
+              const stack=root?[{node:root,closing:false}]:[];
+              const maxNodes=100000;
+              let processed=0;
+              push('<!doctype html>\\n');
+              while(stack.length&&size<maxChars&&processed<maxNodes){
+                const item=stack.pop();
+                const node=item.node;
+                if(item.closing){push('</'+node.tagName.toLowerCase()+'>');continue}
+                processed++;
+                if(node.nodeType===1){
+                  const tag=node.tagName.toLowerCase();
+                  const attributes=Array.from(node.attributes||[]);
+                  if(attributes.length>40)truncated=true;
+                  const attrs=attributes.slice(0,40).map(a=>{
+                    if(a.value.length>1000)truncated=true;
+                    return ' '+a.name+'="'+escAttr(a.value.slice(0,1000))+'"';
+                  }).join('');
+                  push('<'+tag+attrs+'>');
+                  if(!voidTags.has(tag)){
+                    stack.push({node:node,closing:true});
+                    const children=node.childNodes;
+                    const count=Math.min(children.length,10000);
+                    if(children.length>count)truncated=true;
+                    for(let i=count-1;i>=0;i--)stack.push({node:children[i],closing:false});
+                  }
+                }else if(node.nodeType===3){
+                  const parent=node.parentElement;
+                  const parentTag=parent&&parent.tagName?parent.tagName.toLowerCase():'';
+                  push(parentTag==='script'||parentTag==='style'?node.nodeValue||'':escText(node.nodeValue||''));
+                }
+              }
+              if(stack.length||processed>=maxNodes)truncated=true;
+              const html=chunks.join('');
               const elements=[];
-              const root=document.body||document.documentElement;
-              const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT);
+              const walker=document.createTreeWalker(document.body||root,NodeFilter.SHOW_ELEMENT);
               let total=0;
-              while(total < 3000 && walker.nextNode()){
-                const e=walker.currentNode; total++;
+              while(total<3000&&walker.nextNode()){
+                const e=walker.currentNode;total++;
                 if(elements.length<120){
                   const id=e.id?'#'+e.id:'';
                   const cls=typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\\s+/).slice(0,3).join('.'):'';
@@ -733,9 +780,9 @@ class MainActivity : ComponentActivity() {
                   elements.push(e.tagName.toLowerCase()+id+cls+(attrs?'  '+attrs:''));
                 }
               }
-              const fullHtml='<!doctype html>\\n'+document.documentElement.outerHTML;return JSON.stringify({html:fullHtml.slice(0,${boundedChars}),htmlCharacters:fullHtml.length,htmlTruncated:fullHtml.length>${boundedChars},elements:elements,total:total});
+              return JSON.stringify({html:html,htmlCharacters:html.length,htmlTruncated:truncated,elements:elements,total:total});
             })();
-        """.trimIndent()) { raw ->
+        """.trimIndent())        """.trimIndent()) { raw ->
             runCatching {
                 val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: raw ?: run { onComplete?.invoke(); return@runCatching }
                 val payload = JSONObject(decoded)
