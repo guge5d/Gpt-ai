@@ -248,7 +248,9 @@ fn propose_file_write(relative_path: String, expected_action: String, content: S
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(format!("无法检查目标文件：{error}")),
     };
-    let actual_action = if original.is_some() { "update" } else { "create" };\n    if expected_action != actual_action { return Err(format!("AI 请求的是 {expected_action}，但文件当前状态要求 {actual_action}；请重新读取项目后生成提案")); }\n    let mut proposals = state.proposals.lock().map_err(|_| "提案状态锁不可用".to_string())?;
+    let actual_action = if original.is_some() { "update" } else { "create" };
+    if expected_action != actual_action { return Err(format!("AI 请求的是 {expected_action}，但文件当前状态要求 {actual_action}；请重新读取项目后生成提案")); }
+    let mut proposals = state.proposals.lock().map_err(|_| "提案状态锁不可用".to_string())?;
     if proposals.values().any(|item| item.path == relative_path) {
         return Err("该文件已有待审批提案，请先处理旧提案".into());
     }
