@@ -11,8 +11,8 @@ android {
         applicationId = "dev.webforge.studio"
         minSdk = 28
         targetSdk = 35
-        versionCode = 24
-        versionName = "1.5.9"
+        versionCode = 25
+        versionName = "1.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
