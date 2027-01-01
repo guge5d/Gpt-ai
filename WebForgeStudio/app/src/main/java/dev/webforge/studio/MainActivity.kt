@@ -467,13 +467,26 @@ class MainActivity : ComponentActivity() {
         val latch = java.util.concurrent.CountDownLatch(1)
         val result = java.util.concurrent.atomic.AtomicReference<Any?>()
         mainHandler.post {
-            runCatching {
-                if (name == "get_page_context") capturePageContextInput() else readMcpTool(name, arguments)
-            }.onSuccess { result.set(it) }
-                .onFailure { result.set(JSONObject().put("error", it.message ?: "Tool failed")) }
-            latch.countDown()
+            if (name == "get_page_context") {
+                val target = activeWebView()
+                if (target != null && target.settings.javaScriptEnabled && !activityTearingDown) {
+                    refreshPageDiagnostics(target, maxHtmlChars = 2_097_152) {
+                        result.set(capturePageContextInput())
+                        latch.countDown()
+                    }
+                } else {
+                    result.set(capturePageContextInput())
+                    latch.countDown()
+                }
+            } else {
+                runCatching { readMcpTool(name, arguments) }
+                    .onSuccess { result.set(it) }
+                    .onFailure { result.set(JSONObject().put("error", it.message ?: "Tool failed")) }
+                latch.countDown()
+            }
         }
-        if (!latch.await(5, java.util.concurrent.TimeUnit.SECONDS)) return JSONObject().put("error", "Main-thread snapshot timed out")
+        val waitSeconds = if (name == "get_page_context") 15L else 5L
+        if (!latch.await(waitSeconds, java.util.concurrent.TimeUnit.SECONDS)) return JSONObject().put("error", "Main-thread snapshot timed out")
         return when (val captured = result.get()) {
             is PageContextInput -> PageContextBuilder.build(captured)
             is JSONObject -> captured
@@ -683,7 +696,7 @@ class MainActivity : ComponentActivity() {
             })();
         """.trimIndent()) { raw ->
             runCatching {
-                val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: raw ?: return@runCatching
+                val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: raw ?: run { onComplete?.invoke(); return@runCatching }
                 val payload = JSONObject(decoded)
                 val html = payload.optString("html")
                 latestHtmlSnapshot = html
