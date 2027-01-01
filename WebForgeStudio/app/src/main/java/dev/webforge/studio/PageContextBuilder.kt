@@ -98,21 +98,21 @@ object PageContextBuilder {
 
     private fun redactHtml(html: String): String {
         var safe = html
-        safe = Regex("(?is)(<input\\b[^>]*?\\bvalue\\s*=\\s*['\\"])[^'\\"]*(['\\"])").replace(safe) { match ->
+        safe = Regex("""(?is)(<input\b[^>]*?\bvalue\s*=\s*['"])[^'"]*(['"])""").replace(safe) { match ->
             match.groupValues[1] + "[REDACTED]" + match.groupValues[2]
         }
-        safe = Regex("(?is)(<textarea\\b[^>]*>)[\\s\\S]*?(</textarea\\s*>)").replace(safe) { match ->
+        safe = Regex("""(?is)(<textarea\b[^>]*>)[\s\S]*?(</textarea\s*>)""").replace(safe) { match ->
             match.groupValues[1] + "[REDACTED]" + match.groupValues[2]
         }
-        safe = Regex("(?is)<input\\b[^>]*type\\s*=\\s*['\\"]password['\\"][^>]*>").replace(safe, "[PASSWORD INPUT REDACTED]")
+        safe = Regex("""(?is)<input\b[^>]*type\s*=\s*['"]password['"][^>]*>""").replace(safe, "[PASSWORD INPUT REDACTED]")
         return redact(safe).take(262_144)
     }
 
     fun redact(value: String): String {
         var output = value
-        output = Regex("(?i)(authorization\\s*[:=]\\s*(?:bearer\\s+)?)[^\\s,;]+").replace(output) { it.groupValues[1] + "[REDACTED]" }
-        output = Regex("(?i)(cookie|set-cookie|password|passwd|token|secret|api[_-]?key|access[_-]?key)(\\s*[:=]\\s*)[^\\s,;]+").replace(output) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
-        output = Regex("(?i)(https?://[^\\s?#]+\\?[^\\s#]*)").replace(output) { match -> safeUrl(match.value) }
+        output = Regex("""(?i)(authorization\s*[:=]\s*(?:bearer\s+)?)[^\s,;]+""").replace(output) { it.groupValues[1] + "[REDACTED]" }
+        output = Regex("""(?i)(cookie|set-cookie|password|passwd|token|secret|api[_-]?key|access[_-]?key)(\s*[:=]\s*)[^\s,;]+""").replace(output) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
+        output = Regex("""(?i)(https?://[^\s?#]+\?[^\s#]*)""").replace(output) { match -> safeUrl(match.value) }
         return output
     }
 }
