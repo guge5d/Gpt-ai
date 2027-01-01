@@ -419,19 +419,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun currentPageContext(): JSONObject {
+    private fun capturePageContextInput(): PageContextInput {
         val target = activeWebView()
         val url = target?.url ?: pageUrl
         val title = target?.title ?: pageTitle
-        val html = latestHtmlSnapshot
         val tasks = if (::taskStore.isInitialized) taskStore.list().map { task ->
             "${task.status} | ${task.saved}/${task.processed} | ${task.pageUrl} | ${task.error.orEmpty()}"
         } else emptyList()
         val archives = runCatching { ArchiveLibrary(this).list().map { "${it.fileName} | ${it.fileBytes} bytes | ${it.pageUrl}" } }.getOrDefault(emptyList())
-        return PageContextBuilder.build(
+        return PageContextInput(
             url = url,
             title = title,
-            html = html,
+            html = latestHtmlSnapshot,
             policy = sitePolicyStore.get(url),
             network = networkEntries.toList(),
             console = consoleLines.toList(),
@@ -448,18 +447,25 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private fun currentPageContext(): JSONObject = PageContextBuilder.build(capturePageContextInput())
+
     private fun readMcpToolOnMain(name: String, arguments: JSONObject): JSONObject {
         if (Looper.myLooper() == Looper.getMainLooper()) return readMcpTool(name, arguments)
         val latch = java.util.concurrent.CountDownLatch(1)
-        val result = java.util.concurrent.atomic.AtomicReference<JSONObject>()
+        val result = java.util.concurrent.atomic.AtomicReference<Any?>()
         mainHandler.post {
-            runCatching { readMcpTool(name, arguments) }
-                .onSuccess { result.set(it) }
+            runCatching {
+                if (name == "get_page_context") capturePageContextInput() else readMcpTool(name, arguments)
+            }.onSuccess { result.set(it) }
                 .onFailure { result.set(JSONObject().put("error", it.message ?: "Tool failed")) }
             latch.countDown()
         }
         if (!latch.await(5, java.util.concurrent.TimeUnit.SECONDS)) return JSONObject().put("error", "Main-thread snapshot timed out")
-        return result.get() ?: JSONObject().put("error", "No tool result")
+        return when (val captured = result.get()) {
+            is PageContextInput -> PageContextBuilder.build(captured)
+            is JSONObject -> captured
+            else -> JSONObject().put("error", "No tool result")
+        }
     }
 
     private fun readMcpTool(name: String, arguments: JSONObject): JSONObject {
