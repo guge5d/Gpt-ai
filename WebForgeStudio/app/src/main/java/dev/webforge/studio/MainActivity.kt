@@ -373,18 +373,49 @@ class MainActivity : ComponentActivity() {
         view.evaluateJavascript("""
             (function(enable){
               try {
-                document.querySelectorAll('style,link[rel~="stylesheet"]').forEach(e=>{try{e.disabled=!enable}catch(_){}});
-                Array.from(document.styleSheets||[]).forEach(s=>{try{s.disabled=!enable}catch(_){}});
-                if(window.__wfCssObserver){window.__wfCssObserver.disconnect();window.__wfCssObserver=null}
-                if(!enable && document.documentElement){
-                  window.__wfCssObserver=new MutationObserver(records=>records.forEach(r=>r.addedNodes&&r.addedNodes.forEach(n=>{
-                    if(n.nodeType!==1)return;
-                    if(n.matches&&n.matches('style,link[rel~="stylesheet"]'))n.disabled=true;
-                    if(n.querySelectorAll)n.querySelectorAll('style,link[rel~="stylesheet"]').forEach(e=>e.disabled=true)
-                  })));
-                  window.__wfCssObserver.observe(document.documentElement,{childList:true,subtree:true})
+                const w=window;
+                const sheetStates=w.__wfSheetStates||(w.__wfSheetStates=new WeakMap());
+                const inlineStates=w.__wfInlineStyleStates||(w.__wfInlineStyleStates=new WeakMap());
+                const selector='style,link[rel~="stylesheet"],[style]';
+                const disableNode=(e)=>{
+                  if(!e||e.nodeType!==1)return;
+                  if(e.matches('style,link[rel~="stylesheet"]')){
+                    if(!sheetStates.has(e))sheetStates.set(e,!!e.disabled);
+                    e.disabled=true;
+                  }
+                  if(e.hasAttribute('style')&&!inlineStates.has(e)){
+                    inlineStates.set(e,e.getAttribute('style'));
+                    e.removeAttribute('style');
+                  }
+                  if(e.querySelectorAll)e.querySelectorAll(selector).forEach(disableNode);
+                };
+                const restoreNode=(e)=>{
+                  if(!e||e.nodeType!==1)return;
+                  if(sheetStates.has(e)){e.disabled=sheetStates.get(e);sheetStates.delete(e)}
+                  if(inlineStates.has(e)){e.setAttribute('style',inlineStates.get(e));inlineStates.delete(e)}
+                };
+                if(w.__wfCssObserver){w.__wfCssObserver.disconnect();w.__wfCssObserver=null}
+                if(enable){
+                  w.__wfCssApplying=true;
+                  document.querySelectorAll(selector).forEach(restoreNode);
+                  Array.from(document.styleSheets||[]).forEach(sheet=>{
+                    try{if(sheetStates.has(sheet)){sheet.disabled=sheetStates.get(sheet);sheetStates.delete(sheet)}}catch(_){}
+                  });
+                  w.__wfCssApplying=false;
+                }else{
+                  document.querySelectorAll(selector).forEach(disableNode);
+                  Array.from(document.styleSheets||[]).forEach(sheet=>{
+                    try{if(!sheetStates.has(sheet))sheetStates.set(sheet,!!sheet.disabled);sheet.disabled=true}catch(_){}
+                  });
+                  if(document.documentElement){
+                    w.__wfCssObserver=new MutationObserver(records=>records.forEach(r=>{
+                      if(r.type==='attributes'){if(!w.__wfCssApplying)disableNode(r.target)}
+                      else Array.from(r.addedNodes||[]).forEach(disableNode)
+                    }));
+                    w.__wfCssObserver.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});
+                  }
                 }
-              } catch(e) {}
+              }catch(e){try{window.__wfCssApplying=false}catch(_){}}
             })($flag);
         """.trimIndent(), null)
     }
