@@ -217,4 +217,40 @@ class LocalMcpServerTest {
         assertEquals("已停止", server.status)
     }
 
+    @Test fun rejectsFifthSimultaneousClientWhenFourSlotsAreOccupied() {
+        val entered = java.util.concurrent.CountDownLatch(4)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val server = LocalMcpServer(McpSnapshotProvider { _, _ ->
+            entered.countDown()
+            release.await(3, java.util.concurrent.TimeUnit.SECONDS)
+            JSONObject().put("ok", true)
+        }, port = 0)
+        assertTrue(server.start())
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val initialized = post(server, initializeRequest(1))
+            val session = initialized.header("MCP-Session-Id") ?: error("Missing session header")
+            val pending = (1..4).map { id ->
+                pool.submit<java.util.concurrent.Callable<HttpResult>> {
+                    java.util.concurrent.Callable {
+                        post(server, JSONObject().put("jsonrpc", "2.0").put("id", id)
+                            .put("method", "tools/call").put("params", JSONObject()
+                                .put("name", "get_console_logs").put("arguments", JSONObject())), session)
+                    }.call()
+                }
+            }
+            assertTrue("Four clients should occupy all worker slots", entered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            val overflow = post(server, JSONObject().put("jsonrpc", "2.0").put("id", 5)
+                .put("method", "tools/call").put("params", JSONObject()
+                    .put("name", "get_console_logs").put("arguments", JSONObject())), session)
+            assertEquals(503, overflow.status)
+            release.countDown()
+            assertTrue(pending.all { it.get().status == 200 })
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+            server.stop()
+        }
+    }
+
 }
