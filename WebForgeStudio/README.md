@@ -1,4 +1,4 @@
-# WebForge Studio 1.5.0 (source snapshot)
+# WebForge Studio 1.6.0
 
 WebForge Studio is a native Android Kotlin + Jetpack Compose browser and best-effort website archiver. Minimum Android version: 9 (API 28). Project namespace: `dev.webforge.studio`.
 
@@ -9,8 +9,21 @@ WebForge Studio is a native Android Kotlin + Jetpack Compose browser and best-ef
 - WebView console capture and a bounded request-observation panel (method, URL, main-frame/resource classification and header names; sensitive cookie/authorization header values are not shown).
 - Page-side `fetch()` / `XMLHttpRequest` telemetry: status, elapsed time, selected response headers and a short XHR text preview; bounded event history. Runtime resource discovery also observes PerformanceResourceTiming entries and DOM mutations for dynamically inserted/updated resource elements and CSS URLs. The Network panel supports URL/type/status search, All/Fetch/XHR/Discovered/Failed filters, newest-first ordering and selectable request details. Native WebView resource requests remain URL/method observations because `shouldInterceptRequest` does not expose completed response bodies/status for normal pass-through requests.
 - Elements inspection: tap an element in the page to inspect a generated CSS selector, bounded outerHTML/text summary, and jump back to the page with the selected element highlighted.
-- Sources: read-only HTML snapshot with case-insensitive line search, limited to the first 60 KB / 300 rendered lines.
+- Sources: read-only HTML snapshot with case-insensitive line search, limited to 256 KB / 3,000 rendered lines.
 - Export: save the current bounded HTML snapshot as `.html`, save the current WebView page using Android WebView's MHTML archive facility, export a completed recursive ZIP archive, or generate a best-effort single-file HTML from the latest ZIP (local HTML attributes and nested CSS URLs are embedded as data URIs, with a 20 MiB default limit). HTML snapshot export may retain remote resource URLs; MHTML is best-effort WebView capture and cannot guarantee every cross-origin, protected, streaming or dynamically generated resource is embedded.
+
+### Site security and capability assessment
+- Per-Origin policy controls for JavaScript, CSS, images, third-party HTTP(S) resources, popups, DOM Storage, third-party cookies and media autoplay gesture requirements.
+- Default-deny popup creation and third-party cookies; camera, microphone and geolocation permission requests are explicitly denied. File/content access stays disabled and mixed content remains blocked.
+- Static bounded HTML capability scan reports inline/external scripts, style blocks, stylesheets, inline event handlers, forms, frames, third-party origins, WebSocket, WebAssembly, Service Worker, eval/Function and sensitive permission/device API references.
+- Capability findings are heuristic indicators only; they are not malware detection and cannot prove a site safe. JavaScript is configured per WebView, so it affects all frames in that WebView; CSS injection targets the inspected document, not every cross-origin frame.
+
+### AI context and MCP
+- Shared versioned page context JSON combines the bounded HTML snapshot, per-site policy, capability report, Network metadata, Console messages, selected DOM node and archive history. JSON HTML is capped at 2 MiB and reports its original size and truncation state.
+- Common credential-bearing URL parameters, userinfo, Cookie/Set-Cookie, Authorization values, password input values and textarea contents are redacted. Network response previews are excluded by default and require explicit opt-in.
+- The AI Tools panel accepts a batch of model-generated JSON tool requests, validates them against a strict read-only allowlist, requires a user click before execution, and caps input/output size.
+- A user-started local MCP Streamable HTTP endpoint exposes read-only tools, resources and page/security review prompts. It binds only to 127.0.0.1, uses a fresh Bearer token, validates Origin, and limits request size/concurrency. See [MCP setup](docs/MCP_SETUP.md) and [AI tool requests](docs/AI_TOOL_REQUESTS.md).
+- For desktop access over USB, use `adb forward tcp:8765 tcp:8765`; the app must remain running. The current MCP endpoint responds with JSON and does not implement a GET SSE subscription stream.
 
 ### Recursive archive engine
 - Uses the live DOM plus WebView-observed URLs as the discovery seed.
@@ -67,7 +80,7 @@ WebForge Studio is a native Android Kotlin + Jetpack Compose browser and best-ef
 
 ## Not implemented / not verified
 
-- This source has **not been built with Gradle or installed on a device in this environment**. No APK is included. The environment does not have Gradle or Android SDK 35 available.
+- The 1.6.0 feature branch is source-only at this stage: it has intentionally **not been submitted to Android Gradle compilation or installed on a device**. No 1.6.0 APK is included. Build and device verification are pending explicit approval.
 - Page-side Fetch/XHR telemetry captures status and elapsed time, but does not capture complete response bodies, full timing breakdowns, initiator stacks or arbitrary request/response headers. Native WebView subresource response status/body are not available through the current pass-through observer. Runtime discovery is best-effort: closed shadow roots, service-worker internals, CSSOM-only changes, worker contexts and browser-internal requests may be missed; discovered URLs are not proof of successful transfer.
 - Elements is a summary, not an interactive inspector; Sources is read-only, not an editor. CDP breakpoints, live editing, device emulation and full DevTools are not implemented.
 - Service-worker cache capture and background scheduling are not implemented. Task controls are in-memory and do not survive process death. The HTML export is a bounded source snapshot, not a self-contained offline package; use recursive ZIP or best-effort MHTML when local resource capture is needed.
