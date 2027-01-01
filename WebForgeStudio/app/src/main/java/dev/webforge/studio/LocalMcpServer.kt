@@ -55,14 +55,24 @@ class LocalMcpServer(
                 while (running.get()) {
                     try {
                         val client = server.accept()
+                        if (!running.get() || server.isClosed) {
+                            runCatching { client.close() }
+                            continue
+                        }
                         if (!clientSlots.tryAcquire()) {
                             respond(client, 503, "Service Unavailable")
                             client.close()
                         } else {
                             activeClients.add(client)
-                            Thread({
-                                try { runCatching { handle(client) } } finally { activeClients.remove(client); clientSlots.release() }
-                            }, "WebForge-MCP-Client").apply { isDaemon = true; start() }
+                            if (!running.get() || server.isClosed) {
+                                activeClients.remove(client)
+                                runCatching { client.close() }
+                                clientSlots.release()
+                            } else {
+                                Thread({
+                                    try { runCatching { handle(client) } } finally { activeClients.remove(client); clientSlots.release() }
+                                }, "WebForge-MCP-Client").apply { isDaemon = true; start() }
+                            }
                         }
                     } catch (_: Exception) {
                         if (running.get()) status = "服务连接异常"
