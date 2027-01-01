@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.apkworkbench.agent.ParsedToolCall
@@ -33,14 +34,14 @@ fun ReportMcpWorkbench(
     onStopMcp: () -> Unit,
     onExecuteBatch: suspend (List<ParsedToolCall>) -> String
 ) {
-    var otherReportName by remember { mutableStateOf("Other tool") }
-    var otherReport by remember { mutableStateOf("") }
-    var rawEventsIncluded by remember { mutableStateOf(true) }
-    var toolRequest by remember { mutableStateOf("") }
-    var parseMessage by remember { mutableStateOf("粘贴 AI 生成的 OpenAI tool_calls 或 MCP tools/call JSON。") }
+    var otherReportName by rememberSaveable { mutableStateOf("Other tool") }
+    var otherReport by rememberSaveable { mutableStateOf("") }
+    var rawEventsIncluded by rememberSaveable { mutableStateOf(true) }
+    var toolRequest by rememberSaveable { mutableStateOf("") }
+    var parseMessage by rememberSaveable { mutableStateOf("粘贴 AI 生成的 OpenAI tool_calls 或 MCP tools/call JSON。") }
     var parsedCalls by remember { mutableStateOf<List<ParsedToolCall>>(emptyList()) }
-    var executionResult by remember { mutableStateOf("") }
-    var executing by remember { mutableStateOf(false) }
+    var executionResult by rememberSaveable { mutableStateOf("") }
+    var executing by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val groups = remember(runtimeEvents) { SmartEventAggregator.aggregate(runtimeEvents) }
     val prompt = """你是 APK Workbench 的分析助手。请先通过可用工具读取当前 APK 静态分析摘要和动态事件摘要；需要历史会话时先调用 list_runtime_sessions，再将 session_id 传给 get_runtime_event_summary 和 list_runtime_events；大量数据必须分页，不要一次请求全部事件。
