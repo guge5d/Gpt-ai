@@ -35,4 +35,12 @@ class PageCapabilityAnalyzerTest {
         val report = PageCapabilityAnalyzer.analyze(html, "https://example.com")
         assertTrue(report.thirdPartyHosts.isEmpty())
     }
+    @Test fun countsScriptOpeningTagsWithoutCapturingLargeBodies() {
+        val html = """<script src="https://cdn.example.net/app.js"></script><script>""" + "x".repeat(200_000)
+        val report = PageCapabilityAnalyzer.analyze(html, "https://example.com")
+        assertEquals(1, report.externalScripts)
+        assertEquals(1, report.inlineScripts)
+        assertEquals(html.length, report.scannedCharacters)
+    }
+
 }
