@@ -1007,8 +1007,14 @@ class MainActivity : ComponentActivity() {
         val tabs = listOf("Browser", "Site", "Elements", "Console", "Network", "Sources", "Archives", "AI Tools")
         val submitAddress = {
             val target = normalizeUrl(address)
+            val view = activeWebView() ?: browser
             offlinePreviewUrl = null
-            (activeWebView() ?: browser).loadUrl(target)
+            if (target.equals("about:blank", ignoreCase = true)) {
+                webViewOrigins.remove(view)
+                currentSiteOrigin = ""
+                sitePolicy = SitePolicy()
+            }
+            view.loadUrl(target)
             address = target
         }
         val colors = darkColorScheme(
