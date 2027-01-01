@@ -57,7 +57,7 @@ export default function BridgeConsole({ prompt }: Props) {
   };
   return <section className="bridge-console">
     <div className="bridge-title"><div><FileJson2 size={15}/>人工中转 · 请求解析器</div><span>LOCAL VALIDATION</span></div>
-    <p className="bridge-help">粘贴外部 AI 返回的 JSON。此处只做协议、依赖与安全策略预检，不会执行工具或写入项目。</p>
+    <p className="bridge-help">粘贴外部 AI 返回的 JSON。工作站会先做协议、依赖和安全预检；文件提案需先查看 Diff，再经本机原生确认后写入。</p>
     <div className="bridge-actions"><button className="secondary" onClick={copyPrompt}><Clipboard size={13}/>复制当前任务提示词</button><button className="text-button" onClick={()=>setShowSample(v=>!v)}>示例请求</button></div>
     {showSample && <div className="sample-callout"><span>示例包含只读检查和文件提案，不会触发真实操作。</span><button onClick={copySample}>载入示例</button></div>}
     <textarea className="bridge-input" rows={7} spellCheck={false} value={payload} onChange={e=>setPayload(e.target.value)} placeholder="粘贴 ads.tool-batch JSON…"/>
@@ -81,7 +81,7 @@ export default function BridgeConsole({ prompt }: Props) {
         <pre>{proposal.diffPreview}</pre>
         <button disabled={busy} onClick={()=>void applyProposal(proposal.id)}>在本机确认并写入</button>
       </div>)}
-      <div className="bridge-notice">安全边界：当前版本不会调用 MCP、终端或文件系统。审批执行器尚未接入；预检通过不等于获得写入授权。</div>
+      <div className="bridge-notice">安全边界：当前仅开放经 Diff 预览和本机原生确认的文件创建/修改；不开放删除、终端、构建执行或 MCP。预检通过本身不构成写入授权。</div>
     </div>}
   </section>;
 }
