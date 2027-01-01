@@ -248,12 +248,92 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        Scaffold(topBar = { TopAppBar(title = { Text("APK Workbench · 0.4") }) }) { padding ->
+        Scaffold(topBar = {
+            TopAppBar(
+                title = { Text("APK Workbench · 0.5") },
+                actions = {
+                    TextButton(onClick = { selectedPage = "analysis" }) { Text("分析") }
+                    TextButton(onClick = { selectedPage = "report_mcp" }) { Text("报告 / MCP") }
+                }
+            )
+        }) { padding ->
             Column(
                 Modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("离线 Android 应用与游戏资源分析器", style = MaterialTheme.typography.titleMedium)
+                if (selectedPage == "report_mcp") {
+                    ReportMcpWorkbench(
+                        selectedName = selectedName,
+                        staticReport = report,
+                        entries = entries,
+                        endpoints = endpoints,
+                        runtimeEvents = activeSandboxConfig?.let { runtimeEventDatabase.listEvents(it.sessionId, 20000) }.orEmpty(),
+                        sessions = sandboxSessions,
+                        activeSessionId = activeSandboxConfig?.sessionId,
+                        mcpEndpoint = mcpEndpoint,
+                        mcpToken = mcpToken,
+                        mcpStatus = mcpStatus,
+                        toolSchemaJson = AgentToolRegistry.mcpToolsJson().toString(2),
+                        onCopy = { value ->
+                            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                                .setPrimaryClip(ClipData.newPlainText("APK Workbench", value))
+                        },
+                        onStartMcp = {
+                            runCatching { mcpServer.start() }.onSuccess {
+                                mcpEndpoint = it.url
+                                mcpToken = it.bearerToken
+                                mcpStatus = "本地 MCP 已启动，仅接受 127.0.0.1 连接；授权令牌已生成。"
+                            }.onFailure { mcpStatus = "启动失败：" + (it.message ?: it.javaClass.simpleName) }
+                        },
+                        onStopMcp = {
+                            mcpServer.stop()
+                            mcpEndpoint = null
+                            mcpToken = null
+                            mcpStatus = "MCP 服务已停止，旧令牌已失效。"
+                        },
+                        onExecuteBatch = { calls ->
+                            withContext(Dispatchers.IO) {
+                                val context = buildAgentContext()
+                                JSONArray().apply {
+                                    calls.forEach { call ->
+                                        val result = if (call.name == "run_apk_operation") {
+                                            JSONObject().put("ok", false).put("error", "此中间人页面仅允许只读工具调用。")
+                                        } else AgentToolRegistry.execute(call.name, call.argumentsJson, context)
+                                        put(JSONObject().put("tool_call_id", call.id).put("name", call.name).put("result", result))
+                                    }
+                                }.toString(2)
+                            }
+                        },
+                        onExport = { format, includeRaw, otherName, otherContent ->
+                            scope.launch {
+                                val output = withContext(Dispatchers.IO) {
+                                    val config = activeSandboxConfig
+                                    val session = config?.let { cfg ->
+                                        runtimeEventDatabase.listSessions().firstOrNull { it.sessionId == cfg.sessionId }
+                                    }
+                                    val snapshot = config?.let { runtimeEventDatabase.getAnalysisSnapshot(it.target.apkSha256) }
+                                    val events = config?.let { runtimeEventDatabase.listEvents(it.sessionId, 20000) }.orEmpty()
+                                    val extension = if (format == "md") "md" else "json"
+                                    val file = File(cacheDir, "apk-workbench-" + System.currentTimeMillis() + "." + extension)
+                                    if (format == "tool-results") {
+                                        file.writeText(otherContent, Charsets.UTF_8)
+                                    } else {
+                                        val extras = if (otherContent.isBlank()) emptyList() else listOf(ExternalToolReport(otherName, otherContent))
+                                        FileOutputStream(file).use { stream ->
+                                            val exporter = UnifiedReportExporter()
+                                            if (format == "md") exporter.writeMarkdown(stream, session, snapshot, events, extras)
+                                            else exporter.writeJson(stream, session, snapshot, events, extras, includeRaw)
+                                        }
+                                    }
+                                    file
+                                }
+                                pendingOutput = output
+                                outputSaver.launch(output.name)
+                            }
+                        }
+                    )
+                } else {
+                    Text("离线 Android 应用与游戏资源分析器", style = MaterialTheme.typography.titleMedium)
                 Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("打开文件") }
                 Text(selectedName, style = MaterialTheme.typography.titleSmall)
                 Card(Modifier.fillMaxWidth()) {
@@ -704,6 +784,7 @@ class MainActivity : ComponentActivity() {
                         Text("• $entry", Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                    }
             }
         }
     }
