@@ -123,7 +123,7 @@ class LocalMcpServer(
             }
             if (method != "POST") { respond(connection, 405, "Method Not Allowed", "", mapOf("Allow" to "POST, DELETE, OPTIONS")); return }
             if (!headers["content-type"].orEmpty().lowercase().startsWith("application/json")) { respond(connection, 415, "Unsupported Media Type"); return }
-            val accept = headers["accept"].orEmpty()
+            val accept = headers["accept"].orEmpty().lowercase()
             if (!accept.contains("application/json") || !accept.contains("text/event-stream")) {
                 respond(connection, 406, "Not Acceptable"); return
             }
@@ -190,7 +190,7 @@ class LocalMcpServer(
             rpcResult(id, JSONObject()
                 .put("content", JSONArray().put(JSONObject().put("type", "text").put("text", result.toString())))
                 .put("structuredContent", result)
-                .put("isError", false))
+                .put("isError", result.has("error")))
         }
         "resources/list" -> rpcResult(id, JSONObject().put("resources", JSONArray()
             .put(resource("webforge://page/current", "Current page context", "application/json"))
