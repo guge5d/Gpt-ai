@@ -1,7 +1,8 @@
 package dev.webforge.studio
 
 import android.content.Context
-import android.net.Uri
+import java.net.URI
+import java.util.Locale
 import org.json.JSONObject
 
 data class SitePolicy(
@@ -40,9 +41,9 @@ data class SitePolicy(
 
 object SiteOrigin {
     fun fromUrl(raw: String?): String? = runCatching {
-        val uri = Uri.parse(raw ?: return null)
-        val scheme = uri.scheme?.lowercase() ?: return null
-        val host = uri.host?.lowercase() ?: return null
+        val uri = URI(raw ?: return null)
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return null
         if (scheme != "http" && scheme != "https") return null
         val hostPart = if (host.contains(":") && !host.startsWith("[")) "[$host]" else host
         val port = uri.port
