@@ -61,7 +61,8 @@ class SitePolicyStore(context: Context) {
 
     fun put(url: String?, policy: SitePolicy): Boolean {
         val origin = SiteOrigin.fromUrl(url) ?: return false
-        return prefs.edit().putString(key(origin), policy.toJson().toString()).commit()
+        prefs.edit().putString(key(origin), policy.toJson().toString()).apply()
+        return true
     }
 
     fun all(): Map<String, SitePolicy> = prefs.all.mapNotNull { (key, value) ->
