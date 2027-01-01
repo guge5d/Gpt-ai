@@ -16,9 +16,9 @@
 - [x] Relative path normalization and traversal/protected-path checks
 - [x] Separate read-only, proposal, approval-required and blocked decisions
 - [x] Per-tool argument allow-list and strict required/optional field validation (JSON Schema export still pending)
-- [ ] File proposal/diff/apply separation in a trusted desktop host
-- [x] Read-only canonical-path and symlink confinement in Rust host\n- [ ] Write-time hash conflict detection and snapshots
-- [ ] Approval queue, audit history and rollback
+- [x] In-memory file proposals with diff preview and separate native-confirm apply command (create/update only)
+- [x] Canonical-path checks, symlink rejection and original-content revalidation in Rust host (race-resistant handle-relative access remains pending)\n- [ ] Write-time hash conflict detection and snapshots
+- [x] OS Yes/No confirmation, 10-minute expiry, exact-original-content conflict checks and update snapshots\n- [ ] Persistent approval queue, audit history and user-facing rollback
 
 ## Phase 3 — Manual AI Bridge
 - [x] Protocol envelope parser with version, size, ID and dependency checks
