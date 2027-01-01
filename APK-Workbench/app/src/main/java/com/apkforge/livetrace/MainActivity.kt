@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -39,6 +40,7 @@ import com.apkforge.livetrace.data.InvestigationProject
 import com.apkforge.livetrace.data.InvestigationTarget
 import com.apkforge.livetrace.data.InvestigationSession
 import com.apkforge.livetrace.data.ProjectBundleExporter
+import com.apkforge.livetrace.data.ProjectBundleImporter
 import com.apkforge.livetrace.data.HtmlInvestigationReport
 import com.apkforge.livetrace.model.RuntimeEvent
 import com.apkforge.livetrace.monitor.CaptureService
