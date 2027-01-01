@@ -40,12 +40,12 @@ data class PageCapabilityReport(
     companion object {
         fun analyze(html: String, pageUrl: String): PageCapabilityReport {
             val base = SiteOrigin.fromUrl(pageUrl)
-            val scripts = Regex("(?is)<script\\b([^>]*)>(.*?)</script\\s*>").findAll(html).toList()
-            val styles = Regex("(?is)<style\\b").findAll(html).count()
+            val scripts = Regex("""(?is)<script\b([^>]*)>(.*?)</script\s*>""").findAll(html).toList()
+            val styles = Regex("""(?is)<style\b""").findAll(html).count()
             val links = Regex("(?is)<link\\b[^>]*rel\\s*=\\s*['\"][^'\"]*stylesheet").findAll(html).count()
-            val inlineEvents = Regex("(?is)\\son[a-z]+\\s*=").findAll(html).count()
-            val forms = Regex("(?is)<form\\b").findAll(html).count()
-            val frames = Regex("(?is)<(?:iframe|frame)\\b").findAll(html).count()
+            val inlineEvents = Regex("""(?is)\son[a-z]+\s*=""").findAll(html).count()
+            val forms = Regex("""(?is)<form\b""").findAll(html).count()
+            val frames = Regex("""(?is)<(?:iframe|frame)\b""").findAll(html).count()
             val hosts = Regex("(?is)(?:src|href)\\s*=\\s*['\"](https?://[^'\"/#?]+)").findAll(html)
                 .mapNotNull { SiteOrigin.fromUrl(it.groupValues[1]) }
                 .filter { it != base }
@@ -56,11 +56,11 @@ data class PageCapabilityReport(
             if (frames > 0) warnings += "页面包含 iframe/frame，子页面具有独立来源与权限边界。"
             if (hosts.isNotEmpty()) warnings += "发现第三方来源：${hosts.size} 个；静态 URL 统计不等于实际请求统计。"
             if (forms > 0) warnings += "页面包含表单；提交可能向远端发送用户输入。"
-            if (Regex("(?is)navigator\\.serviceWorker|serviceWorker\\.register").containsMatchIn(html)) warnings += "页面引用 Service Worker 注册能力。"
-            if (Regex("(?is)\\b(eval|new\\s+Function)\\s*\\(").containsMatchIn(html)) warnings += "发现 eval/Function 类动态代码入口。"
-            if (Regex("(?is)getUserMedia|geolocation\\.getCurrentPosition|Notification\\.requestPermission").containsMatchIn(html)) warnings += "发现敏感权限 API 引用；是否实际获权仍由 WebView/系统权限控制。"
+            if (Regex("""(?is)navigator\.serviceWorker|serviceWorker\.register""").containsMatchIn(html)) warnings += "页面引用 Service Worker 注册能力。"
+            if (Regex("""(?is)\b(eval|new\s+Function)\s*\(""").containsMatchIn(html)) warnings += "发现 eval/Function 类动态代码入口。"
+            if (Regex("""(?is)getUserMedia|geolocation\.getCurrentPosition|Notification\.requestPermission""").containsMatchIn(html)) warnings += "发现敏感权限 API 引用；是否实际获权仍由 WebView/系统权限控制。"
             return PageCapabilityReport(
-                inlineScripts = scripts.count { !Regex("(?i)\\bsrc\\s*=").containsMatchIn(it.groupValues[1]) },
+                inlineScripts = scripts.count { !Regex("""(?i)\bsrc\s*=""").containsMatchIn(it.groupValues[1]) },
                 externalScripts = scripts.count { Regex("(?i)\\bsrc\\s*=").containsMatchIn(it.groupValues[1]) },
                 inlineStyleBlocks = styles,
                 stylesheets = links,
@@ -68,8 +68,8 @@ data class PageCapabilityReport(
                 forms = forms,
                 frames = frames,
                 thirdPartyHosts = hosts,
-                usesWebSocket = Regex("(?i)\\bWebSocket\\s*\\(").containsMatchIn(html),
-                usesWebAssembly = Regex("(?i)\\bWebAssembly\\b").containsMatchIn(html),
+                usesWebSocket = Regex("""(?i)\bWebSocket\s*\(""").containsMatchIn(html),
+                usesWebAssembly = Regex("""(?i)\bWebAssembly\b""").containsMatchIn(html),
                 referencesServiceWorker = Regex("(?is)navigator\\.serviceWorker|serviceWorker\\.register").containsMatchIn(html),
                 usesEvalLikeCode = Regex("(?is)\\b(eval|new\\s+Function)\\s*\\(").containsMatchIn(html),
                 requestsSensitivePermissions = Regex("(?is)getUserMedia|geolocation\\.getCurrentPosition|Notification\\.requestPermission").containsMatchIn(html),
