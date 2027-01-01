@@ -365,15 +365,22 @@ class MainActivity : ComponentActivity() {
                                     (call.id.ifBlank { "$batchId-$index" }) to (call.name to call.argumentsJson)
                                 })
                                 val context = buildAgentContext()
+                                val advertisedTools = AgentToolRegistry.mcpToolsJson()
+                                val allowedToolNames = (0 until advertisedTools.length())
+                                    .mapNotNull { advertisedTools.optJSONObject(it)?.optString("name") }.toSet()
                                 val results = JSONArray()
                                 try {
                                     calls.forEachIndexed { index, call ->
                                         coroutineContext.ensureActive()
                                         toolBatchHistoryStore.markCallRunning(batchId, index)
                                         try {
-                                            val result = if (call.name == "run_apk_operation") JSONObject().put("ok", false).put("error", "此中间人页面仅允许只读工具调用。")
+                                            val result = if (call.name !in allowedToolNames) JSONObject().put("ok", false).put("error", "工具不在当前只读 MCP 清单中。")
                                                 else AgentToolRegistry.execute(call.name, call.argumentsJson, context)
-                                            toolBatchHistoryStore.completeCall(batchId, index, result.toString())
+                                            if (result.has("ok") && !result.optBoolean("ok", true)) {
+                                                toolBatchHistoryStore.failCall(batchId, index, result.optString("error", "Tool returned ok=false"))
+                                            } else {
+                                                toolBatchHistoryStore.completeCall(batchId, index, result.toString())
+                                            }
                                             results.put(JSONObject().put("tool_call_id", call.id).put("name", call.name)
                                                 .put("arguments", JSONObject(call.argumentsJson)).put("result", result))
                                         } catch (cancelled: CancellationException) {
@@ -398,6 +405,9 @@ class MainActivity : ComponentActivity() {
                         onResumeBatch = { batchId ->
                             val output = withContext(Dispatchers.IO) {
                                 val context = buildAgentContext()
+                                val advertisedTools = AgentToolRegistry.mcpToolsJson()
+                                val allowedToolNames = (0 until advertisedTools.length())
+                                    .mapNotNull { advertisedTools.optJSONObject(it)?.optString("name") }.toSet()
                                 val results = JSONArray()
                                 val calls = toolBatchHistoryStore.listCalls(batchId)
                                 calls.forEach { call ->
@@ -405,8 +415,13 @@ class MainActivity : ComponentActivity() {
                                         coroutineContext.ensureActive()
                                         toolBatchHistoryStore.markCallRunning(batchId, call.ordinal)
                                         try {
-                                            val result = AgentToolRegistry.execute(call.toolName, call.argumentsJson, context)
-                                            toolBatchHistoryStore.completeCall(batchId, call.ordinal, result.toString())
+                                            val result = if (call.toolName !in allowedToolNames) JSONObject().put("ok", false).put("error", "工具不在当前只读 MCP 清单中。")
+                                                else AgentToolRegistry.execute(call.toolName, call.argumentsJson, context)
+                                            if (result.has("ok") && !result.optBoolean("ok", true)) {
+                                                toolBatchHistoryStore.failCall(batchId, call.ordinal, result.optString("error", "Tool returned ok=false"))
+                                            } else {
+                                                toolBatchHistoryStore.completeCall(batchId, call.ordinal, result.toString())
+                                            }
                                         } catch (cancelled: CancellationException) { throw cancelled }
                                         catch (error: Exception) { toolBatchHistoryStore.failCall(batchId, call.ordinal, error.message ?: error.javaClass.simpleName) }
                                     }
