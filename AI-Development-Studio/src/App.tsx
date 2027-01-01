@@ -32,7 +32,6 @@ export default function App() {
   const [language, setLanguage] = useState('JavaScript');
   const [code, setCode] = useState(sample);
   const [prompt, setPrompt] = useState('请先理解当前项目结构，提出实现计划。未经审批不要写入文件或执行命令。');
-  const [payload, setPayload] = useState('');
   const [showLanguages, setShowLanguages] = useState(false);
   const [showApproval, setShowApproval] = useState(true);
   return <main className="shell">
