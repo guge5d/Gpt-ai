@@ -412,6 +412,15 @@ class MainActivity : ComponentActivity() {
         }
         sitePolicy = updated
         currentSiteOrigin = origin
+        if (previous.javaScriptEnabled && !updated.javaScriptEnabled) {
+            latestHtmlSnapshot = ""
+            latestHtmlCharacters = 0
+            latestHtmlTruncated = false
+            sourceLines.clear()
+            elementLines.clear()
+            selectedElementLines.clear()
+            selectedElementSelector = ""
+        }
         applySitePolicy(target, url)
         applyCssPolicy(target, updated.cssEnabled)
         if (previous.javaScriptEnabled != updated.javaScriptEnabled) {
