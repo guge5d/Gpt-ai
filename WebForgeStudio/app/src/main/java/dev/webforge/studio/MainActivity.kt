@@ -804,7 +804,7 @@ class MainActivity : ComponentActivity() {
                 latestHtmlCharacters = payload.optInt("htmlCharacters", html.length)
                 latestHtmlTruncated = payload.optBoolean("htmlTruncated", latestHtmlCharacters > html.length)
                 sourceLines.clear()
-                sourceLines.addAll(html.lineSequence().take(3000).toList())
+                sourceLines.addAll(PageContextBuilder.redactHtmlSnapshot(html).lineSequence().take(3000).toList())
                 elementLines.clear()
                 val elementCount = payload.optInt("total")
                 elementLines.add("DOM 元素采样数：$elementCount" + if (payload.optBoolean("elementsTruncated")) "（达到 3000 项上限）" else "")
@@ -1153,24 +1153,29 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = {
                     val payload = when (panel) {
-                        "Console" -> consoleLines.joinToString("\n")
-                        "Sources" -> sourceLines.joinToString("\n")
-                        "Elements" -> (listOf("URL: ${activeWebView()?.url ?: pageUrl}", "Title: ${activeWebView()?.title ?: pageTitle}", "选择器：$selectedElementSelector") + selectedElementLines + elementLines).joinToString("\n")
+                        "Console" -> consoleLines.joinToString("\n") { PageContextBuilder.redact(it) }
+                        "Sources" -> PageContextBuilder.redactHtmlSnapshot(sourceLines.joinToString("\n"))
+                        "Elements" -> PageContextBuilder.redactHtmlSnapshot((listOf("URL: ${PageContextBuilder.safeUrl(activeWebView()?.url ?: pageUrl)}", "Title: ${PageContextBuilder.redact(activeWebView()?.title ?: pageTitle)}", "选择器：${PageContextBuilder.redact(selectedElementSelector)}") + selectedElementLines + elementLines).joinToString("\n"))
                         "Network" -> buildString {
                             appendLine("# Network（全部保留记录：${networkEntries.size} 条；不受当前筛选/搜索/分页影响）")
-                            networkEntries.toList().asReversed().forEach { entry -> appendLine("${entry.kind} | ${entry.status} | ${entry.durationMs}ms | ${entry.url}"); if (entry.pageUrl.isNotBlank()) appendLine("page: ${entry.pageUrl}"); if (entry.headers.isNotBlank()) appendLine("headers: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("preview: ${entry.preview}") }
+                            networkEntries.toList().asReversed().forEach { entry ->
+                                appendLine("${entry.kind} | ${entry.status} | ${entry.durationMs}ms | ${PageContextBuilder.safeUrl(entry.url)}")
+                                if (entry.pageUrl.isNotBlank()) appendLine("page: ${PageContextBuilder.safeUrl(entry.pageUrl)}")
+                                if (entry.headers.isNotBlank()) appendLine("headers: ${PageContextBuilder.redact(entry.headers)}")
+                                if (includeNetworkPreviews && entry.preview.isNotBlank()) appendLine("preview: ${PageContextBuilder.redactHtmlSnapshot(entry.preview)}")
+                            }
                             appendLine("\n# Native requests（全部保留记录）")
-                            requestLines.forEach { appendLine(it) }
+                            requestLines.forEach { appendLine(PageContextBuilder.redact(it)) }
                         }
                         "Archives" -> buildString {
-                            appendLine(archiveStatus)
-                            appendLine(archiveProgress)
+                            appendLine(PageContextBuilder.redact(archiveStatus))
+                            appendLine(PageContextBuilder.redact(archiveProgress))
                             appendLine("# 全部任务记录")
-                            taskStore.list().forEach { task -> appendLine("${task.updatedAt} | ${task.status} | ${task.saved}/${task.processed} saved | ${task.pageUrl} | ${task.error.orEmpty()}") }
+                            taskStore.list().forEach { task -> appendLine(PageContextBuilder.redact("${task.updatedAt} | ${task.status} | ${task.saved}/${task.processed} saved | ${task.pageUrl} | ${task.error.orEmpty()}")) }
                             appendLine("\n# 全部归档历史")
-                            ArchiveLibrary(this@MainActivity).list().forEach { archive -> appendLine("${archive.fileName} | ${archive.fileBytes} bytes | ${archive.pageUrl}") }
+                            ArchiveLibrary(this@MainActivity).list().forEach { archive -> appendLine(PageContextBuilder.redact("${archive.fileName} | ${archive.fileBytes} bytes | ${archive.pageUrl}")) }
                         }
-                        else -> lines.joinToString("\n")
+                        else -> lines.joinToString("\n") { PageContextBuilder.redact(it) }
                     }
                     copyToClipboard("WebForge $panel", payload)
                 }) { Text("复制全部可用内容") }
