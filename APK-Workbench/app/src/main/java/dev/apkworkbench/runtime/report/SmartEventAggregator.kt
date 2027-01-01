@@ -10,6 +10,7 @@ data class AggregatedRuntimeEvent(
     val eventIds: List<String>
 ) {
     val durationMs: Long get() = (lastTimestampEpochMs - firstTimestampEpochMs).coerceAtLeast(0)
+    val eventIdsTruncated: Boolean get() = count > eventIds.size
 }
 
 /**
@@ -30,6 +31,13 @@ object SmartEventAggregator {
         var last = 0L
         var count = 0
         var ids = mutableListOf<String>()
+        fun recordId(id: String) {
+            if (ids.size < 16) ids += id
+            else {
+                ids.removeAt(8)
+                ids += id
+            }
+        }
 
         fun snapshot() = AggregatedRuntimeEvent(representative!!, count, first, last, ids.toList())
         for (event in events) {
@@ -46,7 +54,7 @@ object SmartEventAggregator {
             if (sameOperation(current, event) && gap in 0..maxGapMs) {
                 last = event.timestampEpochMs
                 count++
-                ids += event.id
+                recordId(event.id)
             } else {
                 yield(snapshot())
                 representative = event
