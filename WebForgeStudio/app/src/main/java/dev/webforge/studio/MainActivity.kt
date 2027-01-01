@@ -341,6 +341,164 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun element(selector: String, summary: String) = elementSink(selector.take(600), summary.take(4000))
     }
 
+    private fun applySitePolicy(view: WebView?, rawUrl: String?) {
+        if (view == null) return
+        val origin = SiteOrigin.fromUrl(rawUrl) ?: return
+        val policy = sitePolicyStore.get(rawUrl)
+        webViewOrigins[view] = origin
+        view.settings.javaScriptEnabled = policy.javaScriptEnabled
+        view.settings.loadsImagesAutomatically = policy.imagesEnabled
+        view.settings.javaScriptCanOpenWindowsAutomatically = policy.popupsEnabled
+        view.settings.setSupportMultipleWindows(policy.popupsEnabled)
+        if (view === activeWebView() || (view === browser && popupWindows.isEmpty())) {
+            currentSiteOrigin = origin
+            sitePolicy = policy
+        }
+    }
+
+    private fun applyCssPolicy(view: WebView, enabled: Boolean) {
+        val flag = if (enabled) "true" else "false"
+        view.evaluateJavascript("""
+            (function(enable){
+              try {
+                document.querySelectorAll('style,link[rel~="stylesheet"]').forEach(e=>{try{e.disabled=!enable}catch(_){}});
+                Array.from(document.styleSheets||[]).forEach(s=>{try{s.disabled=!enable}catch(_){}});
+                if(window.__wfCssObserver){window.__wfCssObserver.disconnect();window.__wfCssObserver=null}
+                if(!enable && document.documentElement){
+                  window.__wfCssObserver=new MutationObserver(records=>records.forEach(r=>r.addedNodes&&r.addedNodes.forEach(n=>{
+                    if(n.nodeType!==1)return;
+                    if(n.matches&&n.matches('style,link[rel~="stylesheet"]'))n.disabled=true;
+                    if(n.querySelectorAll)n.querySelectorAll('style,link[rel~="stylesheet"]').forEach(e=>e.disabled=true)
+                  })));
+                  window.__wfCssObserver.observe(document.documentElement,{childList:true,subtree:true})
+                }
+              } catch(e) {}
+            })($flag);
+        """.trimIndent(), null)
+    }
+
+    private fun shouldBlockThirdParty(view: WebView, request: WebResourceRequest): Boolean {
+        if (request.isForMainFrame) return false
+        val scheme = request.url.scheme?.lowercase() ?: return false
+        if (scheme != "http" && scheme != "https") return false
+        val topOrigin = webViewOrigins[view] ?: SiteOrigin.fromUrl(view.url) ?: return false
+        val targetOrigin = SiteOrigin.fromUrl(request.url.toString()) ?: return false
+        return targetOrigin != topOrigin && !sitePolicyStore.get(view.url ?: topOrigin).thirdPartyResourcesEnabled
+    }
+
+    private fun blockedResourceResponse() = WebResourceResponse(
+        "text/plain", "UTF-8", 403, "Blocked by WebForge site policy",
+        mapOf("Cache-Control" to "no-store"),
+        java.io.ByteArrayInputStream(ByteArray(0))
+    )
+
+    private fun updateCurrentSitePolicy(updated: SitePolicy) {
+        val target = activeWebView() ?: return
+        val url = target.url ?: pageUrl
+        val origin = SiteOrigin.fromUrl(url) ?: return
+        val previous = sitePolicy
+        if (!sitePolicyStore.put(url, updated)) {
+            android.widget.Toast.makeText(this, "站点策略保存失败", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        sitePolicy = updated
+        currentSiteOrigin = origin
+        applySitePolicy(target, url)
+        applyCssPolicy(target, updated.cssEnabled)
+        if (previous.javaScriptEnabled != updated.javaScriptEnabled) {
+            android.widget.Toast.makeText(this, "JavaScript 设置已更新；建议重新加载页面以完整应用", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun currentPageContext(): JSONObject {
+        val target = activeWebView()
+        val url = target?.url ?: pageUrl
+        val title = target?.title ?: pageTitle
+        val html = sourceLines.joinToString("\n")
+        val tasks = if (::taskStore.isInitialized) taskStore.list().map { task ->
+            "${task.status} | ${task.saved}/${task.processed} | ${task.pageUrl} | ${task.error.orEmpty()}"
+        } else emptyList()
+        val archives = runCatching { ArchiveLibrary(this).list().map { "${it.fileName} | ${it.fileBytes} bytes | ${it.pageUrl}" } }.getOrDefault(emptyList())
+        return PageContextBuilder.build(
+            url = url,
+            title = title,
+            html = html,
+            policy = sitePolicyStore.get(url),
+            network = networkEntries.toList(),
+            console = consoleLines.toList(),
+            nativeRequests = requestLines.toList(),
+            selectedSelector = selectedElementSelector,
+            selectedElement = selectedElementLines.toList(),
+            archiveStatus = archiveStatus,
+            archiveProgress = archiveProgress,
+            archiveTasks = tasks,
+            archiveHistory = archives
+        )
+    }
+
+    private fun readMcpToolOnMain(name: String, arguments: JSONObject): JSONObject {
+        if (Looper.myLooper() == Looper.getMainLooper()) return readMcpTool(name, arguments)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val result = java.util.concurrent.atomic.AtomicReference<JSONObject>()
+        mainHandler.post {
+            runCatching { readMcpTool(name, arguments) }
+                .onSuccess { result.set(it) }
+                .onFailure { result.set(JSONObject().put("error", it.message ?: "Tool failed")) }
+            latch.countDown()
+        }
+        if (!latch.await(5, java.util.concurrent.TimeUnit.SECONDS)) return JSONObject().put("error", "Main-thread snapshot timed out")
+        return result.get() ?: JSONObject().put("error", "No tool result")
+    }
+
+    private fun readMcpTool(name: String, arguments: JSONObject): JSONObject {
+        val limit = arguments.optInt("limit", 100).coerceIn(1, if (name == "get_archive_history") 100 else 500)
+        return when (name) {
+            "get_page_context" -> currentPageContext()
+            "get_page_capabilities" -> {
+                val report = PageCapabilityAnalyzer.analyze(sourceLines.joinToString("\n"), activeWebView()?.url ?: pageUrl)
+                JSONObject().put("pageUrl", PageContextBuilder.safeUrl(activeWebView()?.url ?: pageUrl))
+                    .put("sitePolicy", sitePolicy.toJson()).put("capabilities", report.toJson())
+            }
+            "get_network_events" -> JSONObject().put("events", org.json.JSONArray(networkEntries.toList().takeLast(limit).map { entry ->
+                JSONObject().put("type", entry.kind).put("url", PageContextBuilder.safeUrl(entry.url))
+                    .put("status", entry.status).put("durationMs", entry.durationMs)
+                    .put("sourcePage", PageContextBuilder.safeUrl(entry.pageUrl))
+                    .put("headers", PageContextBuilder.redact(entry.headers))
+                    .put("preview", PageContextBuilder.redact(entry.preview)).put("failed", entry.failed)
+            }))
+            "get_console_logs" -> JSONObject().put("logs", org.json.JSONArray(consoleLines.toList().takeLast(limit).map { PageContextBuilder.redact(it) }))
+            "get_archive_history" -> JSONObject()
+                .put("tasks", org.json.JSONArray(if (::taskStore.isInitialized) taskStore.list().takeLast(limit).map { JSONObject().put("status", it.status).put("url", PageContextBuilder.safeUrl(it.pageUrl)).put("saved", it.saved).put("processed", it.processed).put("error", it.error.orEmpty()) } else emptyList<JSONObject>()))
+                .put("archives", org.json.JSONArray(runCatching { ArchiveLibrary(this).list().take(limit).map { JSONObject().put("name", it.fileName).put("bytes", it.fileBytes).put("url", PageContextBuilder.safeUrl(it.pageUrl)) } }.getOrDefault(emptyList())))
+            else -> JSONObject().put("error", "Tool is not allowed")
+        }
+    }
+
+    private fun executeAiToolBatch() {
+        val results = org.json.JSONArray()
+        aiToolRequests.forEachIndexed { index, request ->
+            val result = runCatching { readMcpTool(request.name, request.arguments) }
+                .getOrElse { JSONObject().put("error", it.message ?: "执行失败") }
+            results.put(JSONObject().put("index", index + 1).put("tool", request.name).put("result", result))
+        }
+        aiToolOutput = JSONObject().put("schemaVersion", "webforge.ai-tool-results.v1")
+            .put("executedAt", System.currentTimeMillis()).put("results", results).toString(2)
+        aiToolError = ""
+    }
+
+    private fun exportCurrentPageJson() {
+        val target = activeWebView() ?: return
+        val export = {
+            runCatching { currentPageContext().toString(2) }
+                .onSuccess { json ->
+                    pendingPageJson = json
+                    exportPageJsonLauncher.launch("webforge-page-context-${System.currentTimeMillis()}.json")
+                }
+                .onFailure { android.widget.Toast.makeText(this, "页面 JSON 生成失败：${it.message}", android.widget.Toast.LENGTH_LONG).show() }
+        }
+        if (sourceLines.isEmpty()) refreshPageDiagnostics(target) { export() } else export()
+    }
+
     private fun copyToClipboard(label: String, content: String) {
         if (content.isBlank()) {
             android.widget.Toast.makeText(this, "没有可复制的内容", android.widget.Toast.LENGTH_SHORT).show()
