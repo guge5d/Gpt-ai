@@ -7,8 +7,8 @@
 - [ ] CI typecheck and production build (run only when explicitly requested)
 
 ## Phase 1 — Workspace and editor
-- [ ] Project open/create, file tree, tabs, search and diagnostics
-- [x] Monaco editor integration with controlled buffer and nine-language mode mapping (project file host still pending)
+- [x] Native project-folder open, bounded file listing/search and safe file read (Tauri desktop only)\n- [ ] Full file tree, multi-tab workspace and diagnostics
+- [x] Monaco editor integration with controlled buffer, nine-language mode mapping and desktop file loading
 - [ ] Git status/diff view backed by a local project host
 
 ## Phase 2 — Policy and change engine
@@ -17,7 +17,7 @@
 - [x] Separate read-only, proposal, approval-required and blocked decisions
 - [x] Per-tool argument allow-list and strict required/optional field validation (JSON Schema export still pending)
 - [ ] File proposal/diff/apply separation in a trusted desktop host
-- [ ] Symlink/realpath confinement, hash conflict detection and snapshots
+- [x] Read-only canonical-path and symlink confinement in Rust host\n- [ ] Write-time hash conflict detection and snapshots
 - [ ] Approval queue, audit history and rollback
 
 ## Phase 3 — Manual AI Bridge
