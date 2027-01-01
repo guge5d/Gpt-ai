@@ -33,7 +33,8 @@ class LocalMcpServer(
         private set
 
     private val running = AtomicBoolean(false)
-    private val sessions = ConcurrentHashMap.newKeySet<String>()
+    private val sessions = McpSessionRegistry(maxSessions = 16)
+    private val activeClients = ConcurrentHashMap.newKeySet<java.net.Socket>()
     private val clientSlots = Semaphore(4)
     @Volatile private var socket: ServerSocket? = null
     @Volatile private var serverThread: Thread? = null
@@ -55,8 +56,9 @@ class LocalMcpServer(
                             respond(client, 503, "Service Unavailable")
                             client.close()
                         } else {
+                            activeClients.add(client)
                             Thread({
-                                try { handle(client) } finally { clientSlots.release() }
+                                try { handle(client) } finally { activeClients.remove(client); clientSlots.release() }
                             }, "WebForge-MCP-Client").apply { isDaemon = true; start() }
                         }
                     } catch (_: Exception) {
@@ -78,6 +80,8 @@ class LocalMcpServer(
         runCatching { socket?.close() }
         socket = null
         sessions.clear()
+        activeClients.toList().forEach { runCatching { it.close() } }
+        activeClients.clear()
         authToken = ""
         status = "已停止"
     }
@@ -147,9 +151,11 @@ class LocalMcpServer(
                     respond(connection, 200, "OK", rpcError(id, -32602, "Unsupported MCP protocol version").toString())
                     return
                 }
-                if (sessions.size >= 16) sessions.clear()
                 val session = UUID.randomUUID().toString()
-                sessions.add(session)
+                if (!sessions.create(session)) {
+                    respond(connection, 503, "Service Unavailable", rpcError(id, -32000, "Maximum concurrent MCP sessions reached").toString())
+                    return
+                }
                 val result = JSONObject()
                     .put("protocolVersion", "2025-11-25")
                     .put("capabilities", JSONObject()
@@ -162,7 +168,7 @@ class LocalMcpServer(
                 return
             }
             val session = headers["mcp-session-id"].orEmpty()
-            if (session !in sessions) { respond(connection, 400, "Missing or invalid MCP session"); return }
+            if (!sessions.contains(session)) { respond(connection, 400, "Missing or invalid MCP session"); return }
             val protocolVersion = headers["mcp-protocol-version"]
             if (protocolVersion != null && protocolVersion != "2025-11-25") { respond(connection, 400, "Unsupported MCP protocol version"); return }
             if (methodName == "notifications/initialized" || id == null) {
@@ -253,8 +259,11 @@ class LocalMcpServer(
             .put("error", JSONObject().put("code", code).put("message", message))
 
     private fun authorized(header: String?): Boolean {
+        if (!running.get()) return false
+        val expected = authToken
+        if (expected.isBlank()) return false
         val supplied = header?.takeIf { it.startsWith("Bearer ", true) }?.substringAfter(' ') ?: return false
-        return MessageDigest.isEqual(supplied.toByteArray(), authToken.toByteArray())
+        return MessageDigest.isEqual(supplied.toByteArray(), expected.toByteArray())
     }
 
     private fun validHost(raw: String?): Boolean {
