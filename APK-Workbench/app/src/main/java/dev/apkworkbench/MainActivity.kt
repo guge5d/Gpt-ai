@@ -325,7 +325,19 @@ class MainActivity : ComponentActivity() {
                                     }
                                     val artifactSha = config?.target?.apkSha256 ?: currentArtifactSha
                                     val snapshot = artifactSha?.let { runtimeEventDatabase.getAnalysisSnapshot(it) }
-                                    val events = config?.let { runtimeEventDatabase.listEvents(it.sessionId, 20000) }.orEmpty()
+                                    val eventCount = config?.let { runtimeEventDatabase.countEvents(it.sessionId) } ?: 0L
+                                    val eventSequence: () -> Sequence<dev.apkworkbench.runtime.model.RuntimeEvent> = {
+                                        sequence {
+                                            val sessionId = config?.sessionId ?: return@sequence
+                                            var offset = 0
+                                            while (true) {
+                                                val page = runtimeEventDatabase.listEvents(sessionId, 2000, offset)
+                                                if (page.isEmpty()) break
+                                                yieldAll(page)
+                                                offset += page.size
+                                            }
+                                        }
+                                    }
                                     val extension = if (format == "md") "md" else "json"
                                     val file = File(cacheDir, "apk-workbench-" + System.currentTimeMillis() + "." + extension)
                                     if (format == "tool-results") {
@@ -334,8 +346,8 @@ class MainActivity : ComponentActivity() {
                                         val extras = if (otherContent.isBlank()) emptyList() else listOf(ExternalToolReport(otherName, otherContent))
                                         FileOutputStream(file).use { stream ->
                                             val exporter = UnifiedReportExporter()
-                                            if (format == "md") exporter.writeMarkdown(stream, session, snapshot, events, extras)
-                                            else exporter.writeJson(stream, session, snapshot, events, extras, includeRaw)
+                                            if (format == "md") exporter.writeMarkdownPaged(stream, session, snapshot, eventCount, eventSequence, extras)
+                                            else exporter.writeJsonPaged(stream, session, snapshot, eventCount, eventSequence, extras, includeRaw)
                                         }
                                     }
                                     file
