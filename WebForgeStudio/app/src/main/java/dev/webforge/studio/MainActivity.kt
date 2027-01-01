@@ -554,7 +554,7 @@ class MainActivity : ComponentActivity() {
                     .put("status", entry.status).put("durationMs", entry.durationMs)
                     .put("sourcePage", PageContextBuilder.safeUrl(entry.pageUrl))
                     .put("headers", PageContextBuilder.redact(entry.headers))
-                    .put("preview", if (includeNetworkPreviews) PageContextBuilder.redact(entry.preview) else JSONObject.NULL).put("failed", entry.failed)
+                    .put("preview", if (includeNetworkPreviews) PageContextBuilder.redactHtmlSnapshot(entry.preview) else JSONObject.NULL).put("failed", entry.failed)
             }))
             "get_console_logs" -> JSONObject().put("logs", org.json.JSONArray(consoleLines.toList().takeLast(limit).map { PageContextBuilder.redact(it) }))
             "get_archive_history" -> JSONObject()
