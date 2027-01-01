@@ -5,6 +5,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import dev.apkworkbench.runtime.engine.RuntimeCaptureSelection
+import dev.apkworkbench.runtime.importer.ApkCapabilityProfile
+import org.json.JSONArray
 import dev.apkworkbench.runtime.engine.SandboxSessionConfig
 import dev.apkworkbench.runtime.engine.SandboxSessionState
 import dev.apkworkbench.runtime.model.*
@@ -27,7 +29,7 @@ data class StoredAnalysisSnapshot(
 
 /** Dependency-free SQLite evidence store. All SQL values are parameter-bound. */
 class RuntimeEventDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "runtime_sandbox.db", null, 3) {
+    SQLiteOpenHelper(context.applicationContext, "runtime_sandbox.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE sessions (
@@ -55,6 +57,9 @@ class RuntimeEventDatabase(context: Context) :
             guest_screen_frames INTEGER NOT NULL, java_method_calls INTEGER NOT NULL,
             native_calls INTEGER NOT NULL, file_operations INTEGER NOT NULL,
             updated_at INTEGER NOT NULL)""")
+        db.execSQL("""CREATE TABLE apk_capability_profiles (
+            artifact_sha256 TEXT PRIMARY KEY NOT NULL, profile_json TEXT NOT NULL,
+            updated_at INTEGER NOT NULL)""")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -68,6 +73,9 @@ class RuntimeEventDatabase(context: Context) :
             offline_logcat_import INTEGER NOT NULL, offline_pcap_import INTEGER NOT NULL,
             guest_screen_frames INTEGER NOT NULL, java_method_calls INTEGER NOT NULL,
             native_calls INTEGER NOT NULL, file_operations INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL)""")
+        if (oldVersion < 4) db.execSQL("""CREATE TABLE IF NOT EXISTS apk_capability_profiles (
+            artifact_sha256 TEXT PRIMARY KEY NOT NULL, profile_json TEXT NOT NULL,
             updated_at INTEGER NOT NULL)""")
     }
 
@@ -94,6 +102,53 @@ class RuntimeEventDatabase(context: Context) :
             return StoredAnalysisSnapshot(c.getString(c.getColumnIndexOrThrow("artifact_sha256")),
                 c.getString(c.getColumnIndexOrThrow("display_name")), c.getString(c.getColumnIndexOrThrow("report")),
                 readArray("entries_json"), readArray("endpoints_json"), c.getLong(c.getColumnIndexOrThrow("updated_at")))
+        }
+    }
+
+    fun saveApkCapabilityProfile(artifactSha256: String, profile: ApkCapabilityProfile, now: Long = System.currentTimeMillis()) {
+        require(artifactSha256.matches(Regex("[0-9a-fA-F]{64}"))) { "Invalid SHA-256 digest" }
+        val json = JSONObject().apply {
+            put("fileSizeBytes", profile.fileSizeBytes)
+            put("minSdkVersion", profile.minSdkVersion ?: JSONObject.NULL)
+            put("targetSdkVersion", profile.targetSdkVersion ?: JSONObject.NULL)
+            put("requestedPermissions", JSONArray(profile.requestedPermissions))
+            put("activityCount", profile.activityCount)
+            put("serviceCount", profile.serviceCount)
+            put("receiverCount", profile.receiverCount)
+            put("providerCount", profile.providerCount)
+            put("dexCount", profile.dexCount)
+            put("nativeLibraries", JSONArray(profile.nativeLibraries))
+        }
+        val values = ContentValues().apply {
+            put("artifact_sha256", artifactSha256.lowercase())
+            put("profile_json", json.toString())
+            put("updated_at", now)
+        }
+        writableDatabase.insertWithOnConflict("apk_capability_profiles", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun getApkCapabilityProfile(artifactSha256: String): ApkCapabilityProfile? {
+        require(artifactSha256.matches(Regex("[0-9a-fA-F]{64}"))) { "Invalid SHA-256 digest" }
+        readableDatabase.query("apk_capability_profiles", arrayOf("profile_json"), "artifact_sha256 = ?",
+            arrayOf(artifactSha256.lowercase()), null, null, null, "1").use { c ->
+            if (!c.moveToFirst()) return null
+            val json = JSONObject(c.getString(0))
+            fun strings(key: String): List<String> {
+                val array = json.optJSONArray(key) ?: JSONArray()
+                return List(array.length()) { index -> array.optString(index) }
+            }
+            return ApkCapabilityProfile(
+                fileSizeBytes = json.optLong("fileSizeBytes"),
+                minSdkVersion = if (json.isNull("minSdkVersion")) null else json.optInt("minSdkVersion"),
+                targetSdkVersion = if (json.isNull("targetSdkVersion")) null else json.optInt("targetSdkVersion"),
+                requestedPermissions = strings("requestedPermissions"),
+                activityCount = json.optInt("activityCount"),
+                serviceCount = json.optInt("serviceCount"),
+                receiverCount = json.optInt("receiverCount"),
+                providerCount = json.optInt("providerCount"),
+                dexCount = json.optInt("dexCount"),
+                nativeLibraries = strings("nativeLibraries")
+            )
         }
     }
 
@@ -222,6 +277,7 @@ class RuntimeEventDatabase(context: Context) :
         writableDatabase.beginTransaction()
         try {
             writableDatabase.delete("events", "session_id = ?", arrayOf(sessionId))
+            writableDatabase.delete("capture_selections", "session_id = ?", arrayOf(sessionId))
             writableDatabase.delete("sessions", "session_id = ?", arrayOf(sessionId))
             writableDatabase.setTransactionSuccessful()
         } finally { writableDatabase.endTransaction() }
