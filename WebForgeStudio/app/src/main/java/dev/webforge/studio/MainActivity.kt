@@ -462,6 +462,7 @@ class MainActivity : ComponentActivity() {
     private fun currentPageContext(): JSONObject = PageContextBuilder.build(capturePageContextInput())
 
     private fun readMcpToolOnMain(name: String, arguments: JSONObject): JSONObject {
+        if (activityTearingDown) return JSONObject().put("error", "WebForge Activity is shutting down")
         if (Looper.myLooper() == Looper.getMainLooper()) return readMcpTool(name, arguments)
         val latch = java.util.concurrent.CountDownLatch(1)
         val result = java.util.concurrent.atomic.AtomicReference<Any?>()
