@@ -75,13 +75,13 @@ object PageContextBuilder {
         network.takeLast(50).forEach { entry ->
             networkJson.put(JSONObject()
                 .put("type", entry.kind)
-                .put("url", safeUrl(entry.url))
+                .put("url", safeUrl(entry.url).take(2000))
                 .put("status", entry.status)
                 .put("durationMs", entry.durationMs)
                 .put("headers", redact(entry.headers).take(500))
                 .put("preview", if (includeNetworkPreviews) redactHtmlSnapshot(entry.preview).take(900) else JSONObject.NULL)
                 .put("failed", entry.failed)
-                .put("sourcePage", safeUrl(entry.pageUrl)))
+                .put("sourcePage", safeUrl(entry.pageUrl).take(1200)))
         }
         val consoleJson = JSONArray()
         console.takeLast(50).forEach { consoleJson.put(redact(it).take(4000)) }
@@ -101,7 +101,7 @@ object PageContextBuilder {
             .put("schemaVersion", "webforge.page-context.v1")
             .put("capturedAt", System.currentTimeMillis())
             .put("page", JSONObject()
-                .put("url", safeUrl(url))
+                .put("url", safeUrl(url).take(1200))
                 .put("title", redact(title).take(300))
                 .put("origin", origin ?: JSONObject.NULL)
                 .put("htmlSnapshot", safeHtmlSnapshot)
