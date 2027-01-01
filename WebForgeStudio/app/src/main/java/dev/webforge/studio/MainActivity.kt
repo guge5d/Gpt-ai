@@ -1476,7 +1476,7 @@ class MainActivity : ComponentActivity() {
         val clearSnapshotCache = { runCatching { view.evaluateJavascript("window.__wfSnapshotPayloads&&delete window.__wfSnapshotPayloads['$snapshotId']", null) } }
         val serializer = """
             (function(){
-              const maxChars=\${boundedChars};
+              const maxChars=${boundedChars};
               const chunks=[];
               let size=0;
               let truncated=false;
@@ -1579,7 +1579,7 @@ class MainActivity : ComponentActivity() {
                         val script = "(function(){const p=window.__wfSnapshotPayloads&&window.__wfSnapshotPayloads['$snapshotId'];return p&&typeof p.html==='string'?p.html.slice($offset,$end):null})()"
                         runCatching {
                             view.evaluateJavascript(script) { chunkRaw ->
-                                if (view !== activeWebView() || view.url != requestedUrl) { complete(); return@evaluateJavascript }
+                                if (view !== activeWebView() || view.url != requestedUrl) { clearSnapshotCache(); complete(); return@evaluateJavascript }
                                 runCatching {
                                     val chunk = JSONTokener(chunkRaw ?: "null").nextValue() as? String
                                         ?: error("页面快照分块读取失败")
@@ -1592,7 +1592,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }.onFailure {
-                            runCatching { view.evaluateJavascript("window.__wfSnapshotPayload=null", null) }
+                            clearSnapshotCache()
                             complete()
                         }
                     }
