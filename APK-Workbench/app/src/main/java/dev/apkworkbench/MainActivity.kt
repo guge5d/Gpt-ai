@@ -184,6 +184,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(selectedPage, activeSandboxConfig?.sessionId, usageEvents.size, pcapImportStatus, logcatImportStatus) {
             if (selectedPage == "report_mcp") {
                 val loaded = withContext(Dispatchers.IO) {
+                    sandboxSessions = runtimeEventDatabase.listSessions()
                     val config = activeSandboxConfig
                     val total = config?.let { runtimeEventDatabase.countEvents(it.sessionId) } ?: 0L
                     val preview = config?.let { runtimeEventDatabase.listEvents(it.sessionId, 2000) }.orEmpty()
