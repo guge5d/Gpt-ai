@@ -61,9 +61,10 @@ object PageContextBuilder {
         archiveHistory: List<String>,
         includeNetworkPreviews: Boolean = false,
         htmlCharacters: Int = html.length,
-        htmlTruncated: Boolean = html.length > 2_097_152
+        htmlTruncated: Boolean = html.length > PageSnapshotBounds.MAX_HTML_CHARS
     ): JSONObject {
-        val boundedHtml = html.take(2_097_152)
+        val boundedSnapshot = PageSnapshotBounds.bound(html)
+        val boundedHtml = boundedSnapshot.text
         val capability = PageCapabilityAnalyzer.analyze(boundedHtml, url)
         val origin = SiteOrigin.fromUrl(url)
         val networkJson = JSONArray()
@@ -101,7 +102,7 @@ object PageContextBuilder {
                 .put("htmlCharactersMeaning", "captured serialized characters; original document size is not measured")
                 .put("htmlSnapshotAvailable", boundedHtml.isNotBlank())
                 .put("htmlCharacters", htmlCharacters)
-                .put("htmlTruncated", htmlTruncated || htmlCharacters > boundedHtml.length))
+                .put("htmlTruncated", htmlTruncated || boundedSnapshot.truncated || htmlCharacters > boundedHtml.length))
             .put("sitePolicy", JSONObject()
                 .put("origin", origin ?: JSONObject.NULL)
                 .put("javascriptEnabled", policy.javaScriptEnabled)
