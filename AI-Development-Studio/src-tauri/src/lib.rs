@@ -249,8 +249,6 @@ fn list_project_files(state: State<'_, WorkspaceState>) -> Result<ProjectTree, S
 #[tauri::command]
 fn read_project_file(relative_path: String, state: State<'_, WorkspaceState>) -> Result<ProjectFile, String> {
     let root = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
-    let active_project_id = state.project_id.lock().map_err(|_| "项目身份锁不可用".to_string())?.clone().ok_or_else(|| "项目身份不可用".to_string())?;
-    if active_project_id != expected_project_id || state.revision.load(Ordering::Relaxed) != expected_revision { return Err("项目或项目版本已变化，请重新导出上下文并生成请求".into()); }
     let relative = safe_relative_path(&relative_path)?;
     let target = root.join(relative).canonicalize().map_err(|e| format!("无法打开文件：{e}"))?;
     if !target.starts_with(&root) || is_protected(target.strip_prefix(&root).unwrap_or(Path::new(""))) {
@@ -269,6 +267,8 @@ fn propose_file_write(relative_path: String, expected_action: String, expected_h
     if content.len() as u64 > MAX_FILE_BYTES { return Err("提议内容超过 2 MB 限制".into()); }
     if reason.trim().is_empty() || reason.len() > 500 { return Err("变更原因必须为 1 至 500 个字符".into()); }
     let root = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
+    let active_project_id = state.project_id.lock().map_err(|_| "项目身份锁不可用".to_string())?.clone().ok_or_else(|| "项目身份不可用".to_string())?;
+    if active_project_id != expected_project_id || state.revision.load(Ordering::Relaxed) != expected_revision { return Err("项目或项目版本已变化，请重新导出上下文并生成请求".into()); }
     let relative = safe_relative_path(&relative_path)?;
     let target = root.join(&relative);
     ensure_parent_inside(&root, &target)?;
