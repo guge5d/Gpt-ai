@@ -20,9 +20,12 @@ object PageContextBuilder {
         archiveStatus: String,
         archiveProgress: String,
         archiveTasks: List<String>,
-        archiveHistory: List<String>
+        archiveHistory: List<String>,
+        includeNetworkPreviews: Boolean = false,
+        htmlCharacters: Int = html.length,
+        htmlTruncated: Boolean = html.length > 2_097_152
     ): JSONObject {
-        val boundedHtml = html.take(262_144)
+        val boundedHtml = html.take(2_097_152)
         val capability = PageCapabilityAnalyzer.analyze(boundedHtml, url)
         val origin = SiteOrigin.fromUrl(url)
         val networkJson = JSONArray()
@@ -33,7 +36,7 @@ object PageContextBuilder {
                 .put("status", entry.status)
                 .put("durationMs", entry.durationMs)
                 .put("headers", redact(entry.headers).take(500))
-                .put("preview", redact(entry.preview).take(900))
+                .put("preview", if (includeNetworkPreviews) redact(entry.preview).take(900) else JSONObject.NULL)
                 .put("failed", entry.failed)
                 .put("sourcePage", safeUrl(entry.pageUrl)))
         }
@@ -55,8 +58,8 @@ object PageContextBuilder {
                 .put("title", redact(title).take(300))
                 .put("origin", origin ?: JSONObject.NULL)
                 .put("htmlSnapshot", redactHtml(boundedHtml))
-                .put("htmlCharacters", html.length)
-                .put("htmlTruncated", html.length > boundedHtml.length))
+                .put("htmlCharacters", htmlCharacters)
+                .put("htmlTruncated", htmlTruncated || htmlCharacters > boundedHtml.length))
             .put("sitePolicy", JSONObject()
                 .put("origin", origin ?: JSONObject.NULL)
                 .put("javascriptEnabled", policy.javaScriptEnabled)
@@ -105,7 +108,7 @@ object PageContextBuilder {
             match.groupValues[1] + "[REDACTED]" + match.groupValues[2]
         }
         safe = Regex("""(?is)<input\b[^>]*type\s*=\s*['"]password['"][^>]*>""").replace(safe, "[PASSWORD INPUT REDACTED]")
-        return redact(safe).take(262_144)
+        return redact(safe).take(2_097_152)
     }
 
     fun redact(value: String): String {
