@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
     private var aiToolRequests by mutableStateOf<List<AiToolRequest>>(emptyList())
     private var aiBatchRunning by mutableStateOf(false)
     private var aiBatchProgress by mutableStateOf("")
-    private var activityTearingDown = false
+    @Volatile private var activityTearingDown = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
