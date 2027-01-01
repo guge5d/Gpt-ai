@@ -1,0 +1,70 @@
+import { useState } from 'react';
+import { Activity, Bot, Braces, ChevronDown, Code2, Command, FileCode2, FolderOpen, GitBranch, LockKeyhole, MessageSquareText, Plus, Search, ShieldCheck, Sparkles, Terminal, Workflow } from 'lucide-react';
+
+type Mode = 'API 自动' | '人工中转' | '纯手动';
+const languages = ['HTML', 'CSS', 'JavaScript', 'PHP', 'C++', 'C#', 'Rust', 'Java', 'Lua'];
+const sample = [
+  '// AI Development Studio · workspace preview',
+  '// The editor will be connected to the local project host.',
+  '',
+  'type WritePolicy = "original" | "workspace-copy" | "patch-only";',
+  '',
+  'interface ApprovalRequest {',
+  '  id: string;',
+  '  operation: "create" | "update" | "delete" | "command";',
+  '  path?: string;',
+  '  risk: "low" | "medium" | "high";',
+  '  approved: boolean;',
+  '}',
+  '',
+  'const policy: WritePolicy = "patch-only";',
+  '',
+  'export function canApply(request: ApprovalRequest): boolean {',
+  '  return request.approved && request.risk !== "high";',
+  '}',
+].join('\n');
+
+export default function App() {
+  const [mode, setMode] = useState<Mode>('人工中转');
+  const [language, setLanguage] = useState('JavaScript');
+  const [prompt, setPrompt] = useState('请先理解当前项目结构，提出实现计划。未经审批不要写入文件或执行命令。');
+  const [payload, setPayload] = useState('');
+  const [showLanguages, setShowLanguages] = useState(false);
+  const [showApproval, setShowApproval] = useState(true);
+  return <main className="shell">
+    <aside className="sidebar">
+      <div className="brand"><div className="brand-icon"><Braces size={19}/></div><div><b>DEV STUDIO</b><small>AI DEVELOPMENT WORKSPACE</small></div></div>
+      <button className="project"><FolderOpen size={16}/><span><b>My Workspace</b><small>未连接项目</small></span><ChevronDown size={14}/></button>
+      <div className="nav-caption">WORKSPACE</div>
+      <button className="nav active"><Code2/>代码工作区</button><button className="nav"><Bot/>AI 工作台</button><button className="nav"><Workflow/>任务与执行流</button><button className="nav"><ShieldCheck/>审批中心 <i>2</i></button>
+      <div className="nav-caption">DEVELOPMENT</div>
+      <button className="nav"><Terminal/>终端与构建</button><button className="nav"><GitBranch/>Git 变更</button><button className="nav"><Activity/>运行与诊断</button>
+      <div className="nav-caption">INTEGRATIONS</div>
+      <button className="nav"><Command/>MCP 工具注册</button><button className="nav"><LockKeyhole/>权限与安全策略</button>
+      <div className="sidebar-bottom"><div className="connection"><span/>本地工作站待连接</div><div className="profile"><div className="avatar">AI</div><div><b>Developer</b><small>安全模式已启用</small></div></div></div>
+    </aside>
+    <section className="main">
+      <header className="topbar"><div>Workspace <span>/</span> <b>Untitled Project</b><em><GitBranch size={12}/> main</em></div><div className="top-right"><label><ShieldCheck size={14}/>审批保护开启</label><button><Search size={17}/></button><div className="avatar">G</div></div></header>
+      <div className="content">
+        <section className="hero"><div><div className="eyebrow"><Sparkles size={13}/> AI-NATIVE DEVELOPMENT ENVIRONMENT</div><h1>Build with intelligence<span>.</span></h1><p>让 AI 理解工程，让工作站守住边界。每一次修改都可审查、可追踪、可回滚。</p></div><button className="primary"><Plus size={16}/>打开项目</button></section>
+        <section className="stats"><article><small>SUPPORTED LANGUAGES</small><b>09</b><label>语言专属工具链策略</label></article><article><small>AI EXECUTION MODES</small><b>03</b><label>API · 人工中转 · 手动</label></article><article><small>WRITE POLICY</small><b className="medium">审批优先</b><label>默认不直接改动原项目</label></article><article><small>MCP STATUS</small><b className="medium muted">未连接</b><label>等待注册工具服务</label></article></section>
+        <section className="work-grid">
+          <article className="panel editor"><div className="panel-head"><div><FileCode2 size={16}/>编辑器 <span className="file-tag">playground.ts</span></div><div className="head-actions"><button onClick={()=>setShowLanguages(!showLanguages)}>{language}<ChevronDown size={13}/></button><button><Search size={15}/></button></div></div>
+            {showLanguages&&<div className="language-menu">{languages.map(item=><button key={item} onClick={()=>{setLanguage(item);setShowLanguages(false)}}>{item}</button>)}</div>}
+            <div className="code"><div className="numbers">{sample.split('\n').map((_,i)=><span key={i}>{i+1}</span>)}</div><pre>{sample}</pre></div><div className="editor-foot"><span>◉ 预览内容 · 尚未绑定真实项目</span><span>UTF-8　 Spaces: 2　 {language}</span></div>
+          </article>
+          <article className="panel assistant"><div className="panel-head"><div><Bot size={17}/>AI 工作台</div><small>PREVIEW</small></div>
+            <div className="mode-tabs">{(['API 自动','人工中转','纯手动'] as Mode[]).map(item=><button key={item} className={mode===item?'chosen':''} onClick={()=>setMode(item)}>{item}</button>)}</div>
+            <div className="ai-intro"><div className="ai-icon"><Sparkles size={18}/></div><div><b>{mode}模式</b><p>{mode==='人工中转'?'由你把提示词交给外部 AI，再将工具请求带回工作站。':mode==='API 自动'?'连接模型 API，由工作站编排任务并执行审批流程。':'使用编辑器、终端和项目工具手动完成开发。'}</p></div></div>
+            <label className="field-label">给 AI 的任务指令</label><textarea rows={4} value={prompt} onChange={e=>setPrompt(e.target.value)}/>
+            <div className="actions"><button className="secondary" onClick={()=>navigator.clipboard?.writeText(prompt)}><MessageSquareText size={14}/>复制提示词</button><button className="primary small" onClick={()=>setPrompt(prompt+'\n\n请输出符合工作站工具协议的 JSON 请求，不要直接输出 shell 脚本。')}><Sparkles size={14}/>生成工具请求规范</button></div>
+            <div className="request-box"><div className="request-head"><b>AI TOOL REQUEST</b><span>● 等待粘贴</span></div><textarea rows={4} placeholder="将外部 AI 返回的 JSON 工具请求粘贴到这里……" value={payload} onChange={e=>setPayload(e.target.value)}/><div className="request-foot"><span>JSON Schema · 路径检查 · 权限检查</span><button disabled={!payload.trim()}>解析请求 →</button></div></div>
+          </article>
+        </section>
+        {showApproval&&<section className="approval panel"><div className="approval-icon"><ShieldCheck size={18}/></div><div><b>写入审批保护已就绪</b><p>AI 请求不会直接修改项目。工作站将在执行前展示文件 Diff、目标路径、风险等级与影响范围。</p></div><div className="policy"><small>默认策略</small><b>仅生成 Patch</b></div><button className="close" onClick={()=>setShowApproval(false)}>×</button></section>}
+        <section className="bottom-grid"><article className="panel"><div className="panel-head"><div><Workflow size={16}/>最近任务</div><button className="link">查看全部 →</button></div><div className="empty"><Activity size={20}/><b>还没有执行记录</b><span>连接项目后，AI 任务、审批和构建记录会显示在这里。</span></div></article><article className="panel"><div className="panel-head"><div><LockKeyhole size={16}/>安全检查</div><small className="safe">保护已开启</small></div><div className="checks">{['工具白名单与 Schema 校验','路径穿越与敏感文件防护','Diff 审批、快照与回滚'].map(x=><div key={x}><ShieldCheck size={14}/>{x}<b>已规划</b></div>)}</div></article></section>
+        <footer>AI DEVELOPMENT STUDIO　·　FOUNDATION 0.1　·　LOCAL-FIRST, APPROVAL-FIRST</footer>
+      </div>
+    </section>
+  </main>;
+}
