@@ -46,7 +46,7 @@ Prompts:
 
 ## 传输与安全边界
 
-- 实现 MCP JSON-RPC 初始化、会话 ID、`tools/list`、`tools/call`、`resources/list/read`、`prompts/list/get`、`ping` 和会话 DELETE。
+- 实现 MCP JSON-RPC 初始化、会话 ID、`tools/list`、`tools/call`、`resources/list/read`、`prompts/list/get`、`ping` 和会话 DELETE。 协议版本声明为 `2025-11-25`，客户端后续请求若带 `MCP-Protocol-Version` 必须匹配。
 - 使用 POST JSON 请求并以 `application/json` 响应；当前未实现独立 GET SSE 订阅流。
 - 每次启动生成新的 256-bit 随机 Bearer Token；比较令牌时使用常量时间比较。
 - 校验 HTTP Host 与 Origin，只接受 localhost / loopback；不绑定 `0.0.0.0`，不对局域网或公网开放。
