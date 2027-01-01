@@ -8,7 +8,7 @@ import org.json.JSONObject
  * non-HTML payload alone exceeds the limit.
  */
 internal object PageContextJsonBounds {
-    const val MAX_JSON_CHARS = 1_900_000
+    const val MAX_JSON_CHARS = 1_800_000
 
     fun fit(
         context: JSONObject,
