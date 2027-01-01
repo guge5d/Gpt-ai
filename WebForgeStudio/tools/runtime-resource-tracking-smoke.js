@@ -46,6 +46,7 @@ const fakeWindow = {
 const context = {
   window: fakeWindow,
   document: fakeDocument,
+  location: { href: 'https://site.example/app/' },
   performance: { now: () => 10, getEntriesByType: () => [{ name: 'https://cdn.example/initial.css' }] },
   PerformanceObserver: FakePerformanceObserver,
   MutationObserver: FakeMutationObserver,
@@ -62,6 +63,7 @@ const context = {
 };
 vm.runInNewContext(script, context);
 assert(events.some(e => e.url === 'https://cdn.example/initial.css'), 'initial Performance entries should be discovered');
+assert(events.some(e => e.url === 'https://cdn.example/initial.css' && e.page === 'https://site.example/app/'), 'discovery events should retain their originating page URL');
 
 performanceCallback({ getEntries: () => [{ name: 'https://cdn.example/later.js' }] });
 assert(events.some(e => e.url === 'https://cdn.example/later.js'), 'PerformanceObserver should discover later resources');
