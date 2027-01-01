@@ -31,6 +31,8 @@ class LocalMcpServer(
         private set
     @Volatile var status: String = "已停止"
         private set
+    @Volatile var boundPort: Int = port
+        private set
 
     private val running = AtomicBoolean(false)
     private val sessions = McpSessionRegistry(maxSessions = 16)
@@ -46,6 +48,7 @@ class LocalMcpServer(
         return try {
             val server = ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"))
             socket = server
+            boundPort = server.localPort
             running.set(true)
             status = "运行中 · 127.0.0.1:$port/mcp"
             serverThread = Thread({
@@ -58,7 +61,7 @@ class LocalMcpServer(
                         } else {
                             activeClients.add(client)
                             Thread({
-                                try { handle(client) } finally { activeClients.remove(client); clientSlots.release() }
+                                try { runCatching { handle(client) } } finally { activeClients.remove(client); clientSlots.release() }
                             }, "WebForge-MCP-Client").apply { isDaemon = true; start() }
                         }
                     } catch (_: Exception) {
@@ -170,7 +173,7 @@ class LocalMcpServer(
             val session = headers["mcp-session-id"].orEmpty()
             if (!sessions.contains(session)) { respond(connection, 400, "Missing or invalid MCP session"); return }
             val protocolVersion = headers["mcp-protocol-version"]
-            if (protocolVersion != null && protocolVersion != "2025-11-25") { respond(connection, 400, "Unsupported MCP protocol version"); return }
+            if (protocolVersion != "2025-11-25") { respond(connection, 400, "Missing or unsupported MCP protocol version"); return }
             if (methodName == "notifications/initialized" || id == null) {
                 respond(connection, 202, "Accepted", "", mapOf("MCP-Session-Id" to session))
                 return
