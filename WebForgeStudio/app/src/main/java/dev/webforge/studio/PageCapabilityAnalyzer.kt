@@ -43,7 +43,7 @@ data class PageCapabilityReport(
         .put("reviewLevel", when {
             !snapshotAvailable -> "无快照，无法判断"
             usesEvalLikeCode || requestsSensitivePermissions || thirdPartyHosts.size >= 5 || inlineEventHandlers >= 10 -> "重点检查"
-            inlineScripts + externalScripts + frames + forms + usesWorkerApis.toInt() > 0 -> "存在可执行或交互能力"
+            (inlineScripts + externalScripts + frames + forms > 0 || usesWorkerApis) -> "存在可执行或交互能力"
             else -> "静态快照未发现明显高风险能力信号"
         })
         .put("inlineScripts", inlineScripts)
@@ -155,4 +155,3 @@ data class PageCapabilityReport(
     }
 }
 
-private fun Boolean.toInt(): Int = if (this) 1 else 0
