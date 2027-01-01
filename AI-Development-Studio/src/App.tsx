@@ -5,7 +5,7 @@ import Editor from '@monaco-editor/react';
 import { Activity, Bot, Braces, ChevronDown, Code2, Command, FileCode2, FolderOpen, GitBranch, LockKeyhole, MessageSquareText, Plus, Search, ShieldCheck, Sparkles, Terminal, Workflow } from 'lucide-react';
 
 type Mode = 'API 自动' | '人工中转' | '纯手动';
-type HostStatus = { host: string; version: string; projectAttached: boolean; filesystemReady: boolean; executionReady: boolean };
+type HostStatus = { host: string; version: string; projectAttached: boolean; filesystemReady: boolean; fileWriteReady: boolean; processExecutionReady: boolean };
 type ProjectEntry = { path: string; name: string; kind: 'file' | 'directory' };
 type ProjectSummary = { name: string };
 type ProjectTree = { entries: ProjectEntry[]; truncated: boolean };
@@ -79,7 +79,7 @@ export default function App() {
       <button className="nav"><Terminal/>终端与构建</button><button className="nav"><GitBranch/>Git 变更</button><button className="nav"><Activity/>运行与诊断</button>
       <div className="nav-caption">INTEGRATIONS</div>
       <button className="nav"><Command/>MCP 工具注册</button><button className="nav"><LockKeyhole/>权限与安全策略</button>
-      <div className="sidebar-bottom"><div className="connection"><span/>{hostStatus?.projectAttached ? '项目已打开 · 只读访问' : hostStatus ? '桌面宿主已连接 · 等待项目' : '本地工作站待连接'}</div><div className="profile"><div className="avatar">AI</div><div><b>Developer</b><small>安全模式已启用</small></div></div></div>
+      <div className="sidebar-bottom"><div className="connection"><span/>{hostStatus?.projectAttached ? '项目已打开 · 审批保护读写' : hostStatus ? '桌面宿主已连接 · 等待项目' : '本地工作站待连接'}</div><div className="profile"><div className="avatar">AI</div><div><b>Developer</b><small>安全模式已启用</small></div></div></div>
     </aside>
     <section className="main">
       <header className="topbar"><div>Workspace <span>/</span> <b>{projectName}</b><em><GitBranch size={12}/> main</em></div><div className="top-right"><label><ShieldCheck size={14}/>审批保护开启</label><button><Search size={17}/></button><div className="avatar">G</div></div></header>
