@@ -48,7 +48,9 @@ class LocalMcpServerTest {
         Socket("127.0.0.1", server.boundPort).use { socket ->
             val headers = buildString {
                 append("POST /mcp HTTP/1.1\r\n")
-                append("Host: 127.0.0.1:${server.boundPort}\r\n")
+                if (extraHeaders.lineSequence().none { it.substringBefore(':').equals("Host", true) }) {
+                    append("Host: 127.0.0.1:${server.boundPort}\r\n")
+                }
                 append("Authorization: Bearer ${server.authToken}\r\n")
                 append("Content-Type: application/json\r\n")
                 append("Accept: application/json, text/event-stream\r\n")
