@@ -21,6 +21,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.PermissionRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -115,6 +116,19 @@ class MainActivity : ComponentActivity() {
     private var pendingMhtmlFile: File? = null
     private var pendingHtmlSnapshot: String? = null
     private var pendingSingleFileHtml: String? = null
+    private var pendingPageJson: String? = null
+    private lateinit var exportPageJsonLauncher: ActivityResultLauncher<String>
+    private lateinit var sitePolicyStore: SitePolicyStore
+    private lateinit var mcpServer: LocalMcpServer
+    private val webViewOrigins = ConcurrentHashMap<WebView, String>()
+    private var sitePolicy by mutableStateOf(SitePolicy())
+    private var currentSiteOrigin by mutableStateOf("")
+    private var mcpServerStatus by mutableStateOf("已停止")
+    private var mcpServerRunning by mutableStateOf(false)
+    private var aiToolInput by mutableStateOf("")
+    private var aiToolOutput by mutableStateOf("")
+    private var aiToolError by mutableStateOf("")
+    private var aiToolRequests by mutableStateOf<List<AiToolRequest>>(emptyList())
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -152,6 +166,17 @@ class MainActivity : ComponentActivity() {
                 android.widget.Toast.makeText(this, "HTML 导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show()
             }
         }
+        exportPageJsonLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { destination ->
+            val json = pendingPageJson
+            pendingPageJson = null
+            if (destination == null) return@registerForActivityResult
+            runCatching {
+                if (json.isNullOrBlank()) throw IOException("页面 JSON 尚未生成")
+                contentResolver.openOutputStream(destination)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                    ?: throw IOException("无法打开目标文件")
+            }.onSuccess { android.widget.Toast.makeText(this, "页面 JSON 已导出", android.widget.Toast.LENGTH_LONG).show() }
+                .onFailure { android.widget.Toast.makeText(this, "JSON 导出失败：${it.message}", android.widget.Toast.LENGTH_LONG).show() }
+        }
         exportSingleFileLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { destination ->
             val html = pendingSingleFileHtml
             pendingSingleFileHtml = null
@@ -184,6 +209,8 @@ class MainActivity : ComponentActivity() {
             source.delete()
         }
         taskStore = ArchiveTaskStore(this)
+        sitePolicyStore = SitePolicyStore(this)
+        mcpServer = LocalMcpServer(McpSnapshotProvider { name, args -> readMcpToolOnMain(name, args) })
         val interrupted = taskStore.recoverInterrupted()
         refreshTaskLines()
         if (interrupted > 0) archiveProgress = "$interrupted 个未完成任务已标记为中断，可从任务记录重试"
@@ -197,6 +224,8 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
+            settings.safeBrowsingEnabled = true
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.javaScriptCanOpenWindowsAutomatically = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
@@ -217,7 +246,9 @@ class MainActivity : ComponentActivity() {
                 }
                 override fun onReceivedTitle(view: WebView?, title: String?) { if (view === browser) pageTitle = title ?: "Untitled" }
                 override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean =
-                    createPopupWindow(isUserGesture, resultMsg)
+                    createPopupWindow(isUserGesture, resultMsg, view)
+                override fun onPermissionRequest(request: PermissionRequest?) { request?.deny() }
+                override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) { callback?.invoke(origin, false, false) }
                 override fun onCloseWindow(window: WebView?) {
                     window?.let(::closePopupWindow)
                 }
@@ -225,14 +256,17 @@ class MainActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
+                    if (request.isForMainFrame) applySitePolicy(view, uri.toString())
                     return handleExternalNavigation(uri, view)
                 }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     if (routeGoogleOAuthFromPageStart(view, url)) return
+                    applySitePolicy(view, url)
                     if (view === browser) pageUrl = url ?: pageUrl
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (view === browser) pageUrl = url ?: pageUrl
+                    if (view != null) applyCssPolicy(view, sitePolicyStore.get(url ?: view.url).cssEnabled)
                     if (panel == "Network" || panel == "Elements") installPageInstrumentation(view)
                     if (queuedTaskId != null && view === browser) {
                         val queuedId = queuedTaskId
@@ -249,6 +283,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                    if (view != null && request != null && shouldBlockThirdParty(view, request)) return blockedResourceResponse()
                     if (captureNativeRequests) request?.let {
                         val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
                             .take(12).joinToString(",")
@@ -266,6 +301,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent { WebForgeApp() }
+        applySitePolicy(browser, pageUrl)
         browser.loadUrl(pageUrl)
     }
 
@@ -1019,6 +1055,7 @@ class MainActivity : ComponentActivity() {
         activeTaskId = null
         queuedTaskId = null
         archiveTaskControl?.cancel()
+        if (::mcpServer.isInitialized) mcpServer.stop()
         while (popupWindows.isNotEmpty()) closePopupWindow(popupWindows.last())
         if (::browser.isInitialized) { browser.stopLoading(); browser.webChromeClient = null; browser.webViewClient = WebViewClient(); browser.destroy() }
         previewWebView?.let { it.stopLoading(); it.destroy() }
@@ -1032,13 +1069,16 @@ class MainActivity : ComponentActivity() {
     private fun activeWebView(): WebView? =
         popupWindows.lastOrNull() ?: if (offlinePreviewUrl != null) previewWebView else if (::browser.isInitialized) browser else null
 
-    private fun createPopupWindow(isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
+    private fun createPopupWindow(isUserGesture: Boolean, resultMsg: android.os.Message?, sourceView: WebView?): Boolean {
+        if (!isUserGesture || sourceView == null || !sitePolicyStore.get(sourceView.url).popupsEnabled) return false
         if (popupWindows.size >= 4) return false
         val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
         val popup = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
+            settings.safeBrowsingEnabled = true
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.javaScriptCanOpenWindowsAutomatically = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
@@ -1056,17 +1096,21 @@ class MainActivity : ComponentActivity() {
         popup.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
+                if (request.isForMainFrame) applySitePolicy(view, uri.toString())
                 return handleExternalNavigation(uri, view)
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 if (routeGoogleOAuthFromPageStart(view, url)) return
+                applySitePolicy(view, url)
                 if (popupWindows.lastOrNull() === view) popupUrl = url.orEmpty()
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (popupWindows.lastOrNull() === view) popupUrl = url ?: popupUrl
+                if (view != null) applyCssPolicy(view, sitePolicyStore.get(url ?: view.url).cssEnabled)
                 if (panel == "Network" || panel == "Elements") installPageInstrumentation(view)
             }
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                if (view != null && request != null && shouldBlockThirdParty(view, request)) return blockedResourceResponse()
                 if (captureNativeRequests) request?.let {
                     val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
                         .take(12).joinToString(",")
@@ -1084,7 +1128,9 @@ class MainActivity : ComponentActivity() {
         }
         popup.webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean =
-                createPopupWindow(isUserGesture, resultMsg)
+                createPopupWindow(isUserGesture, resultMsg, view)
+            override fun onPermissionRequest(request: PermissionRequest?) { request?.deny() }
+            override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) { callback?.invoke(origin, false, false) }
             override fun onCloseWindow(window: WebView?) {
                 window?.let(::closePopupWindow)
             }
