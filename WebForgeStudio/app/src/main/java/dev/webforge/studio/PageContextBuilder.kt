@@ -86,8 +86,8 @@ object PageContextBuilder {
         nativeRequests.takeLast(50).forEach { nativeJson.put(redact(it).take(2000)) }
         val selectedJson = JSONArray()
         selectedElement.take(10).forEach { selectedJson.put(redactHtmlSnapshot(it).take(2000)) }
-        val taskJson = JSONArray(archiveTasks.take(25).map { redact(it).take(1200) })
-        val historyJson = JSONArray(archiveHistory.take(25).map { redact(it).take(1200) })
+        val taskJson = JSONArray(archiveTasks.takeLast(25).map { redact(it).take(1200) })
+        val historyJson = JSONArray(archiveHistory.takeLast(25).map { redact(it).take(1200) })
         val warnings = JSONArray()
             .put("此 JSON 是有界诊断快照，不是浏览器完整内存/网络状态。")
             .put("不会主动读取 Cookie、Authorization 值、localStorage 或 sessionStorage；密码输入值与 textarea 内容会遮蔽，其他页面可见文本仍需人工复核。")
