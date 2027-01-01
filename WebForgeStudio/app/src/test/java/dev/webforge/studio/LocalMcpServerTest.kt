@@ -202,6 +202,16 @@ class LocalMcpServerTest {
                 server, initializeRequest(2), "Origin: https://attacker.example\r\n"
             )
             assertEquals(403, invalidOrigin.status)
+
+            val wrongPortHost = postWithExtraHeaders(
+                server, initializeRequest(3), "Host: 127.0.0.1:1\r\n"
+            )
+            assertEquals(403, wrongPortHost.status)
+
+            val wrongPortOrigin = postWithExtraHeaders(
+                server, initializeRequest(4), "Origin: http://localhost:1\r\n"
+            )
+            assertEquals(403, wrongPortOrigin.status)
         } finally {
             server.stop()
         }
