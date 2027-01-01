@@ -136,6 +136,7 @@ class WebArchiveCollector(private val context: Context) {
         val queue = java.util.ArrayDeque<PendingAsset>()
         val enqueued = mutableSetOf<String>()
         var totalBytes = 0L
+        var savedCount = 0
         val cookieManager = CookieManager.getInstance()
         val userAgent = System.getProperty("http.agent") ?: "WebForgeStudio/0.2"
 
@@ -191,6 +192,7 @@ class WebArchiveCollector(private val context: Context) {
                     if (!target.exists()) target.writeBytes(bytes)
                     val note = if (finalUrl != url) "redirected" else null
                     records[url] = AssetRecord(url, localPath, mime, hash, bytes.size.toLong(), "saved", note, finalUrl, references[url].orEmpty().toList())
+                    savedCount++
 
                     when {
                         mime?.contains("css") == true || extension == ".css" -> {
@@ -215,7 +217,7 @@ class WebArchiveCollector(private val context: Context) {
             }
             onProgress(Progress(
                 processed = records.size,
-                saved = records.values.count { it.status == "saved" },
+                saved = savedCount,
                 totalBytes = totalBytes,
                 pending = queue.size,
                 currentUrl = url
@@ -274,7 +276,7 @@ class WebArchiveCollector(private val context: Context) {
         control.awaitIfPaused()
         val manifestRecords = records.values.map { record ->
             val storedFile = record.localPath?.let { File(work, it) }
-            val storedHash = if (record.status == "saved" && storedFile?.isFile == true) sha256(storedFile.readBytes()) else null
+            val storedHash = if (record.status == "saved" && storedFile?.isFile == true) sha256(storedFile) else null
             record.copy(
                 referencedBy = references[record.originalUrl].orEmpty().toList(),
                 storedSha256 = storedHash,
@@ -564,6 +566,20 @@ class WebArchiveCollector(private val context: Context) {
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it) }
+
+    /** Hash rewritten archive files incrementally instead of loading each entire file into RAM. */
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     private fun buildReadme(pageUrl: String, title: String, records: List<AssetRecord>, totalBytes: Long, missingLocalCount: Int): String {
         val saved = records.count { it.status == "saved" }
