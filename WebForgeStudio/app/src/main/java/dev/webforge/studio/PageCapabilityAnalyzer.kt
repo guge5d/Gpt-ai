@@ -130,7 +130,7 @@ data class PageCapabilityReport(
             val sensitivePermissions = clipboard || geolocation || mediaDevices || notifications || payment || deviceApis
             val warnings = mutableListOf<String>()
             if (html.isBlank()) warnings += "当前没有可分析的 HTML 快照；未发现信号不能视为没有风险。"
-            if (scripts.isNotEmpty()) warnings += "页面包含 JavaScript；静态扫描不能证明脚本行为安全。"
+            if (inlineScripts + externalScripts > 0) warnings += "页面包含 JavaScript；静态扫描不能证明脚本行为安全。"
             if (inlineEvents > 0) warnings += "发现内联事件处理器，禁用脚本后相关交互可能失效。"
             if (frames > 0) warnings += "页面包含 iframe/frame，子页面具有独立来源与权限边界。"
             if (hosts.isNotEmpty()) warnings += "发现第三方来源：${hosts.size} 个；静态 URL 统计不等于实际请求统计。"
