@@ -644,6 +644,10 @@ class MainActivity : ComponentActivity() {
 
     private fun exportCurrentPageJson() {
         val target = activeWebView() ?: return
+        if (SiteOrigin.fromUrl(target.url) == null) {
+            android.widget.Toast.makeText(this, "仅支持导出 HTTP(S) 网页上下文", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         refreshPageDiagnostics(target, maxHtmlChars = PageSnapshotBounds.MAX_HTML_CHARS) {
             val input = capturePageContextInput()
             Thread {
@@ -1124,7 +1128,7 @@ class MainActivity : ComponentActivity() {
                 OutlinedButton(onClick = { refreshPageDiagnostics(target) }) { Text("重新分析页面") }
                 OutlinedButton(onClick = { target?.reload() }) { Text("按当前策略重新加载") }
                 OutlinedButton(onClick = { updateCurrentSitePolicy(SitePolicy()) }, enabled = canApply) { Text("恢复此站点默认策略") }
-                Button(onClick = { exportCurrentPageJson() }, enabled = target?.url?.startsWith("http") == true) { Text("导出页面 JSON") }
+                Button(onClick = { exportCurrentPageJson() }, enabled = SiteOrigin.fromUrl(target?.url) != null) { Text("导出页面 JSON") }
             }
             Divider(color = Color.DarkGray)
             Text("静态能力判断（基于当前有界 HTML 快照）", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
@@ -1158,7 +1162,7 @@ class MainActivity : ComponentActivity() {
     @Composable private fun AiToolsPanel(modifier: Modifier = Modifier) {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             Text("AI 工具请求处理", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
-            OutlinedButton(onClick = { exportCurrentPageJson() }, enabled = activeWebView()?.url?.startsWith("http") == true) { Text("导出当前页面 JSON（最多 2 MiB HTML）") }
+            OutlinedButton(onClick = { exportCurrentPageJson() }, enabled = SiteOrigin.fromUrl(activeWebView()?.url) != null) { Text("导出当前页面 JSON（最多 2 MiB HTML）") }
             Text("把 AI 模型输出的工具请求 JSON 粘贴到这里。先校验白名单和参数，再由你点击执行；不执行网页代码、Shell 或任意命令。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text("页面可见文本仍可能包含姓名、订单或账号信息；常见凭据会尽力脱敏，但这不是完整 DLP。将 JSON 或 MCP 上下文交给外部模型前，请先检查内容。", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
