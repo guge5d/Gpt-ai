@@ -1,0 +1,53 @@
+name: AI Development Studio
+on:
+  push:
+    paths: ["AI-Development-Studio/**", ".github/workflows/ai-development-studio.yml"]
+  pull_request:
+    paths: ["AI-Development-Studio/**", ".github/workflows/ai-development-studio.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux-x64 }
+          - { os: windows-latest, name: windows-x64 }
+          - { os: macos-latest, name: macos-arm64 }
+          - { os: ubuntu-latest, name: android-termux-arm64, target: aarch64-unknown-linux-musl }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: AI-Development-Studio
+    env:
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup update stable && rustup default stable && rustup component add clippy
+      - name: Build web UI
+        run: npm ci && npm run build
+        working-directory: AI-Development-Studio/web
+      - name: Lint and test
+        if: ${{ !matrix.target }}
+        run: cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
+      - name: Build
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            rustup target add ${{ matrix.target }}
+            cargo build --locked --release --target ${{ matrix.target }}
+          else
+            cargo build --locked --release
+          fi
+          mkdir -p out
+          cp target/${{ matrix.target }}/release/ai-dev-studio* out/ 2>/dev/null || cp target/release/ai-dev-studio* out/
+          rm -f out/*.d
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-dev-studio-${{ matrix.name }}
+          path: AI-Development-Studio/out/

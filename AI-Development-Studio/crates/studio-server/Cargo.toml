@@ -1,0 +1,17 @@
+[package]
+name = "studio-server"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "ai-dev-studio"
+path = "src/main.rs"
+
+[dependencies]
+studio-core = { path = "../studio-core" }
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rust-embed = "8"
+mime_guess = "2"
