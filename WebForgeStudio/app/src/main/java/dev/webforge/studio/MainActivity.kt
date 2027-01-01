@@ -267,7 +267,8 @@ class MainActivity : ComponentActivity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (view === browser) pageUrl = url ?: pageUrl
                     if (view != null) applyCssPolicy(view, sitePolicyStore.get(url ?: view.url).cssEnabled)
-                    if (panel == "Network" || panel == "Elements") installPageInstrumentation(view)
+                    if ((panel == "Network" || panel == "Elements") && view?.settings?.javaScriptEnabled == true) installPageInstrumentation(view)
+                    if (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools") refreshPageDiagnostics(view)
                     if (queuedTaskId != null && view === browser) {
                         val queuedId = queuedTaskId
                         val queuedTask = queuedId?.let { id -> taskStore.list().firstOrNull { it.id == id } }
@@ -587,6 +588,12 @@ class MainActivity : ComponentActivity() {
         """.trimIndent(), null)
     }
     private fun refreshPageDiagnostics(view: WebView?, onComplete: (() -> Unit)? = null) {
+        if (view == null) { onComplete?.invoke(); return }
+        if (!view.settings.javaScriptEnabled) {
+            android.widget.Toast.makeText(this, "当前站点已禁用 JavaScript，无法通过脚本读取 DOM 快照", android.widget.Toast.LENGTH_LONG).show()
+            onComplete?.invoke()
+            return
+        }
         view?.evaluateJavascript("""
             (function(){
               const elements=[];
@@ -629,10 +636,10 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(panel, pageUrl) {
             captureNativeRequests = panel == "Network"
             val target = activeWebView() ?: browser
-            if (panel == "Network" || panel == "Elements") {
+            if ((panel == "Network" || panel == "Elements") && target.settings.javaScriptEnabled) {
                 target.post { if (activeWebView() === target) installPageInstrumentation(target) }
             }
-            if (panel == "Sources" || panel == "Elements") {
+            if (panel == "Sources" || panel == "Elements" || panel == "Site" || panel == "AI Tools") {
                 target.post { if (activeWebView() === target) refreshPageDiagnostics(target) }
             }
         }
@@ -774,6 +781,8 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        } else if (panel == "Site" || panel == "AI Tools") {
+            // Dedicated panels are rendered above.
         } else {
             DevPanel(panel, dark, modifier)
         }
@@ -1328,7 +1337,7 @@ class MainActivity : ComponentActivity() {
         archiveTaskControl?.cancel()
         if (::mcpServer.isInitialized) mcpServer.stop()
         while (popupWindows.isNotEmpty()) closePopupWindow(popupWindows.last())
-        if (::browser.isInitialized) { browser.stopLoading(); browser.webChromeClient = null; browser.webViewClient = WebViewClient(); browser.destroy() }
+        if (::browser.isInitialized) { browser.stopLoading(); webViewOrigins.remove(browser); browser.webChromeClient = null; browser.webViewClient = WebViewClient(); browser.destroy() }
         previewWebView?.let { it.stopLoading(); it.destroy() }
         pendingMhtmlFile?.delete()
         pendingMhtmlFile = null
@@ -1378,7 +1387,7 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (popupWindows.lastOrNull() === view) popupUrl = url ?: popupUrl
                 if (view != null) applyCssPolicy(view, sitePolicyStore.get(url ?: view.url).cssEnabled)
-                if (panel == "Network" || panel == "Elements") installPageInstrumentation(view)
+                if ((panel == "Network" || panel == "Elements") && view?.settings?.javaScriptEnabled == true) installPageInstrumentation(view)
             }
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 if (view != null && request != null && shouldBlockThirdParty(view, request)) return blockedResourceResponse()
@@ -1429,6 +1438,7 @@ class MainActivity : ComponentActivity() {
             runCatching {
                 (closing.parent as? android.view.ViewGroup)?.removeView(closing)
                 closing.stopLoading()
+                webViewOrigins.remove(closing)
                 closing.webChromeClient = null
                 closing.webViewClient = WebViewClient()
                 closing.destroy()
