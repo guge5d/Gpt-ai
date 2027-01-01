@@ -4,7 +4,7 @@ use std::{
     fs,
     io::Write,
     path::{Component, Path, PathBuf},
-    sync::Mutex,
+    sync::{atomic::{AtomicU64, Ordering}, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{Manager, State};
@@ -13,6 +13,7 @@ const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_TREE_ENTRIES: usize = 5_000;
 const MAX_TREE_DEPTH: usize = 12;
 const PROPOSAL_TTL: Duration = Duration::from_secs(10 * 60);
+static PROPOSAL_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Default)]
 struct WorkspaceState {
@@ -263,7 +264,8 @@ fn propose_file_write(relative_path: String, expected_action: String, content: S
         return Err("该文件已有待审批提案，请先处理旧提案".into());
     }
     let now = SystemTime::now();
-    let id = format!("proposal-{}-{}", now.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos(), std::process::id());
+    let sequence = PROPOSAL_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let id = format!("proposal-{}-{}-{sequence}", now.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos(), std::process::id());
     let proposed = content.into_bytes();
     let preview = ProposalPreview {
         id: id.clone(),
