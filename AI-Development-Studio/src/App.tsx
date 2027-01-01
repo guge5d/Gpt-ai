@@ -39,14 +39,33 @@ export default function App() {
   const [files, setFiles] = useState<ProjectEntry[]>([]);
   const [activeFile, setActiveFile] = useState('');
   const [hostError, setHostError] = useState('');
-  useEffect(() => { let active = true; invoke<HostStatus>('get_host_status').then(status => { if (active) setHostStatus(status); }).catch(() => { if (active) setHostStatus(null); }); return () => { active = false; }; }, []);
-  const openProject = async () => { try { const selected = await invoke<ProjectSummary | null>('select_project_root'); if (!selected) return; const tree = await invoke<ProjectEntry[]>('list_project_files'); setProjectName(selected.name); setFiles(tree); setActiveFile(''); setHostError(''); setHostStatus(await invoke<HostStatus>('get_host_status')); } catch (error) { setHostError(String(error)); } };
-  const openFile = async (path: string) => { if (!path) return; try { const value = await invoke<string>('read_project_file', { relativePath: path }); setCode(value); setActiveFile(path); setLanguage(languageForPath(path)); setHostError(''); } catch (error) { setHostError(String(error)); } };
   const [language, setLanguage] = useState('JavaScript');
   const [code, setCode] = useState(sample);
   const [prompt, setPrompt] = useState('请先理解当前项目结构，提出实现计划。未经审批不要写入文件或执行命令。');
   const [showLanguages, setShowLanguages] = useState(false);
   const [showApproval, setShowApproval] = useState(true);
+  useEffect(() => {
+    let active = true;
+    invoke<HostStatus>('get_host_status').then(status => { if (active) setHostStatus(status); })
+      .catch(() => { if (active) setHostStatus(null); });
+    return () => { active = false; };
+  }, []);
+  const openProject = async () => {
+    try {
+      const selected = await invoke<ProjectSummary | null>('select_project_root');
+      if (!selected) return;
+      const tree = await invoke<ProjectEntry[]>('list_project_files');
+      setProjectName(selected.name); setFiles(tree); setActiveFile(''); setHostError('');
+      setHostStatus(await invoke<HostStatus>('get_host_status'));
+    } catch (error) { setHostError(String(error)); }
+  };
+  const openFile = async (path: string) => {
+    if (!path) return;
+    try {
+      const value = await invoke<string>('read_project_file', { relativePath: path });
+      setCode(value); setActiveFile(path); setLanguage(languageForPath(path)); setHostError('');
+    } catch (error) { setHostError(String(error)); }
+  };
   return <main className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><Braces size={19}/></div><div><b>DEV STUDIO</b><small>AI DEVELOPMENT WORKSPACE</small></div></div>
