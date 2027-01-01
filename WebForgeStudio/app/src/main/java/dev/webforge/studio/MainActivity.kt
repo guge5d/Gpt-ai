@@ -970,7 +970,7 @@ class MainActivity : ComponentActivity() {
             if (aiToolOutput.isNotBlank()) {
                 Text("工具执行结果 · ${aiToolOutput.length} 字符", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
                 OutlinedButton(onClick = { copyToClipboard("WebForge AI 工具执行结果", aiToolOutput) }) { Text("复制结果交给 AI") }
-                Text(aiToolOutput.take(6000) + if (aiToolOutput.length > 6000) "\\n…（界面预览已截断，复制按钮包含完整结果）" else "", color = Color(0xFFE1E4EF), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                Text(aiToolOutput.take(6000) + if (aiToolOutput.length > 6000) "\n…（界面预览已截断，复制按钮包含完整结果）" else "", color = Color(0xFFE1E4EF), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
             }
             Divider(color = Color.DarkGray)
             Text("MCP 服务", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
