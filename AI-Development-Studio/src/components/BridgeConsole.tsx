@@ -33,16 +33,16 @@ export default function BridgeConsole({ prompt }: Props) {
   const copyPrompt = async () => { try { await navigator.clipboard.writeText(fullPrompt); } catch { /* Clipboard permission may be unavailable. */ } };
   const copySample = () => { setPayload(SAMPLE); setShowSample(false); setProposals([]); setBridgeMessage(''); };
   const proposalOperations = (batch?.operations ?? []).filter(op => op.tool === 'file.propose_create' || op.tool === 'file.propose_update');
+  const proposalBatchSupported = !!batch && batch.operations.every(op => op.tool === 'file.propose_create' || op.tool === 'file.propose_update');
   const createProposals = async () => {
-    if (!valid || !proposalOperations.length) return;
+    if (!valid || !proposalOperations.length || !proposalBatchSupported) return;
     setBusy(true); setBridgeMessage('正在向本地宿主提交变更提案…');
     try {
-      const created: ProposalPreview[] = [];
       for (const op of proposalOperations) {
         const preview = await invoke<ProposalPreview>('propose_file_write', { relativePath: op.arguments.path, expectedAction: op.tool === 'file.propose_create' ? 'create' : 'update', content: op.arguments.content, reason: op.arguments.reason });
-        created.push(preview);
+        setProposals(previous => [...previous, preview]);
       }
-      setProposals(previous => [...previous, ...created]); setBridgeMessage('本地 Diff 提案已生成；尚未写入任何文件。');
+      setBridgeMessage('本地 Diff 提案已生成；尚未写入任何文件。');
     } catch (error) { setBridgeMessage('提案生成失败：' + String(error)); }
     finally { setBusy(false); }
   };
@@ -72,7 +72,8 @@ export default function BridgeConsole({ prompt }: Props) {
         <p>{decision.reasons.join(' ')}</p>
       </div>)}
       {valid && <div className="schedule-line">依赖顺序：{schedule?.order.join(' → ')}</div>}
-      {valid && proposalOperations.length > 0 && <button className="proposal-create" disabled={busy} onClick={()=>void createProposals()}>{busy ? '处理中…' : '生成本地文件变更提案'} · {proposalOperations.length} 项</button>}
+      {valid && proposalOperations.length > 0 && proposalBatchSupported && <button className="proposal-create" disabled={busy} onClick={()=>void createProposals()}>{busy ? '处理中…' : '生成本地文件变更提案'} · {proposalOperations.length} 项</button>}
+      {valid && !proposalBatchSupported && <div className="bridge-message">当前宿主阶段只开放文件创建/修改提案。此批次含其他工具请求，尚不会执行；请先单独提交文件提案批次。</div>}
       {bridgeMessage && <div className="bridge-message">{bridgeMessage}</div>}
       {proposals.map(proposal=><div className="proposal-card" key={proposal.id}>
         <div className="proposal-card-head"><b>{proposal.path}</b><span>{proposal.action==='create'?'新建文件':'修改文件'} · {Math.floor(proposal.expiresInSeconds/60)} 分钟内有效</span></div>
