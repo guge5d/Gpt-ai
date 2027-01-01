@@ -1536,6 +1536,11 @@ class MainActivity : ComponentActivity() {
             view.settings.allowFileAccessFromFileURLs = false
             view.settings.allowUniversalAccessFromFileURLs = false
             view.settings.blockNetworkLoads = true
+            view.settings.safeBrowsingEnabled = true
+            view.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            view.settings.mediaPlaybackRequiresUserGesture = true
+            view.settings.javaScriptCanOpenWindowsAutomatically = false
+            view.settings.setSupportMultipleWindows(false)
             view.webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                     val scheme = request?.url?.scheme?.lowercase() ?: return null
