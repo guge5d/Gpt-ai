@@ -711,13 +711,16 @@ class MainActivity : ComponentActivity() {
         """.trimIndent(), null)
     }
     private fun refreshPageDiagnostics(view: WebView?, maxHtmlChars: Int = 262_144, onComplete: (() -> Unit)? = null) {
-        if (view == null) { onComplete?.invoke(); return }
+        val callbackDelivered = AtomicBoolean(false)
+        val complete = { if (callbackDelivered.compareAndSet(false, true)) onComplete?.invoke() }
+        if (view == null) { complete(); return }
         if (!view.settings.javaScriptEnabled) {
             android.widget.Toast.makeText(this, "当前站点已禁用 JavaScript，无法通过脚本读取 DOM 快照", android.widget.Toast.LENGTH_LONG).show()
-            onComplete?.invoke()
+            complete()
             return
         }
         val boundedChars = maxHtmlChars.coerceIn(262_144, 2_097_152)
+        val requestedUrl = view.url
         view.evaluateJavascript("""
             (function(){
               const maxChars=${boundedChars};
@@ -784,9 +787,10 @@ class MainActivity : ComponentActivity() {
               return JSON.stringify({html:html,htmlCharacters:html.length,htmlTruncated:truncated,elements:elements,total:total,elementsTruncated:elementsTruncated});
             })();
         """.trimIndent()) { raw ->
+            if (view !== activeWebView() || view.url != requestedUrl) { complete(); return@evaluateJavascript }
             runCatching {
                 val decoded = (JSONTokener(raw ?: "null").nextValue() as? String) ?: raw ?: run {
-                    onComplete?.invoke()
+                    complete()
                     return@runCatching
                 }
                 val payload = JSONObject(decoded)
@@ -801,8 +805,8 @@ class MainActivity : ComponentActivity() {
                 elementLines.add("DOM 元素采样数：$elementCount" + if (payload.optBoolean("elementsTruncated")) "（达到 3000 项上限）" else "")
                 val elements = payload.optJSONArray("elements")
                 if (elements != null) for (i in 0 until elements.length()) elementLines.add(elements.optString(i))
-                onComplete?.invoke()
-            }.onFailure { onComplete?.invoke() }
+                complete()
+            }.onFailure { complete() }
         }
     }
 
