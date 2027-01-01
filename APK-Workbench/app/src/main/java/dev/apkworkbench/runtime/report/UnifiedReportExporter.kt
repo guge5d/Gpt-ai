@@ -192,7 +192,7 @@ class UnifiedReportExporter(private val aggregationGapMs: Long = 1_000L) {
             SmartEventAggregator.aggregateOrdered(events(), aggregationGapMs).forEach { g ->
                 val e = g.representative
                 val params = e.attributes.entries.sortedBy { it.key }.joinToString("; ") { "${it.key}=${it.value}" }
-                w.appendLine("| ${iso(g.firstTimestampEpochMs)} | ${iso(g.lastTimestampEpochMs)} | ${g.count} | ${cell(e.category.name)} | ${cell(e.action)} | ${cell(e.subject.orEmpty())} | ${cell(params)} | ${cell(g.eventIds.joinToString(","))} | ${cell(e.collector)} |")
+                w.appendLine("| ${iso(g.firstTimestampEpochMs)} | ${iso(g.lastTimestampEpochMs)} | ${g.count} | ${cell(e.category.name)} | ${cell(e.action)} | ${cell(e.subject.orEmpty())} | ${cell(params)} | ${cell(g.eventIds.joinToString(",") + if (g.eventIdsTruncated) ",… truncated" else "")} | ${cell(e.collector)} |")
             }
             externalReports.forEach { extra ->
                 w.appendLine()
