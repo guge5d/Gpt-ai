@@ -490,9 +490,9 @@ class MainActivity : ComponentActivity() {
     private fun updateCurrentSitePolicy(updated: SitePolicy) {
         val target = activeWebView() ?: return
         val url = target.url ?: pageUrl
-        val origin = SiteOrigin.fromUrl(url) ?: return
-        val previous = sitePolicyStore.get(url)
-        if (!sitePolicyStore.put(url, updated)) {
+        val origin = webViewOrigins[target] ?: SiteOrigin.fromUrl(url) ?: return
+        val previous = sitePolicyStore.get(origin)
+        if (!sitePolicyStore.put(origin, updated)) {
             android.widget.Toast.makeText(this, "站点策略保存失败", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
@@ -507,7 +507,7 @@ class MainActivity : ComponentActivity() {
             selectedElementLines.clear()
             selectedElementSelector = ""
         }
-        applySitePolicy(target, url)
+        applySitePolicy(target, origin)
         applyCssPolicy(target, updated.cssEnabled)
         if (previous.javaScriptEnabled != updated.javaScriptEnabled) {
             android.widget.Toast.makeText(this, "JavaScript 设置已更新；建议重新加载页面以完整应用", android.widget.Toast.LENGTH_LONG).show()
