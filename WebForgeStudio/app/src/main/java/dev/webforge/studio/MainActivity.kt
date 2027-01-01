@@ -303,7 +303,7 @@ class MainActivity : ComponentActivity() {
                     if (captureNativeRequests) request?.let {
                         val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
                             .take(12).joinToString(",")
-                        val pageOrigin = webViewOrigins[view].orEmpty()
+                        val pageOrigin = view?.let { webViewOrigins[it] }.orEmpty()
                         val line = "[origin=$pageOrigin] ${it.method} ${it.url} ${if (it.isForMainFrame) "[document]" else "[resource]"} headers=$safeHeaders"
                         enqueueRequestLine(line)
                     }
@@ -312,7 +312,7 @@ class MainActivity : ComponentActivity() {
                 override fun onLoadResource(view: WebView?, url: String?) {
                     if (captureNativeRequests && url != null && requestUrlSeen.add(url)) {
                         if (requestUrlSeen.size > 1000) requestUrlSeen.remove(requestUrlSeen.first())
-                        enqueueRequestLine("[origin=${webViewOrigins[view].orEmpty()}] LOAD $url")
+                        enqueueRequestLine("[origin=${view?.let { webViewOrigins[it] }.orEmpty()}] LOAD $url")
                     }
                 }
             }
