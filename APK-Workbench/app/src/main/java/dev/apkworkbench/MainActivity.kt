@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
             val active = activeSandboxConfig
             AgentToolRegistry.Context(
                 fileName = selectedName, report = report, entries = entries, endpoints = endpoints,
-                runtimeSessions = runtimeEventDatabase.listSessions(),
+                runtimeSessions = runtimeEventDatabase.listSessions(1000),
                 runtimeEvents = emptyList(),
                 activeSessionId = active?.sessionId,
                 runtimeEventSequence = active?.let { config ->
