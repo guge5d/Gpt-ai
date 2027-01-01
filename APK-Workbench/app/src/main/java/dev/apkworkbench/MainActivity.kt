@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
                 val loaded = withContext(Dispatchers.IO) {
                     val config = activeSandboxConfig
                     val total = config?.let { runtimeEventDatabase.countEvents(it.sessionId) } ?: 0L
-                    val preview = config?.let { runtimeEventDatabase.listEvents(it.sessionId, 20000) }.orEmpty()
+                    val preview = config?.let { runtimeEventDatabase.listEvents(it.sessionId, 2000) }.orEmpty()
                     total to preview
                 }
                 reportEventTotal = loaded.first
@@ -332,7 +332,8 @@ class MainActivity : ComponentActivity() {
                                         val result = if (call.name == "run_apk_operation") {
                                             JSONObject().put("ok", false).put("error", "此中间人页面仅允许只读工具调用。")
                                         } else AgentToolRegistry.execute(call.name, call.argumentsJson, context)
-                                        put(JSONObject().put("tool_call_id", call.id).put("name", call.name).put("result", result))
+                                        put(JSONObject().put("tool_call_id", call.id).put("name", call.name)
+                                            .put("arguments", JSONObject(call.argumentsJson)).put("result", result))
                                     }
                                 }.toString(2)
                             }
