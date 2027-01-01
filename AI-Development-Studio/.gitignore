@@ -7,3 +7,6 @@ dist/
 !.env.example
 .DS_Store
 coverage/
+# Desktop host build outputs
+src-tauri/target/
+src-tauri/gen/
