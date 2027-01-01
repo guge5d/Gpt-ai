@@ -108,16 +108,16 @@ class MainActivity : ComponentActivity() {
         )
         val endpointStatus = remember { mutableStateMapOf<String, String>() }
         val scope = rememberCoroutineScope()
+        val usageCollector = remember { UsageStatsUsageCollector(applicationContext) }
+        val networkStatsCollector = remember { NetworkStatsUsageCollector(applicationContext) }
+        val runtimeEventDatabase = remember { RuntimeEventDatabase(applicationContext) }
+        val usageEventSink = remember { DatabaseRuntimeEventSink(runtimeEventDatabase) }
         val updateCaptureSelection: (RuntimeCaptureSelection) -> Unit = { updated ->
             captureSelection = updated
             activeSandboxConfig?.let { config ->
                 scope.launch { withContext(Dispatchers.IO) { runtimeEventDatabase.saveCaptureSelection(config.sessionId, updated) } }
             }
         }
-        val usageCollector = remember { UsageStatsUsageCollector(applicationContext) }
-        val networkStatsCollector = remember { NetworkStatsUsageCollector(applicationContext) }
-        val runtimeEventDatabase = remember { RuntimeEventDatabase(applicationContext) }
-        val usageEventSink = remember { DatabaseRuntimeEventSink(runtimeEventDatabase) }
         DisposableEffect(usageCollector, networkStatsCollector) {
             onDispose { usageCollector.stop(); networkStatsCollector.stop() }
         }
