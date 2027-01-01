@@ -629,7 +629,7 @@ class MainActivity : ComponentActivity() {
                             appendLine("# Network (${filteredNetwork.size} 条匹配记录)")
                             filteredNetwork.forEach { entry -> appendLine("${entry.kind} | ${entry.status} | ${entry.durationMs}ms | ${entry.url}"); if (entry.headers.isNotBlank()) appendLine("headers: ${entry.headers}"); if (entry.preview.isNotBlank()) appendLine("preview: ${entry.preview}") }
                             appendLine("\\n# Native requests")
-                            requestLines.forEach(::appendLine)
+                            requestLines.forEach { appendLine(it) }
                         }
                         "Archives" -> (listOf(archiveStatus, archiveProgress) + taskLines + archiveLines).joinToString("\\n")
                         else -> lines.joinToString("\\n")
