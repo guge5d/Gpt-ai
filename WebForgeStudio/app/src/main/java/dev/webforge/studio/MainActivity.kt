@@ -506,6 +506,14 @@ class MainActivity : ComponentActivity() {
         aiToolError = ""
     }
 
+    private fun copyAiPromptAndContext() {
+        val target = activeWebView() ?: return
+        refreshPageDiagnostics(target, maxHtmlChars = 2_097_152) {
+            val combined = AiToolRequestProcessor.prompt() + "\n\n页面上下文 JSON：\n" + currentPageContext().toString(2)
+            copyToClipboard("WebForge AI 提示词与页面 JSON", combined)
+        }
+    }
+
     private fun exportCurrentPageJson() {
         val target = activeWebView() ?: return
         val export = {
@@ -837,6 +845,7 @@ class MainActivity : ComponentActivity() {
             }
             Divider(color = Color.DarkGray)
             Text("静态能力判断（基于当前有界 HTML 快照）", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleSmall)
+            Text("审查级别：${report.toJson().optString("reviewLevel")}", color = Color(0xFFFFC58A))
             Text("内联脚本：${report.inlineScripts} · 外部脚本：${report.externalScripts} · 样式表：${report.stylesheets} · 内联样式块：${report.inlineStyleBlocks}")
             Text("事件处理器：${report.inlineEventHandlers} · 表单：${report.forms} · 框架：${report.frames}")
             Text("第三方来源：${report.thirdPartyHosts.joinToString().ifBlank { "未在快照中识别" }}")
@@ -861,6 +870,7 @@ class MainActivity : ComponentActivity() {
     @Composable private fun AiToolsPanel(modifier: Modifier = Modifier) {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             Text("AI 工具请求处理", color = Color(0xFFB7C9FF), style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = { exportCurrentPageJson() }, enabled = activeWebView()?.url?.startsWith("http") == true) { Text("导出当前页面 JSON（最多 2 MiB HTML）") }
             Text("把 AI 模型输出的工具请求 JSON 粘贴到这里。先校验白名单和参数，再由你点击执行；不执行网页代码、Shell 或任意命令。", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = includeNetworkPreviews, onCheckedChange = { includeNetworkPreviews = it })
@@ -885,7 +895,7 @@ class MainActivity : ComponentActivity() {
                         .onFailure { aiToolRequests = emptyList(); aiToolError = it.message ?: "JSON 解析失败" }
                 }) { Text("校验请求") }
                 OutlinedButton(onClick = { copyToClipboard("WebForge AI 提示词", AiToolRequestProcessor.prompt()) }) { Text("复制预设提示词") }
-                OutlinedButton(onClick = { copyToClipboard("WebForge AI 提示词与页面 JSON", AiToolRequestProcessor.prompt() + "\\n\\n页面上下文 JSON：\\n" + currentPageContext().toString(2)) }) { Text("复制提示词 + 当前 JSON") }
+                OutlinedButton(onClick = { copyAiPromptAndContext() }) { Text("复制提示词 + 当前 JSON") }
                 OutlinedButton(onClick = { aiToolInput = ""; aiToolRequests = emptyList(); aiToolError = "" }) { Text("清空") }
             }
             if (aiToolError.isNotBlank()) Text(aiToolError, color = Color(0xFFFF9A9A))
@@ -1424,6 +1434,7 @@ class MainActivity : ComponentActivity() {
                 if (popupWindows.lastOrNull() === view) popupUrl = url ?: popupUrl
                 if (view != null) applyCssPolicy(view, sitePolicyStore.get(url ?: view.url).cssEnabled)
                 if ((panel == "Network" || panel == "Elements") && view?.settings?.javaScriptEnabled == true) installPageInstrumentation(view)
+                if (panel == "Site" || panel == "Sources" || panel == "Elements" || panel == "AI Tools") refreshPageDiagnostics(view)
             }
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 if (view != null && request != null && shouldBlockThirdParty(view, request)) return blockedResourceResponse()
