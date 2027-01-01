@@ -188,7 +188,7 @@ object PageContextBuilder {
         output = Regex("""(?im)(["']?(?:cookie|set-cookie)["']?\s*[:=]\s*)(["']?)([^"',\r\n]+)(["']?)""").replace(output) {
             it.groupValues[1] + it.groupValues[2] + "[REDACTED]" + it.groupValues[4]
         }
-        output = Regex("""(?i)(["']?(?:password|passwd|token|secret|key|api[_-]?key|access[_-]?(?:key|token)|refresh[_-]?token|client[_-]?secret|session[_-]?id|user[_-]?id|account[_-]?id|email|phone|mobile|address|dob|birthdate|csrf|xsrf|jwt)["']?\s*[:=]\s*)(["']?)([^"'\s,;}{]+)(["']?)""").replace(output) {
+        output = Regex("""(?i)(["']?(?:password|passwd|token|secret|key|api[_-]?key|access[_-]?(?:key|token)|refresh[_-]?token|client[_-]?secret|session[_-]?id|user[_-]?id|account[_-]?id|username|uid|email|phone(?:[_-]?number)?|mobile(?:[_-]?number)?|address|dob|birthdate|id[_-]?token|csrf|xsrf|jwt)["']?\s*[:=]\s*)(["']?)([^"'\s,;}{]+)(["']?)""").replace(output) {
             it.groupValues[1] + it.groupValues[2] + "[REDACTED]" + it.groupValues[4]
         }
         output = Regex("""(?i)(https?://[^\s?#]+\?[^\s#]*)""").replace(output) { match -> safeUrl(match.value) }
