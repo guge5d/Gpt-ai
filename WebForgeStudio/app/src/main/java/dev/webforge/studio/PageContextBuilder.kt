@@ -58,6 +58,7 @@ object PageContextBuilder {
                 .put("title", redact(title).take(300))
                 .put("origin", origin ?: JSONObject.NULL)
                 .put("htmlSnapshot", redactHtml(boundedHtml))
+                .put("htmlSnapshotAvailable", boundedHtml.isNotBlank())
                 .put("htmlCharacters", htmlCharacters)
                 .put("htmlTruncated", htmlTruncated || htmlCharacters > boundedHtml.length))
             .put("sitePolicy", JSONObject()
@@ -92,7 +93,10 @@ object PageContextBuilder {
         if (raw.isBlank()) return ""
         return runCatching {
             val uri = Uri.parse(raw)
-            val builder = uri.buildUpon().clearQuery()
+            val host = uri.host ?: return raw.take(1200)
+            val hostPart = if (host.contains(":") && !host.startsWith("[")) "[$host]" else host
+            val authority = hostPart + if (uri.port == -1) "" else ":${uri.port}"
+            val builder = uri.buildUpon().encodedAuthority(authority).clearQuery()
             val query = uri.queryParameterNames
             query.forEach { key ->
                 if (key.lowercase() in sensitiveQueryKeys) builder.appendQueryParameter(key, "[REDACTED]")
