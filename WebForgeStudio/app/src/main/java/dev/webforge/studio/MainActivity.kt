@@ -1360,7 +1360,7 @@ class MainActivity : ComponentActivity() {
 
     private fun exportCurrentPageJson() {
         val target = activeWebView() ?: return
-        refreshPageDiagnostics(target, maxHtmlChars = 2_097_152) {
+        refreshPageDiagnostics(target, maxHtmlChars = PageSnapshotBounds.MAX_HTML_CHARS) {
             val input = capturePageContextInput()
             Thread {
                 val result = runCatching { PageContextBuilder.build(input).toString(2) }
