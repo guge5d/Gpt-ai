@@ -11,6 +11,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.Semaphore
@@ -296,16 +297,39 @@ class LocalMcpServer(
     }
 
     private fun validHost(raw: String?): Boolean {
-        if (raw.isNullOrBlank()) return false
-        val host = if (raw.startsWith("[")) raw.substringAfter("[").substringBefore("]") else raw.substringBefore(":")
-        return host.lowercase() in setOf("localhost", "127.0.0.1", "::1")
+        if (raw.isNullOrBlank() || raw.any { it.isWhitespace() } || raw.contains("@")) return false
+        val authority = raw.trim()
+        val host: String
+        val portText: String?
+        if (authority.startsWith("[")) {
+            val close = authority.indexOf(']')
+            if (close <= 1) return false
+            host = authority.substring(1, close)
+            val suffix = authority.substring(close + 1)
+            if (suffix.isNotEmpty() && !suffix.startsWith(":")) return false
+            portText = suffix.takeIf { it.isNotEmpty() }?.removePrefix(":")
+        } else {
+            if (authority.count { it == ':' } > 1) return false
+            val colon = authority.lastIndexOf(':')
+            host = if (colon >= 0) authority.substring(0, colon) else authority
+            portText = if (colon >= 0) authority.substring(colon + 1) else null
+        }
+        if (host.lowercase(Locale.ROOT) !in setOf("localhost", "127.0.0.1", "::1")) return false
+        if (portText != null) {
+            val portValue = portText.toIntOrNull() ?: return false
+            if (portValue !in 1..65535) return false
+        }
+        return true
     }
 
     private fun validOrigin(raw: String?): Boolean {
         if (raw.isNullOrBlank()) return true
         return runCatching {
             val uri = URI(raw)
-            uri.scheme in setOf("http", "https") && uri.host?.lowercase() in setOf("localhost", "127.0.0.1", "::1", "[::1]")
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            val host = uri.host?.lowercase(Locale.ROOT)?.removePrefix("[")?.removeSuffix("]")
+            scheme in setOf("http", "https") && host in setOf("localhost", "127.0.0.1", "::1") &&
+                uri.rawUserInfo == null && uri.rawPath.isNullOrEmpty() && uri.rawQuery == null && uri.rawFragment == null
         }.getOrDefault(false)
     }
 
