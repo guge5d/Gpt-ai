@@ -96,6 +96,8 @@ object PageContextBuilder {
                 .put("title", redact(title).take(300))
                 .put("origin", origin ?: JSONObject.NULL)
                 .put("htmlSnapshot", redactHtml(boundedHtml))
+                .put("htmlSnapshotMethod", "bounded-dom-serialization")
+                .put("htmlCharactersMeaning", "captured serialized characters; original document size is not measured")
                 .put("htmlSnapshotAvailable", boundedHtml.isNotBlank())
                 .put("htmlCharacters", htmlCharacters)
                 .put("htmlTruncated", htmlTruncated || htmlCharacters > boundedHtml.length))
