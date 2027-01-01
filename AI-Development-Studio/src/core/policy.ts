@@ -6,7 +6,7 @@ const READ_TOOLS = new Set(['project.inspect','project.search','project.read_fil
 const MUTATION_TOOLS = new Set(['file.propose_create','file.propose_update','file.propose_delete']);
 const LOCAL_ONLY_TOOLS = new Set(['file.apply','file.rollback']);
 const COMMAND_TOOLS = new Set(['build.propose','test.propose']);
-const PROTECTED = /(^|\/)(\.git|node_modules|\.ssh|\.aws|\.config|secrets?)(\/|$)|(^|\/)(\.env(?:\.[^/]*)?|id_rsa|id_ed25519|.*\.pem)$/i;
+const PROTECTED = /(^|\/)(\.git|node_modules|\.ssh|\.aws|\.config|\.kube|\.docker|\.azure|secrets?)(\/|$)|(^|\/)(\.env(?:\.[^/]*)?|\.npmrc|\.pypirc|\.netrc|\.git-credentials|credentials|id_rsa|id_ecdsa|id_ed25519|.*\.(pem|key|p12|pfx|keystore))$/i;
 export function normalizeProjectPath(input: string): { path?: string; error?: string } {
   if (!input.trim()) return { error: '文件路径不能为空。' };
   if (input.includes('\\') || input.startsWith('/') || /^[a-zA-Z]:/.test(input)) return { error: '只允许使用项目内相对路径。' };
