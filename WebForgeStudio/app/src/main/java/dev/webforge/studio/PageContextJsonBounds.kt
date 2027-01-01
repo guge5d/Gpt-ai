@@ -4,8 +4,8 @@ import org.json.JSONObject
 
 /**
  * Keeps the combined AI/MCP page context below its transport budget.
- * When diagnostics plus HTML exceed the cap, HTML is reduced last because
- * it is the largest source artifact and its truncation is explicitly marked.
+ * It first reduces HTML, then drops bulky diagnostic sections only if the
+ * non-HTML payload alone exceeds the limit.
  */
 internal object PageContextJsonBounds {
     const val MAX_JSON_CHARS = 1_900_000
@@ -20,23 +20,41 @@ internal object PageContextJsonBounds {
         context.put("contextTruncated", false)
         if (context.toString().length <= maxChars) return context
 
-        var low = 0
-        var high = originalHtml.length
-        var best = -1
         context.put("contextTruncated", true)
         page.put("htmlTruncated", true)
-        while (low <= high) {
-            val middle = low + (high - low) / 2
-            page.put("htmlSnapshot", originalHtml.substring(0, middle))
-            if (context.toString().length <= maxChars) {
-                best = middle
-                low = middle + 1
-            } else {
-                high = middle - 1
+
+        fun fitHtml() {
+            var low = 0
+            var high = originalHtml.length
+            var best = 0
+            while (low <= high) {
+                val middle = low + (high - low) / 2
+                page.put("htmlSnapshot", originalHtml.substring(0, middle))
+                if (context.toString().length <= maxChars) {
+                    best = middle
+                    low = middle + 1
+                } else {
+                    high = middle - 1
+                }
             }
+            page.put("htmlSnapshot", originalHtml.substring(0, best))
+            page.put("htmlSnapshotAvailable", best > 0)
+            page.put("htmlTruncated", best < originalHtml.length || originalHtml.isNotEmpty())
         }
-        page.put("htmlSnapshot", originalHtml.substring(0, best.coerceAtLeast(0)))
-        page.put("htmlTruncated", true)
+
+        fitHtml()
+        if (context.toString().length > maxChars) {
+            context.remove("diagnostics")
+            context.remove("archives")
+            context.put("diagnosticsOmitted", true)
+            context.put("archivesOmitted", true)
+            fitHtml()
+        }
+        if (context.toString().length > maxChars) {
+            context.remove("capabilities")
+            context.remove("securityNotes")
+            context.put("capabilitiesOmitted", true)
+        }
         return context
     }
 }
