@@ -137,6 +137,7 @@ class WebArchiveCollector(private val context: Context) {
         val enqueued = mutableSetOf<String>()
         var totalBytes = 0L
         var savedCount = 0
+        var lastProgressAt = 0L
         val cookieManager = CookieManager.getInstance()
         val userAgent = System.getProperty("http.agent") ?: "WebForgeStudio/0.2"
 
@@ -215,13 +216,18 @@ class WebArchiveCollector(private val context: Context) {
                 val status = if (e.message?.contains("大小限制") == true) "skipped" else "error"
                 records[url] = AssetRecord(url, null, null, null, 0, status, e.message?.take(300), referencedBy = references[url].orEmpty().toList())
             }
-            onProgress(Progress(
-                processed = records.size,
-                saved = savedCount,
-                totalBytes = totalBytes,
-                pending = queue.size,
-                currentUrl = url
-            ))
+            val now = System.currentTimeMillis()
+            // Avoid posting a UI/SharedPreferences update for every asset on large sites.
+            if (records.size % 5 == 0 || now - lastProgressAt >= 500L || queue.isEmpty()) {
+                onProgress(Progress(
+                    processed = records.size,
+                    saved = savedCount,
+                    totalBytes = totalBytes,
+                    pending = queue.size,
+                    currentUrl = url
+                ))
+                lastProgressAt = now
+            }
         }
 
         control.awaitIfPaused()
