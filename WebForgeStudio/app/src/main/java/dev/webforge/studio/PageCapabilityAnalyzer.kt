@@ -89,10 +89,14 @@ data class PageCapabilityReport(
             val passwords = Regex("""(?is)<input\b[^>]*type\s*=\s*['"]?password""").findAll(html).count()
             val frames = Regex("""(?is)<(?:iframe|frame)\b""").findAll(html).count()
             val downloads = Regex("""(?is)<a\b[^>]*\bdownload(?:\s|=|>)""").findAll(html).count()
-            val hosts = Regex("""(?is)(?:src|href)\s*=\s*['"](https?://[^'"/#?]+)""").findAll(html)
-                .mapNotNull { SiteOrigin.fromUrl(it.groupValues[1]) }
-                .filter { it != base }
-                .distinct().take(50).toList()
+            val hostCandidates = mutableListOf<String>()
+            Regex("""(?is)(?:src|href|action|formaction|poster|data)\s*=\s*['"](https?://[^'"/#?]+)""").findAll(html).take(100).forEach { hostCandidates += it.groupValues[1] }
+            Regex("""(?is)(?:fetch|import|Worker|SharedWorker|WebSocket)\s*\(\s*['"](https?://|wss?://[^'"/#?]+)""").findAll(html).take(100).forEach { hostCandidates += it.groupValues[1] }
+            Regex("""(?is)url\(\s*['"]?(https?://[^)'"]+)""").findAll(html).take(100).forEach { hostCandidates += it.groupValues[1] }
+            val hosts = hostCandidates.mapNotNull { raw ->
+                val normalized = raw.replaceFirst(Regex("""(?i)^wss://"""), "https://").replaceFirst(Regex("""(?i)^ws://"""), "http://")
+                SiteOrigin.fromUrl(normalized)
+            }.filter { it != base }.distinct().take(50)
             val serviceWorker = Regex("""(?is)navigator\.serviceWorker|serviceWorker\.register""").containsMatchIn(html)
             val evalLike = Regex("""(?is)\b(eval|new\s+Function)\s*\(""").containsMatchIn(html)
             val workers = Regex("""(?is)\bnew\s+(?:Shared)?Worker\s*\(""").containsMatchIn(html)
