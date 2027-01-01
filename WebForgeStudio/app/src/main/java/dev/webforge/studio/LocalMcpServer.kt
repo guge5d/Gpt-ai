@@ -158,6 +158,8 @@ class LocalMcpServer(
             }
             val session = headers["mcp-session-id"].orEmpty()
             if (session !in sessions) { respond(connection, 400, "Missing or invalid MCP session"); return }
+            val protocolVersion = headers["mcp-protocol-version"]
+            if (protocolVersion != null && protocolVersion != "2025-11-25") { respond(connection, 400, "Unsupported MCP protocol version"); return }
             if (methodName == "notifications/initialized" || id == null) {
                 respond(connection, 202, "Accepted", "", mapOf("MCP-Session-Id" to session))
                 return
@@ -226,6 +228,11 @@ class LocalMcpServer(
 
     private fun tool(name: String, description: String, schema: JSONObject) =
         JSONObject().put("name", name).put("description", description).put("inputSchema", schema)
+            .put("annotations", JSONObject()
+                .put("readOnlyHint", true)
+                .put("destructiveHint", false)
+                .put("idempotentHint", true)
+                .put("openWorldHint", false))
 
     private fun resource(uri: String, name: String, mime: String) =
         JSONObject().put("uri", uri).put("name", name).put("mimeType", mime)
