@@ -50,7 +50,7 @@ fun ReportMcpWorkbench(
     val readOnlyToolNames = remember(toolSchemaJson) {
         runCatching {
             val array = JSONArray(toolSchemaJson)
-            (0 until array.length()).mapNotNull { array.optJSONObject(it)?.optString("name")?.takeIf(String::isNotBlank) }.toSet()
+            (0 until array.length()).mapNotNull { array.optJSONObject(it)?.optString("name")?.takeIf { it.isNotBlank() } }.toSet()
         }.getOrDefault(emptySet())
     }
     val unsupportedCalls = parsedCalls.filter { it.name !in readOnlyToolNames }
@@ -113,7 +113,7 @@ fun ReportMcpWorkbench(
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("AI 中间人 · 批量工具调用", style = MaterialTheme.typography.titleMedium)
                 Text("粘贴外部 AI 返回的工具调用 JSON。支持 OpenAI、Chat Completions、Anthropic tool_use、Gemini functionCalls、MCP tools/call 和 fenced JSON。解析与执行分离；执行前会按当前 MCP 只读工具清单逐项校验。", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(value = toolRequest, onValueChange = { toolRequest = it },
+                OutlinedTextField(value = toolRequest, onValueChange = { next ->\n                    toolRequest = next\n                    parsedCalls = emptyList()\n                    reviewed = false\n                    executionResult = ""\n                    parseMessage = "输入已修改，请重新解析并审核后再执行。"\n                },
                     label = { Text("AI 生成的批量工具调用 JSON") }, modifier = Modifier.fillMaxWidth(), minLines = 5)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
