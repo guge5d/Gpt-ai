@@ -17,7 +17,7 @@
 - Third-party resource blocking compares the request Origin to the top-level WebView Origin. It does not constitute a complete network firewall; redirects, browser-internal traffic and some worker/service-worker behavior are outside the current observer.
 - WebView file/content access remains disabled, mixed content is blocked, Safe Browsing is enabled, and camera/microphone/geolocation permission prompts are explicitly denied.
 - `PageContextBuilder` is the shared serialization path for JSON export, the AI request processor and MCP reads. It labels the schema version and capture time, includes bounded HTML and diagnostics, tracks truncation, and applies common redaction.
-- Page JSON includes at most 2 MiB HTML, 500 recent Network events, 500 Console messages and 500 native request records. Sensitive URL query keys/userinfo, common credential headers, sensitive meta tags, password input values and textarea contents are redacted on a best-effort basis. Visible page text may still contain personal data; response previews are opt-in.
+- Page JSON includes a DOM serialization capped at 2 MiB / 100,000 nodes (without materializing full `outerHTML`), 500 recent Network events, 500 Console messages and 500 native request records. Sensitive URL query keys/userinfo, common credential headers, sensitive meta tags, password input values and textarea contents are redacted on a best-effort basis. Visible page text may still contain personal data; response previews are opt-in.
 
 ## AI request processing and MCP
 
