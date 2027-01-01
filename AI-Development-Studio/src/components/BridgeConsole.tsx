@@ -31,7 +31,7 @@ export default function BridgeConsole({ prompt, onApplied }: Props) {
   const valid = !!batch && !parsed?.issues.length && !policy?.issues.length && !schedule?.cycle;
   const fullPrompt = buildBridgePrompt('Untitled Project (尚未连接)', prompt, '当前尚未连接本地项目。请先提出 project.inspect 请求，不要假设文件结构、依赖或可用命令。');
   const copyPrompt = async () => { try { await navigator.clipboard.writeText(fullPrompt); } catch { /* Clipboard permission may be unavailable. */ } };
-  const copySample = () => { setPayload(SAMPLE); setShowSample(false); setProposals([]); setBridgeMessage(''); };
+  const copySample = () => { setPayload(SAMPLE); setShowSample(false); setBridgeMessage('已载入示例；现有待审批提案仍保留在下方。'); };
   const proposalOperations = (batch?.operations ?? []).filter(op => op.tool === 'file.propose_create' || op.tool === 'file.propose_update');
   const proposalBatchSupported = !!batch && batch.operations.every(op => op.tool === 'file.propose_create' || op.tool === 'file.propose_update');
   const createProposals = async () => {
