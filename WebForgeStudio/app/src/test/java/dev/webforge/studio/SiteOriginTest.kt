@@ -26,4 +26,11 @@ class SiteOriginTest {
         assertEquals("http://[::1]:8080", SiteOrigin.normalize("http", "::1", 8080))
         assertEquals("http://[::1]:8080", SiteOrigin.normalize("http", "[::1]", 8080))
     }
+    @Test fun canonicalizesInternationalizedDomainNames() {
+        assertEquals(
+            "https://xn--fsqu00a.xn--0zwm56d",
+            SiteOrigin.normalize("https", "例子.测试", -1)
+        )
+    }
+
 }
