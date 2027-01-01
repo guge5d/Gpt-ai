@@ -22,6 +22,7 @@ data class PageCapabilityReport(
     val usesWorkerApis: Boolean,
     val usesWebRtc: Boolean,
     val usesIndexedDb: Boolean,
+    val usesDomStorage: Boolean,
     val usesWebGl: Boolean,
     val usesBroadcastChannel: Boolean,
     val usesClipboard: Boolean,
@@ -63,6 +64,7 @@ data class PageCapabilityReport(
         .put("usesWorkerApis", usesWorkerApis)
         .put("usesWebRtc", usesWebRtc)
         .put("usesIndexedDb", usesIndexedDb)
+        .put("usesDomStorage", usesDomStorage)
         .put("usesWebGl", usesWebGl)
         .put("usesBroadcastChannel", usesBroadcastChannel)
         .put("usesClipboard", usesClipboard)
@@ -115,7 +117,7 @@ data class PageCapabilityReport(
             if (serviceWorker || workers) warnings += "页面引用 Service Worker 或 Worker 能力。"
             if (evalLike) warnings += "发现 eval/Function 类动态代码入口。"
             if (sensitivePermissions) warnings += "发现剪贴板、地理位置、媒体设备、通知或支付 API 引用；是否实际获权仍由 WebView/系统权限控制。"
-            if (websocket || webAssembly || webRtc || indexedDb || webGl || broadcast || downloads > 0) warnings += "页面引用网络连接、存储、图形、实时通信或下载能力；静态引用不等于实际使用。"
+            if (websocket || webAssembly || webRtc || indexedDb || domStorage || webGl || broadcast || downloads > 0) warnings += "页面引用网络连接、存储、图形、实时通信或下载能力；静态引用不等于实际使用。"
             return PageCapabilityReport(
                 inlineScripts = scripts.count { !Regex("""(?i)\bsrc\s*=""").containsMatchIn(it.groupValues[1]) },
                 externalScripts = scripts.count { Regex("""(?i)\bsrc\s*=""").containsMatchIn(it.groupValues[1]) },
@@ -135,6 +137,7 @@ data class PageCapabilityReport(
                 usesWorkerApis = workers,
                 usesWebRtc = webRtc,
                 usesIndexedDb = indexedDb,
+                usesDomStorage = domStorage,
                 usesWebGl = webGl,
                 usesBroadcastChannel = broadcast,
                 usesClipboard = clipboard,
