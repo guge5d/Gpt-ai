@@ -312,7 +312,7 @@ fn apply_file_proposal(proposal_id: String, app: tauri::AppHandle, state: State<
         .set_title("AI Development Studio · 文件变更审批")
         .set_description(&description)
         .set_buttons(rfd::MessageButtons::YesNo)
-        .show();
+        .show() == rfd::MessageDialogResult::Yes;
     if !confirmed { return Err("用户取消了文件变更".into()); }
 
     let root_now = current_root(&state)?.canonicalize().map_err(|e| format!("项目根目录不可用：{e}"))?;
