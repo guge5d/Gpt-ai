@@ -5,7 +5,7 @@ import Editor from '@monaco-editor/react';
 import { Activity, Bot, Braces, ChevronDown, Code2, Command, FileCode2, FolderOpen, GitBranch, LockKeyhole, MessageSquareText, Plus, Search, ShieldCheck, Sparkles, Terminal, Workflow } from 'lucide-react';
 
 type Mode = 'API 自动' | '人工中转' | '纯手动';
-type HostStatus = { host: string; version: string; projectAttached: boolean; filesystemReady: boolean; executionReady: boolean };
+type HostStatus = { host: string; version: string; projectAttached: boolean; filesystemReady: boolean; executionReady: boolean };\ntype ProjectEntry = { path: string; name: string; kind: 'file' | 'directory' };\ntype ProjectSummary = { name: string };\nconst languageForPath = (path: string) => { const ext = path.split('.').pop()?.toLowerCase(); return ({ html:'HTML', htm:'HTML', css:'CSS', js:'JavaScript', jsx:'JavaScript', ts:'JavaScript', tsx:'JavaScript', php:'PHP', cpp:'C++', cc:'C++', c:'C++', h:'C++', hpp:'C++', cs:'C#', rs:'Rust', java:'Java', lua:'Lua' } as Record<string,string>)[ext ?? ''] ?? 'JavaScript'; };
 const languages = ['HTML', 'CSS', 'JavaScript', 'PHP', 'C++', 'C#', 'Rust', 'Java', 'Lua'];
 const monacoLanguages: Record<string,string> = { HTML:'html', CSS:'css', JavaScript:'javascript', PHP:'php', 'C++':'cpp', 'C#':'csharp', Rust:'rust', Java:'java', Lua:'lua' };
 const sample = [
@@ -31,8 +31,8 @@ const sample = [
 
 export default function App() {
   const [mode, setMode] = useState<Mode>('人工中转');
-  const [hostStatus, setHostStatus] = useState<HostStatus | null>(null);
-  useEffect(() => { let active = true; invoke<HostStatus>('get_host_status').then(status => { if (active) setHostStatus(status); }).catch(() => { if (active) setHostStatus(null); }); return () => { active = false; }; }, []);
+  const [hostStatus, setHostStatus] = useState<HostStatus | null>(null);\n  const [projectName, setProjectName] = useState('Untitled Project');\n  const [files, setFiles] = useState<ProjectEntry[]>([]);\n  const [activeFile, setActiveFile] = useState('');\n  const [hostError, setHostError] = useState('');
+  useEffect(() => { let active = true; invoke<HostStatus>('get_host_status').then(status => { if (active) setHostStatus(status); }).catch(() => { if (active) setHostStatus(null); }); return () => { active = false; }; }, []);\n  const openProject = async () => { try { const selected = await invoke<ProjectSummary | null>('select_project_root'); if (!selected) return; const tree = await invoke<ProjectEntry[]>('list_project_files'); setProjectName(selected.name); setFiles(tree); setActiveFile(''); setHostError(''); setHostStatus(await invoke<HostStatus>('get_host_status')); } catch (error) { setHostError(String(error)); } };\n  const openFile = async (path: string) => { if (!path) return; try { const value = await invoke<string>('read_project_file', { relativePath: path }); setCode(value); setActiveFile(path); setLanguage(languageForPath(path)); setHostError(''); } catch (error) { setHostError(String(error)); } };
   const [language, setLanguage] = useState('JavaScript');
   const [code, setCode] = useState(sample);
   const [prompt, setPrompt] = useState('请先理解当前项目结构，提出实现计划。未经审批不要写入文件或执行命令。');
@@ -41,23 +41,25 @@ export default function App() {
   return <main className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><Braces size={19}/></div><div><b>DEV STUDIO</b><small>AI DEVELOPMENT WORKSPACE</small></div></div>
-      <button className="project"><FolderOpen size={16}/><span><b>My Workspace</b><small>未连接项目</small></span><ChevronDown size={14}/></button>
+      <button className="project" onClick={openProject}><FolderOpen size={16}/><span><b>My Workspace</b><small>{hostStatus?.projectAttached ? projectName : '未连接项目'}</small></span><ChevronDown size={14}/></button>
       <div className="nav-caption">WORKSPACE</div>
       <button className="nav active"><Code2/>代码工作区</button><button className="nav"><Bot/>AI 工作台</button><button className="nav"><Workflow/>任务与执行流</button><button className="nav"><ShieldCheck/>审批中心 <i>2</i></button>
       <div className="nav-caption">DEVELOPMENT</div>
       <button className="nav"><Terminal/>终端与构建</button><button className="nav"><GitBranch/>Git 变更</button><button className="nav"><Activity/>运行与诊断</button>
       <div className="nav-caption">INTEGRATIONS</div>
       <button className="nav"><Command/>MCP 工具注册</button><button className="nav"><LockKeyhole/>权限与安全策略</button>
-      <div className="sidebar-bottom"><div className="connection"><span/>{hostStatus ? '桌面宿主已连接 · 文件访问未开放' : '本地工作站待连接'}</div><div className="profile"><div className="avatar">AI</div><div><b>Developer</b><small>安全模式已启用</small></div></div></div>
+      <div className="sidebar-bottom"><div className="connection"><span/>{hostStatus?.projectAttached ? '项目已打开 · 只读访问' : hostStatus ? '桌面宿主已连接 · 等待项目' : '本地工作站待连接'}</div><div className="profile"><div className="avatar">AI</div><div><b>Developer</b><small>安全模式已启用</small></div></div></div>
     </aside>
     <section className="main">
-      <header className="topbar"><div>Workspace <span>/</span> <b>Untitled Project</b><em><GitBranch size={12}/> main</em></div><div className="top-right"><label><ShieldCheck size={14}/>审批保护开启</label><button><Search size={17}/></button><div className="avatar">G</div></div></header>
+      <header className="topbar"><div>Workspace <span>/</span> <b>{projectName}</b><em><GitBranch size={12}/> main</em></div><div className="top-right"><label><ShieldCheck size={14}/>审批保护开启</label><button><Search size={17}/></button><div className="avatar">G</div></div></header>
       <div className="content">
-        <section className="hero"><div><div className="eyebrow"><Sparkles size={13}/> AI-NATIVE DEVELOPMENT ENVIRONMENT</div><h1>Build with intelligence<span>.</span></h1><p>让 AI 理解工程，让工作站守住边界。每一次修改都可审查、可追踪、可回滚。</p></div><button className="primary"><Plus size={16}/>打开项目</button></section>
+        <section className="hero"><div><div className="eyebrow"><Sparkles size={13}/> AI-NATIVE DEVELOPMENT ENVIRONMENT</div><h1>Build with intelligence<span>.</span></h1><p>让 AI 理解工程，让工作站守住边界。每一次修改都可审查、可追踪、可回滚。</p></div><button className="primary" onClick={openProject}><Plus size={16}/>打开项目</button></section>
         <section className="stats"><article><small>SUPPORTED LANGUAGES</small><b>09</b><label>语言专属工具链策略</label></article><article><small>AI EXECUTION MODES</small><b>03</b><label>API · 人工中转 · 手动</label></article><article><small>WRITE POLICY</small><b className="medium">审批优先</b><label>默认不直接改动原项目</label></article><article><small>MCP STATUS</small><b className="medium muted">未连接</b><label>等待注册工具服务</label></article></section>
         <section className="work-grid">
-          <article className="panel editor"><div className="panel-head"><div><FileCode2 size={16}/>编辑器 <span className="file-tag">playground.ts</span></div><div className="head-actions"><button onClick={()=>setShowLanguages(!showLanguages)}>{language}<ChevronDown size={13}/></button><button><Search size={15}/></button></div></div>
+          <article className="panel editor"><div className="panel-head"><div><FileCode2 size={16}/>编辑器 <span className="file-tag">{activeFile || "playground.ts"}</span></div><div className="head-actions"><button onClick={()=>setShowLanguages(!showLanguages)}>{language}<ChevronDown size={13}/></button><button><Search size={15}/></button></div></div>
             {showLanguages&&<div className="language-menu">{languages.map(item=><button key={item} onClick={()=>{setLanguage(item);setShowLanguages(false)}}>{item}</button>)}</div>}
+            {files.length > 0 && <div className="file-picker"><span><FolderOpen size={13}/>{files.filter(file=>file.kind==='file').length} 个可读文件</span><select value={activeFile} onChange={event=>void openFile(event.target.value)}><option value="">选择项目文件…</option>{files.filter(file=>file.kind==='file').map(file=><option key={file.path} value={file.path}>{file.path}</option>)}</select></div>}
+            {hostError && <div className="host-error">{hostError}</div>}
             <div className="monaco-wrap"><Editor height="360px" theme="vs-dark" language={monacoLanguages[language] ?? 'plaintext'} value={code} onChange={value=>setCode(value ?? '')} options={{ minimap:{enabled:false}, fontSize:12, lineHeight:21, padding:{top:14,bottom:14}, scrollBeyondLastLine:false, automaticLayout:true, roundedSelection:false, wordWrap:'on', tabSize:2, renderLineHighlight:'gutter', overviewRulerBorder:false, scrollbar:{verticalScrollbarSize:8,horizontalScrollbarSize:8} }} /></div><div className="editor-foot"><span>◉ 本地编辑缓冲区 · 尚未绑定真实项目</span><span>UTF-8　 Spaces: 2　 {language}　{code.split('\n').length} lines</span></div>
           </article>
           <article className="panel assistant"><div className="panel-head"><div><Bot size={17}/>AI 工作台</div><small>PREVIEW</small></div>
