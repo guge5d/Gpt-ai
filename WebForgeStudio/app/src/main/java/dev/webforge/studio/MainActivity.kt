@@ -93,6 +93,8 @@ class MainActivity : ComponentActivity() {
     private val selectedElementLines = mutableStateListOf<String>()
     private var sourceQuery by mutableStateOf("")
     private var latestHtmlSnapshot by mutableStateOf("")
+    private var latestHtmlCharacters by mutableStateOf(0)
+    private var latestHtmlTruncated by mutableStateOf(false)
     private var includeNetworkPreviews by mutableStateOf(false)
     private var selectedElementSelector by mutableStateOf("")
     private var panel by mutableStateOf("Browser")
@@ -263,7 +265,7 @@ class MainActivity : ComponentActivity() {
                 }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     if (routeGoogleOAuthFromPageStart(view, url)) return
-                    if (view === activeWebView()) { latestHtmlSnapshot = ""; sourceLines.clear(); elementLines.clear(); selectedElementLines.clear(); selectedElementSelector = "" }
+                    if (view === activeWebView()) { latestHtmlSnapshot = ""; latestHtmlCharacters = 0; latestHtmlTruncated = false; sourceLines.clear(); elementLines.clear(); selectedElementLines.clear(); selectedElementSelector = "" }
                     applySitePolicy(view, url)
                     if (view === browser) pageUrl = url ?: pageUrl
                 }
@@ -437,7 +439,9 @@ class MainActivity : ComponentActivity() {
             archiveProgress = archiveProgress,
             archiveTasks = tasks,
             archiveHistory = archives,
-            includeNetworkPreviews = includeNetworkPreviews
+            includeNetworkPreviews = includeNetworkPreviews,
+            htmlCharacters = latestHtmlCharacters,
+            htmlTruncated = latestHtmlTruncated
         )
     }
 
@@ -614,7 +618,7 @@ class MainActivity : ComponentActivity() {
                   elements.push(e.tagName.toLowerCase()+id+cls+(attrs?'  '+attrs:''));
                 }
               }
-              return JSON.stringify({html:'<!doctype html>\\n'+document.documentElement.outerHTML.slice(0,${boundedChars}),elements:elements,total:total});
+              const fullHtml='<!doctype html>\\n'+document.documentElement.outerHTML;return JSON.stringify({html:fullHtml.slice(0,${boundedChars}),htmlCharacters:fullHtml.length,htmlTruncated:fullHtml.length>${boundedChars},elements:elements,total:total});
             })();
         """.trimIndent()) { raw ->
             runCatching {
@@ -627,6 +631,12 @@ class MainActivity : ComponentActivity() {
                 elementLines.clear()
                 elementLines.add("DOM 元素总数：${payload.optInt("total")}")
                 val elements = payload.optJSONArray("elements")
+                if (elements != null) for (i in 0 until elements.length()) elementLines.add(elements.optString(i))
+                onComplete?.invoke()
+            }
+        }
+    }
+("elements")
                 if (elements != null) for (i in 0 until elements.length()) elementLines.add(elements.optString(i))
                 onComplete?.invoke()
             }
@@ -1387,7 +1397,7 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 if (routeGoogleOAuthFromPageStart(view, url)) return
-                if (view === activeWebView()) { latestHtmlSnapshot = ""; sourceLines.clear(); elementLines.clear(); selectedElementLines.clear(); selectedElementSelector = "" }
+                if (view === activeWebView()) { latestHtmlSnapshot = ""; latestHtmlCharacters = 0; latestHtmlTruncated = false; sourceLines.clear(); elementLines.clear(); selectedElementLines.clear(); selectedElementSelector = "" }
                 applySitePolicy(view, url)
                 if (popupWindows.lastOrNull() === view) popupUrl = url.orEmpty()
             }
