@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.8
+- Apply strict-origin-when-cross-origin referrer behavior to archive downloads: same-origin requests retain the page URL, cross-origin requests receive only the origin, and HTTPS-to-HTTP requests omit Referer.
+- Add unit tests for same-origin, cross-origin, downgrade and non-default-port referrer handling.
+
 ## 1.5.7
 - Bind archive progress and completion callbacks to the task ID that started the capture, preventing stale callbacks from updating a later task.
 - Mark active archive tasks as interrupted during Activity teardown so they remain explicitly retryable after the app is closed or recreated.
