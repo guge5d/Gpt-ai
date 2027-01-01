@@ -129,7 +129,6 @@ class McpLocalServer(
                     .getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "tool failed") }
                 success(id, JSONObject()
                     .put("content", JSONArray().put(JSONObject().put("type", "text").put("text", result.toString(2))))
-                    .put("structuredContent", result)
                     .put("isError", result.optBoolean("ok").not()))
             }
             else -> JSONObject().put("jsonrpc", "2.0").put("id", id ?: JSONObject.NULL)
