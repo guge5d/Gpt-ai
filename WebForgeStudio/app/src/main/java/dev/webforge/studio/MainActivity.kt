@@ -263,8 +263,9 @@ class MainActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
-                    if (request.isForMainFrame) applySitePolicy(view, uri.toString())
-                    return handleExternalNavigation(uri, view)
+                    val handledExternally = handleExternalNavigation(uri, view)
+                    if (!handledExternally && request.isForMainFrame) applySitePolicy(view, uri.toString())
+                    return handledExternally
                 }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     if (routeGoogleOAuthFromPageStart(view, url)) return
@@ -1519,8 +1520,9 @@ class MainActivity : ComponentActivity() {
         popup.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
-                if (request.isForMainFrame) applySitePolicy(view, uri.toString())
-                return handleExternalNavigation(uri, view)
+                val handledExternally = handleExternalNavigation(uri, view)
+                if (!handledExternally && request.isForMainFrame) applySitePolicy(view, uri.toString())
+                return handledExternally
             }
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 if (routeGoogleOAuthFromPageStart(view, url)) return
