@@ -53,4 +53,12 @@ class PageCapabilityAnalyzerTest {
         assertTrue(report.thirdPartyHosts.isEmpty())
     }
 
+    @Test fun canonicalizesUnicodeHostsWhenFindingThirdPartyResources() {
+        val report = PageCapabilityAnalyzer.analyze(
+            """<script src="https://例子.测试/app.js"></script>""",
+            "https://xn--fsqu00a.xn--0zwm56d"
+        )
+        assertTrue(report.thirdPartyHosts.isEmpty())
+    }
+
 }
