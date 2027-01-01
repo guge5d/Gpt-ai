@@ -5,23 +5,25 @@ import org.junit.Test
 
 class SiteOriginTest {
     @Test fun normalizesSchemeHostAndDefaultPorts() {
-        assertEquals("https://example.com", SiteOrigin.fromUrl("HTTPS://Example.COM:443/path?q=1"))
-        assertEquals("http://example.com", SiteOrigin.fromUrl("http://Example.com:80/"))
+        assertEquals("https://example.com", SiteOrigin.normalize("HTTPS", "Example.COM", 443))
+        assertEquals("http://example.com", SiteOrigin.normalize("http", "Example.com", 80))
+        assertEquals("https://example.com", SiteOrigin.normalize("https", "example.com", -1))
     }
 
     @Test fun preservesNonDefaultPorts() {
-        assertEquals("https://example.com:8443", SiteOrigin.fromUrl("https://example.com:8443/path"))
+        assertEquals("https://example.com:8443", SiteOrigin.normalize("https", "example.com", 8443))
     }
 
-    @Test fun rejectsNonHttpSchemesAndRelativeUrls() {
-        assertNull(SiteOrigin.fromUrl("file:///tmp/page.html"))
-        assertNull(SiteOrigin.fromUrl("data:text/html,hello"))
-        assertNull(SiteOrigin.fromUrl("javascript:alert(1)"))
-        assertNull(SiteOrigin.fromUrl("/relative/path"))
-        assertNull(SiteOrigin.fromUrl(null))
+    @Test fun rejectsNonHttpSchemesAndMissingHosts() {
+        assertNull(SiteOrigin.normalize("file", "localhost", -1))
+        assertNull(SiteOrigin.normalize("data", "localhost", -1))
+        assertNull(SiteOrigin.normalize("javascript", "localhost", -1))
+        assertNull(SiteOrigin.normalize("https", null, -1))
+        assertNull(SiteOrigin.normalize(null, "example.com", -1))
     }
 
-    @Test fun supportsIpv6Origins() {
-        assertEquals("http://[::1]:8080", SiteOrigin.fromUrl("http://[::1]:8080/path"))
+    @Test fun supportsIpv6OriginsWithoutDoubleBracketing() {
+        assertEquals("http://[::1]:8080", SiteOrigin.normalize("http", "::1", 8080))
+        assertEquals("http://[::1]:8080", SiteOrigin.normalize("http", "[::1]", 8080))
     }
 }
