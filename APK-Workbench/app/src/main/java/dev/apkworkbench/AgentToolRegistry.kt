@@ -138,9 +138,14 @@ object AgentToolRegistry {
                 "get_analysis_summary" -> JSONObject()
                     .put("ok", true)
                     .put("fileName", context.fileName)
-                    .put("report", context.report)
+                    .put("reportPreview", context.report.take(12000))
+                    .put("reportLength", context.report.length)
+                    .put("reportTruncated", context.report.length > 12000)
                     .put("fileCount", context.entries.size)
                     .put("endpointCount", context.endpoints.size)
+                    .put("runtimeSessionCount", context.runtimeSessions.size)
+                    .put("activeSessionId", context.activeSessionId)
+                    .put("runtimeEventCount", context.runtimeEventCount)
                 "list_runtime_sessions" -> JSONObject().put("ok", true)
                     .put("total", context.runtimeSessions.size)
                     .put("items", JSONArray().apply {
@@ -193,7 +198,7 @@ object AgentToolRegistry {
                     val limit = args.optInt("limit", 100).coerceIn(1, 500)
                     val matches = (context.report.lines().mapIndexed { i, line -> "报告第 ${i + 1} 行：$line" } +
                         context.entries.map { "文件：$it" })
-                        .filter { it.contains(query, ignoreCase = true) }.take(limit)
+                        .filter { it.contains(query, ignoreCase = true) }.take(limit).map { it.take(500) }
                     JSONObject().put("ok", true).put("query", query)
                         .put("totalMatches", matches.size).put("matches", JSONArray(matches))
                 }
