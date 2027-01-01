@@ -159,7 +159,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         logcatImportStatus = result.fold(
-                            onSuccess = { s -> "导入完成：\${s.linesRead} 行；事件 \${s.eventsWritten}；续行 \${s.continuationLines}；忽略 \${s.ignoredLines}。" },
+                            onSuccess = { s -> "导入完成：${s.linesRead} 行；事件 ${s.eventsWritten}；续行 ${s.continuationLines}；忽略 ${s.ignoredLines}。" },
                             onFailure = { e -> "导入失败：" + (e.message ?: e.javaClass.simpleName) }
                         )
                         usageEvents = withContext(Dispatchers.IO) { SandboxSessionManager(this@MainActivity).listEvents(config.sessionId, 2000) }
@@ -194,8 +194,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     snapshotStatus = saved.fold(
-                        onSuccess = { "静态快照已保存 · SHA-256 \${it.take(16)}…" },
-                        onFailure = { "分析完成，但快照保存失败：\${it.message}" }
+                        onSuccess = { "静态快照已保存 · SHA-256 ${it.take(16)}…" },
+                        onFailure = { "分析完成，但快照保存失败：${it.message}" }
                     )
                     busy = false
                 }
