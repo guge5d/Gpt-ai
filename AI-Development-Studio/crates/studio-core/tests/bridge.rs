@@ -1,6 +1,10 @@
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, fs, time::Duration};
-use studio_core::{Studio, paths, protocol, runner, secrets, store::Mode};
+use std::{collections::BTreeSet, fs};
+#[cfg(unix)]
+use std::time::Duration;
+#[cfg(unix)]
+use studio_core::runner;
+use studio_core::{Studio, paths, protocol, secrets, store::Mode};
 use tempfile::TempDir;
 
 struct Env {
