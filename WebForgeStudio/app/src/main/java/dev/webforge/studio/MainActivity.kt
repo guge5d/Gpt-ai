@@ -2406,10 +2406,10 @@ class MainActivity : ComponentActivity() {
             settings.mediaPlaybackRequiresUserGesture = inheritedPolicy.mediaPlaybackRequiresUserGesture
             settings.safeBrowsingEnabled = true
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            settings.javaScriptCanOpenWindowsAutomatically = true
+            settings.javaScriptCanOpenWindowsAutomatically = inheritedPolicy.popupsEnabled
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            settings.setSupportMultipleWindows(true)
+            settings.setSupportMultipleWindows(inheritedPolicy.popupsEnabled)
         }
         popup.addJavascriptInterface(ConsoleBridge(
             logSink = { line -> runOnUiThread { appendBounded(consoleLines, line, 500) } },
