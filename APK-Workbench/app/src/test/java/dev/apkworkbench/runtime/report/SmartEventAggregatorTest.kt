@@ -28,6 +28,16 @@ class SmartEventAggregatorTest {
         assertEquals(2, groups.size)
     }
 
+    @Test fun longRepeatedRunsKeepBoundedIdSamples() {
+        val events = (0 until 1000).map { event("event-$it", it.toLong() * 10) }
+        val group = SmartEventAggregator.aggregate(events).single()
+        assertEquals(1000, group.count)
+        assertEquals(16, group.eventIds.size)
+        assertTrue(group.eventIdsTruncated)
+        assertEquals("event-0", group.eventIds.first())
+        assertEquals("event-999", group.eventIds.last())
+    }
+
     @Test fun outOfOrderInputIsSorted() {
         val groups = SmartEventAggregator.aggregate(listOf(event("b", 1200), event("a", 1000)))
         assertEquals(1, groups.size)
