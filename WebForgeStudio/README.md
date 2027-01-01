@@ -16,7 +16,7 @@ WebForge Studio is a native Android Kotlin + Jetpack Compose browser and best-ef
 - Per-Origin policy controls for JavaScript, CSS, images, third-party HTTP(S) resources, popups, DOM Storage, third-party cookies and media autoplay gesture requirements.
 - Default-deny popup creation and third-party cookies; camera, microphone and geolocation permission requests are explicitly denied. File/content access stays disabled and mixed content remains blocked.
 - Static bounded HTML capability scan reports inline/external scripts, style blocks, stylesheets, inline event handlers, forms, frames, third-party origins, WebSocket, WebAssembly, Service Worker, eval/Function and sensitive permission/device API references.
-- Capability findings are heuristic indicators only; they are not malware detection and cannot prove a site safe. JavaScript is configured per WebView, so it affects all frames in that WebView; CSS injection targets the inspected document, not every cross-origin frame.
+- Capability findings are heuristic indicators only; they are not malware detection and cannot prove a site safe. JavaScript is configured per WebView, so it affects all frames in that WebView; CSS injection targets the inspected document, not every cross-origin frame. If JavaScript is disabled at the same time, external stylesheets are still blocked but some inline styles may remain.
 
 ### AI context and MCP
 - Shared versioned page context JSON combines the bounded HTML snapshot, per-site policy, capability report, Network metadata, Console messages, selected DOM node and archive history. JSON HTML is capped at 2 MiB and reports its original size and truncation state.
