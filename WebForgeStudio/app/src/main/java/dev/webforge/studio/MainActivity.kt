@@ -2394,10 +2394,11 @@ class MainActivity : ComponentActivity() {
         popupWindows.lastOrNull() ?: if (offlinePreviewUrl != null) previewWebView else if (::browser.isInitialized) browser else null
 
     private fun createPopupWindow(isUserGesture: Boolean, resultMsg: android.os.Message?, sourceView: WebView?): Boolean {
-        if (!isUserGesture || sourceView == null || !sitePolicyStore.get(sourceView.url).popupsEnabled) return false
-        if (popupWindows.size >= 4) return false
-        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-        val inheritedPolicy = sitePolicyStore.get(sourceView.url)
+        val parentView = sourceView ?: return false
+        val inheritedPolicy = sitePolicyStore.get(parentView.url)
+        val transport = resultMsg?.obj as? WebView.WebViewTransport
+        if (!PopupWindowLifecycle.canCreate(isUserGesture, inheritedPolicy.popupsEnabled, popupWindows.size, transport != null)) return false
+        val popupTransport = transport ?: return false
         val popup = WebView(this).apply {
             settings.javaScriptEnabled = inheritedPolicy.javaScriptEnabled
             settings.domStorageEnabled = inheritedPolicy.domStorageEnabled
@@ -2474,18 +2475,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         popupWindows.add(popup)
-        applySitePolicy(popup, sourceView.url)
+        applySitePolicy(popup, parentView.url)
         popupTitle = "新窗口"
         popupUrl = "about:blank"
-        transport.webView = popup
+        popupTransport.webView = popup
         resultMsg?.sendToTarget()
         return true
     }
 
     private fun closePopupWindow(window: WebView) {
         val index = popupWindows.indexOf(window)
-        if (index < 0) return
-        for (i in popupWindows.lastIndex downTo index) {
+        val closeOrder = PopupWindowLifecycle.closeIndices(popupWindows.size, index) ?: return
+        for (i in closeOrder) {
             val closing = popupWindows.removeAt(i)
             runCatching {
                 (closing.parent as? android.view.ViewGroup)?.removeView(closing)
