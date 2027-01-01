@@ -24,7 +24,7 @@ data class PageContextInput(
 )
 
 object PageContextBuilder {
-    private val sensitiveQueryKeys = setOf("token", "access_token", "accesstoken", "refresh_token", "refreshtoken", "key", "api_key", "apikey", "secret", "client_secret", "password", "signature", "sig", "auth", "authorization", "session", "sessionid", "jwt", "code")
+    private val sensitiveQueryKeys = setOf("token", "access_token", "accesstoken", "refresh_token", "refreshtoken", "key", "api_key", "apikey", "secret", "client_secret", "password", "signature", "sig", "auth", "authorization", "session", "sessionid", "jwt", "code", "email", "phone", "mobile", "username", "user", "account", "uid", "id_token", "idtoken")
 
     fun build(input: PageContextInput): JSONObject = build(
         url = input.url,
@@ -153,6 +153,7 @@ object PageContextBuilder {
             match.groupValues[1] + "[REDACTED]" + match.groupValues[2]
         }
         safe = Regex("""(?is)<input\b[^>]*type\s*=\s*['"]password['"][^>]*>""").replace(safe, "[PASSWORD INPUT REDACTED]")
+        safe = Regex("""(?is)<meta\b[^>]*(?:csrf|token|secret|password|auth)[^>]*>""").replace(safe, "[SENSITIVE META REDACTED]")
         return redact(safe).take(2_097_152)
     }
 
