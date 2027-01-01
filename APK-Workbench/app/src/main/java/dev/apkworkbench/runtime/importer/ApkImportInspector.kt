@@ -92,12 +92,10 @@ class ApkImportInspector(private val context: Context) {
     }
 
     private fun capabilityProfile(apk: File, info: PackageInfo): ApkCapabilityProfile {
-        val dexCount: Int
-        val nativeLibraries: List<String>
-        ZipFile(apk).use { zip ->
+        val (dexCount, nativeLibraries) = ZipFile(apk).use { zip ->
             val names = zip.entries().asSequence().filter { !it.isDirectory }.map { it.name }.toList()
-            dexCount = names.count { it.matches(Regex("classes(\\\\d*)?\\\\.dex")) }
-            nativeLibraries = names.filter { it.startsWith("lib/") && it.endsWith(".so", true) }.sorted()
+            names.count { it.matches(Regex("classes(\\d*)?\\.dex")) } to
+                names.filter { it.startsWith("lib/") && it.endsWith(".so", true) }.sorted()
         }
         val appInfo = info.applicationInfo
         return ApkCapabilityProfile(
