@@ -12,10 +12,11 @@
 - JavaScript 代码生成，字符串字面量会转义控制字符及 U+2028/U+2029。
 - 数字有限性、除零错误和 Unicode 码点文本比较的运行时辅助函数。
 - 命令行输入 .hua 文件并生成 .js 文件。
+- 新增独立 Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位。
 
 ## 暂未实现
 
-循环、函数声明、模块、异常、字符串插值、数组/对象、完整 Source Map、HTML/CSS/PHP 后端、IDE、真实运行器和 APK 打包都尚未实现。当前 IR 只覆盖现有编译器子集；源偏移仍是 JVM UTF-16 索引，AST 尚无独立 nodeId，sourceFiles/modulePath 尚未接入真实 Source Manager。标识符的 start/end 偏移当前使用 JVM UTF-16 索引，column 使用 Unicode 码点计数；这不是 UTF-8 字节偏移。NFC 等价标识符会统一解析，并在同一作用域重复定义时给出诊断。当前不应将 0.2.0 称为 Hua 1.0 完整编译器。
+循环、函数声明、模块、异常、字符串插值、数组/对象、完整 Source Map、HTML/CSS/PHP 后端、IDE、真实运行器和 APK 打包都尚未实现。当前 IR 只覆盖现有编译器子集；AST 尚未正式携带 nodeId，IR originNodeIds 尚未连接真实 AST 节点；SourceManager 目前作为独立源文件/快照基础设施，尚未替换 Lexer 的现有字符串输入与 SourceSpan 管线。标识符的现有 start/end 偏移仍使用 JVM UTF-16 索引，column 使用 Unicode 码点计数；新 SourceSnapshot 可提供 UTF-8 byte offset，但尚未贯穿所有诊断和 IR 节点。NFC 等价标识符会统一解析，并在同一作用域重复定义时给出诊断。当前不应将 0.2.0 称为 Hua 1.0 完整编译器。
 
 ## 构建与使用
 
