@@ -1,7 +1,5 @@
 package dev.huawen.compiler
 
-import java.io.File
-import java.net.URI
 import java.text.Normalizer
 import kotlin.system.exitProcess
 
@@ -28,6 +26,22 @@ private fun coverSpan(first: SourceSpan, last: SourceSpan): SourceSpan {
     )
 }
 private enum class K { ID, NUMBER, STRING, OP, COLON, COMMA, LP, RP, NL, INDENT, DEDENT, EOF }
+
+internal object HuaReservedWords {
+    val all = setOf(
+        "定义", "常量",
+        "如果", "否则如果", "否则", "当", "重复", "次", "遍历", "在",
+        "函数", "返回",
+        "导入", "从", "导出",
+        "异步", "等待",
+        "尝试", "捕获", "最终", "抛出",
+        "跳出", "继续",
+        "数字", "文本", "布尔", "空值", "数组", "对象", "任意",
+        "且", "或", "非",
+        "真", "假", "空"
+    )
+}
+
 private data class Token(val kind: K, val text: String, val span: SourceSpan, val normalizedText: String = text)
 private class ParseFailure(val diagnostic: Diagnostic) : RuntimeException()
 
@@ -540,7 +554,7 @@ private class Parser(private val tokens: List<Token>) {
         if (word("定义") || word("常量")) {
             val declarationStart = previous().span
             val constant = previous().text == "常量"
-            val name = take(K.ID, "需要变量名称")
+            val name = takeIdentifier("需要变量名称")
             val type = if (word("为")) take(K.ID, "需要类型名称").text else null
             takeOp("=", "变量声明需要 =")
             val value = expression()
@@ -629,7 +643,14 @@ private class Parser(private val tokens: List<Token>) {
         if (word("真")) return Bool(true, previous().span)
         if (word("假")) return Bool(false, previous().span)
         if (word("空")) return Nil(previous().span)
-        if (match(K.ID)) return Name(previous().text, previous().normalizedText, previous().span)
+        if (check(K.ID)) {
+            val token = peek()
+            if (token.text in HuaReservedWords.all) {
+                fail("HUA-P001", "保留字“${token.text}”不能作为标识符。", token.span)
+            }
+            advance()
+            return Name(token.text, token.normalizedText, token.span)
+        }
         if (match(K.LP)) { val e = expression(); take(K.RP, "表达式缺少右括号"); return e }
         fail("HUA-P001", "需要表达式。", peek().span)
     }
@@ -639,6 +660,13 @@ private class Parser(private val tokens: List<Token>) {
     private fun op(vararg values: String) = if (isOp(*values)) { advance(); true } else false
     private fun isOp(vararg values: String) = check(K.OP) && peek().text in values
     private fun takeOp(value: String, message: String): Token = if (isOp(value)) advance() else fail("HUA-P001", message, peek().span)
+    private fun takeIdentifier(message: String): Token {
+        val token = take(K.ID, message)
+        if (token.text in HuaReservedWords.all) {
+            fail("HUA-P001", "保留字“${token.text}”不能作为标识符。", token.span)
+        }
+        return token
+    }
     private fun take(kind: K, message: String): Token = if (check(kind)) advance() else fail("HUA-P001", message, peek().span)
     private fun match(kind: K) = if (check(kind)) { advance(); true } else false
     private fun check(kind: K) = peek().kind == kind
@@ -723,7 +751,7 @@ data class CompileResult(
     val sourceMapJson: String? get() = sourceMap?.toJson()
 }
 object HuaCompiler {
-    const val VERSION = "0.3.0"
+    const val VERSION = "0.3.1"
     fun compile(source: String, snapshot: SourceSnapshot? = null): CompileResult {
         require(snapshot == null || snapshot.text == source) { "Source snapshot text must match the compilation input." }
         val (tokens, lexErrors) = Lexer(source, snapshot).scan()
@@ -746,28 +774,6 @@ object HuaCompiler {
     }
 }
 fun main(args: Array<String>) {
-    if (args.isEmpty()) { System.err.println("用法：huawen-compiler <source.hua> [output.js]"); return }
-    val input = File(args[0])
-    if (!input.isFile) { System.err.println("找不到源文件：${input.path}"); exitProcess(1) }
-
-    val snapshot = SourceManager().register(input.name, input.readText(Charsets.UTF_8))
-    val sourceResult = HuaSourceCompiler.compile(snapshot)
-    val result = sourceResult.result
-    if (!result.success) {
-        result.diagnostics.forEach { d -> System.err.println("${input.path}:${d.span.line}:${d.span.column}: ${d.code}: ${d.message}") }
-        exitProcess(1)
-    }
-
-    val output = File(args.getOrNull(1) ?: input.resolveSibling(input.nameWithoutExtension + ".js").path)
-    val mapOutput = File(output.path + ".map")
-    val sourceMap = result.sourceMap?.copy(file = output.name)
-        ?: error("Source-aware compilation did not produce a Source Map.")
-    val mapUrl = URI(null, null, mapOutput.name, null, null).rawPath
-    mapOutput.writeText(sourceMap.toJson(), Charsets.UTF_8)
-    output.writeText(
-        result.javascript!! + "\n//# sourceMappingURL=$mapUrl\n",
-        Charsets.UTF_8
-    )
-    println("编译成功：${output.path}")
-    println("Source Map：${mapOutput.path}")
+    val exitCode = HuaCompilerCli.run(args)
+    if (exitCode != 0) exitProcess(exitCode)
 }
