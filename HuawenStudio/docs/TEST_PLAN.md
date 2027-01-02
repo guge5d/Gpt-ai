@@ -176,7 +176,7 @@ CI、APK 构建与真机验证状态分别报告。
 ## 追加：Source Manager 基础模型
 
 - SourceSnapshot 必须保留 UTF-8 字节偏移、UTF-16 偏移、Unicode 码点列号和 UTF-16 列号。
-- 必须覆盖中文 BMP 字符、补充平面字符、LF/CRLF 和跨行位置。
+- 必须覆盖中文 BMP 字符、补充平面字符、LF/CRLF 和跨行位置；拒绝拆分代理对的偏移及非法孤立代理项。
 - 文件重新注册后版本递增，旧快照内容不得被修改。
 - 内容哈希必须随源文本变化。
 - 已新增 SourceModelTest 与 SourceCompilationTest，覆盖文件快照、UTF-8/UTF-16 映射、诊断范围映射、IR 节点与符号来源范围，以及 AST nodeId 经 Lowering 写入 IR originNodeIds；测试尚未执行。HuaSourceCompiler 已提供边界适配，但 Lexer/Parser 内部尚未完全迁移到 SourceSnapshot。
