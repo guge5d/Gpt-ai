@@ -89,4 +89,40 @@ class SourceModelTest {
         }
     }
 
+    @Test
+    fun canonicalizesEquivalentRelativePathSpellingsToOneSourceIdentity() {
+        val manager = SourceManager()
+        val first = manager.register("src/main.hua", "显示(1)")
+        val second = manager.register("src//./nested/../main.hua", "显示(2)")
+        val third = manager.register("src\\main.hua", "显示(3)")
+
+        assertEquals(first.file.id, second.file.id)
+        assertEquals(second.file.id, third.file.id)
+        assertEquals(1L, first.file.version)
+        assertEquals(2L, second.file.version)
+        assertEquals(3L, third.file.version)
+        assertEquals("src/main.hua", third.file.path)
+        assertEquals("显示(3)", assertNotNull(manager.latest("src/./main.hua")).text)
+        assertEquals(1, manager.files().size)
+    }
+
+    @Test
+    fun rejectsAbsoluteAndProjectRootEscapingSourcePaths() {
+        val manager = SourceManager()
+        assertFailsWith<IllegalArgumentException> { manager.register("/etc/passwd", "显示(1)") }
+        assertFailsWith<IllegalArgumentException> { manager.register("C:\\temp\\main.hua", "显示(1)") }
+        assertFailsWith<IllegalArgumentException> { manager.register("../../outside.hua", "显示(1)") }
+        assertFailsWith<IllegalArgumentException> { manager.register("src/../../outside.hua", "显示(1)") }
+        assertFailsWith<IllegalArgumentException> { manager.register("src/\u0000main.hua", "显示(1)") }
+    }
+
+    @Test
+    fun unregisterAndLookupUseTheSameCanonicalPathRules() {
+        val manager = SourceManager()
+        manager.register("src//./main.hua", "显示(1)")
+        assertEquals("显示(1)", assertNotNull(manager.latest("src/nested/../main.hua")).text)
+        assertEquals(true, manager.unregister("src/./main.hua"))
+        assertEquals(null, manager.latest("src/main.hua"))
+    }
+
 }
