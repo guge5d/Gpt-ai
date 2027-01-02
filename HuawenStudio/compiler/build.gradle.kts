@@ -8,7 +8,7 @@ group = "dev.huawen"
 version = "0.3.1"
 repositories { mavenCentral() }
 kotlin { jvmToolchain(21) }
-tasks.withType<KotlinCompile>().configureEach { kotlinOptions.jvmTarget = "17" }
+tasks.withType<KotlinCompile>().configureEach { kotlinOptions.jvmTarget = "21" }
 dependencies {
     testImplementation(kotlin("test-junit5"))
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.10.2")
