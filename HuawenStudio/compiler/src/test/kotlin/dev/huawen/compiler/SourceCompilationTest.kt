@@ -40,6 +40,11 @@ class SourceCompilationTest {
         assertTrue(compiled.result.ir!!.declarations.all { it.source.fileId == snapshot.file.id })
         assertTrue(compiled.result.ir!!.declarations.all { it.source.startUtf8ByteOffset != null })
         assertTrue(compiled.result.ir!!.declarations.all { it.source.endUtf8ByteOffset != null })
+        val declarationSpan = compiled.result.ir!!.declarations.first().source
+        assertEquals(0, declarationSpan.start)
+        assertEquals(29, declarationSpan.end)
+        assertEquals(0, declarationSpan.startUtf8ByteOffset)
+        assertEquals(29, declarationSpan.endUtf8ByteOffset)
         assertTrue(compiled.result.ir!!.declarations.all { it.originNodeIds.all { id -> id.startsWith("ast:${snapshot.file.id}:") } })
         assertEquals(1, compiled.symbolDeclarationRanges.size)
         assertTrue(compiled.irSourceRanges.values.all { it.fileId == snapshot.file.id })
