@@ -49,6 +49,7 @@ internal object HuaCompilerLimits {
     const val MAX_SOURCE_BYTES = 4 * 1024 * 1024
     const val MAX_SOURCE_CHARS = 4 * 1024 * 1024
     const val MAX_TOKENS = 200_000
+    const val MAX_DIAGNOSTICS = 10_000
     const val MAX_LINES = 200_000
     const val MAX_STRING_LITERAL_CHARS = 1 * 1024 * 1024
     const val MAX_NESTING_DEPTH = 128
@@ -70,7 +71,23 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
     }
 
     private val out = mutableListOf<Token>()
-    private val errors = mutableListOf<Diagnostic>()
+    private val errors = object : ArrayList<Diagnostic>() {
+        var limitReached = false
+
+        operator fun plusAssign(diagnostic: Diagnostic) {
+            if (limitReached) return
+            if (size >= HuaCompilerLimits.MAX_DIAGNOSTICS) {
+                add(Diagnostic(
+                    "HUA-L004",
+                    "词法诊断数量超过编译上限 ${HuaCompilerLimits.MAX_DIAGNOSTICS}。",
+                    diagnostic.span
+                ))
+                limitReached = true
+            } else {
+                add(diagnostic)
+            }
+        }
+    }
     private val indents = mutableListOf(0)
 
     fun scan(): Pair<List<Token>, List<Diagnostic>> {
@@ -99,6 +116,7 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
         }
         lines += Triple(lineStart, source.length, source.length)
         for ((lineIndex, bounds) in lines.withIndex()) {
+            if (errors.limitReached) return out to errors
             val lineNo = lineIndex + 1
             val offset = bounds.first
             val lineEnd = bounds.second
@@ -131,6 +149,7 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                 if (indents.last() != indent) errors += Diagnostic("HUA-P002", "缩进没有回到先前的代码块层级。", sourceSpan(offset, offset + i, lineNo, 1))
             }
             while (i < line.length) {
+                if (errors.limitReached) return out to errors
                 if (out.size >= HuaCompilerLimits.MAX_TOKENS) {
                     errors += Diagnostic("HUA-L004", "词元数量超过编译上限 ${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset + i, offset + i, lineNo, column))
                     return out to errors
