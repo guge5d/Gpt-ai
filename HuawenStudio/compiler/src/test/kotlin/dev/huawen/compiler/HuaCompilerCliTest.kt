@@ -68,7 +68,7 @@ class HuaCompilerCliTest {
 
         assertEquals(1, exitCode)
         assertFalse(Files.exists(output))
-        assertTrue(errors.toString(StandardCharsets.UTF_8).contains("HUA-L004"))
+        assertTrue(errors.toString(StandardCharsets.UTF_8).contains("HUA-L002"))
     }
 
     @Test
