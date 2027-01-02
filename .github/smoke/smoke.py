@@ -133,6 +133,9 @@ def use_other_tools():
         check("stop capture")
 
     nav("工具")
+    # The dictionary card sits above the toolbox card, so look for it first.
+    if not scroll_to("翻译"):
+        failures.append("dictionary unreachable by scrolling")
     hit = scroll_to("执行本地操作")
     if not hit:
         failures.append("toolbox operations unreachable by scrolling")
@@ -149,8 +152,6 @@ def use_other_tools():
         show("toolbox result")
         if find("操作失败", False):
             failures.append("toolbox operation failed")
-    if not scroll_to("翻译"):
-        failures.append("dictionary unreachable by scrolling")
     show("toolbox bottom")
     nav("项目")
 
