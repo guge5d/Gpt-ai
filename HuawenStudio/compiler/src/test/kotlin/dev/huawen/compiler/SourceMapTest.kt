@@ -1,0 +1,79 @@
+package dev.huawen.compiler
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class SourceMapTest {
+    @Test
+    fun emitsStandardVersionThreeMapWithEmbeddedSource() {
+        val snapshot = SourceManager().register(
+            "src/main.hua",
+            "定义 年龄 为 数字 = 18\n显示(年龄)"
+        )
+        val result = HuaSourceCompiler.compile(snapshot)
+        assertTrue(result.success, result.result.diagnostics.joinToString { it.message })
+
+        val map = assertNotNull(result.result.sourceMap)
+        assertEquals(3, map.version)
+        assertEquals(listOf("src/main.hua"), map.sources)
+        assertEquals(listOf(snapshot.text), map.sourcesContent)
+        assertTrue(map.mappings.isNotBlank())
+        assertTrue(map.entries.isNotEmpty())
+        assertTrue(map.entries.all { it.sourceIndex == 0 })
+        assertTrue(map.toJson().contains("\"version\":3"))
+        assertTrue(map.toJson().contains("\"sourcesContent\""))
+        assertFalse(map.toJson().contains("\n"))
+    }
+
+    @Test
+    fun recordsMappingsForNestedExpressionNodesAndKeepsUtf16Columns() {
+        val source = "显示(\"😀\" + 𐐀变量)"
+        val snapshot = SourceManager().register("src/unicode.hua", source)
+        val result = HuaSourceCompiler.compile(snapshot)
+        assertTrue(result.success, result.result.diagnostics.joinToString { it.message })
+
+        val map = assertNotNull(result.result.sourceMap)
+        val identifier = map.entries.single {
+            it.originNodeIds.any { id -> id.contains("Name") }
+        }
+        assertEquals(0, identifier.originalLine)
+        // Two Chinese characters + "(" + quoted emoji and operator spacing occupy
+        // ten UTF-16 code units before the supplementary-plane identifier.
+        assertEquals(10, identifier.originalColumn)
+        assertTrue(map.entries.size >= 3)
+        assertTrue(identifier.irNodeId.isNotBlank())
+        assertTrue(identifier.originNodeIds.isNotEmpty())
+    }
+
+    @Test
+    fun sourceMapEncodingUsesBase64VlqDeltas() {
+        val entries = listOf(
+            SourceMapEntry(0, 0, 0, 0, 0, "n1", listOf("ast:a")),
+            SourceMapEntry(0, 5, 0, 0, 10, "n2", listOf("ast:b"))
+        )
+        assertEquals("AAAA,KAAU", SourceMapV3Encoder.encode(entries))
+    }
+
+    @Test
+    fun sourceMapGenerationIsDeterministic() {
+        val snapshot = SourceManager().register(
+            "src/stable.hua",
+            "定义 值 = 1 + 2\n显示(值)"
+        )
+        val first = HuaSourceCompiler.compile(snapshot).result.sourceMap
+        val second = HuaSourceCompiler.compile(snapshot).result.sourceMap
+
+        assertEquals(first?.mappings, second?.mappings)
+        assertEquals(first?.toJson(), second?.toJson())
+    }
+
+    @Test
+    fun compilationWithoutSnapshotDoesNotInventSourceMap() {
+        val result = HuaCompiler.compile("显示(1)")
+        assertTrue(result.success)
+        assertEquals(null, result.sourceMap)
+    }
+}
