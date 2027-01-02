@@ -12,7 +12,7 @@
 - JavaScript 代码生成，字符串字面量会转义控制字符及 U+2028/U+2029。
 - 数字有限性、除零错误和 Unicode 码点文本比较的运行时辅助函数。
 - 命令行输入 .hua 文件并生成 .js 文件。
-- Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位；HuaSourceCompiler 将不可变 SourceSnapshot 直接传入 Lexer；Token/Diagnostic/AST/IR 的 SourceSpan 保留源文件 ID、UTF-16 范围和 UTF-8 字节边界，AST 节点 ID 包含文件身份。
+- Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位；HuaSourceCompiler 将不可变 SourceSnapshot 直接传入 Lexer；Token/Diagnostic/AST/IR 的 SourceSpan 保留源文件 ID、UTF-16 范围和 UTF-8 字节边界，AST 节点 ID 包含文件身份；SourceCompilation 会校验编译器 SourceSpan 的 fileId 和 UTF-8 字节偏移与快照一致。
 
 ## 暂未实现
 
