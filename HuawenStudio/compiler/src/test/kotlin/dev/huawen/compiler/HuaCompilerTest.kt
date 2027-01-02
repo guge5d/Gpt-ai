@@ -272,7 +272,7 @@ class HuaCompilerTest {
 
 
     @Test fun rejectsInvisibleJoinControlsInsideIdentifiers() {
-        for (control in listOf('\\u200C', '\\u200D')) {
+        for (control in listOf('\u200C', '\u200D')) {
             val result = HuaCompiler.compile("定义 用户${control}名称 = 1")
             assertFalse(result.success, "不可见连接控制符不得进入标识符")
             assertEquals("HUA-L002", result.diagnostics.first().code)
