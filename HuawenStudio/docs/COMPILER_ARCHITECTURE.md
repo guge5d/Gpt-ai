@@ -165,6 +165,26 @@ Runtime Adapter 负责启动、停止、取消、日志和异常回传。运行�
 
 ## 10. 安全边界
 
+### 编译器资源预算（实验性 0.3.1）
+
+当前实现设置以下硬上限，作为防止单个源文件无界消耗编译器进程资源的第一道防线：
+
+| 资源 | 当前上限 |
+|---|---:|
+| CLI 源文件输入 | 4 MiB |
+| 编译 API 源文本 | 4 Mi UTF-16 单元 |
+| Token 数量 | 200,000 |
+| 单个字符串字面量 | 1 Mi 字符 |
+| Parser 递归语法嵌套 | 128 层 |
+| AST 深度 | 256 |
+| AST / IR 节点 | 100,000 |
+
+超限分别返回 HUA-L004 或 HUA-P004/HUA-IR004。IR Validator 使用显式栈遍历。AST 深度预算在语义分析和 IR lowering 前检查，因此当前编译器产生的递归 Lowering、SourceCompilation 和 JS Backend 处理深度受到限制。**编译超时、协作式取消和 Android 设备分档预算尚未实现**；这些不能由静态上限替代。
+
+### Source Map 源码隐私
+
+CLI 默认将 Source Map 的 `sourcesContent` 设为 null，不嵌入原始 Hua 源码；只有显式传入 `--include-sources-content` 才嵌入。编译器 API 为兼容性默认仍开启源码嵌入，调用者应在发布场景显式设置 `includeSourcesContent = false`。
+
 - 源码和资源访问限制在项目授权目录内。
 - 不自动执行项目安装脚本或任意 shell 命令。
 - 不把用户输入拼接成宿主命令。
