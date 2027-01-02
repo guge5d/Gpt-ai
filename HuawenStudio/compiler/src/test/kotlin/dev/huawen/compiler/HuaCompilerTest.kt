@@ -61,7 +61,7 @@ class HuaCompilerTest {
     @Test fun usesCodePointAwareTextComparison() {
         val result = HuaCompiler.compile("定义 结果 为 布尔 = 「😀」 大于 「a」")
         assertTrue(result.success, result.diagnostics.joinToString { it.message })
-        assertTrue(result.javascript!!.contains("__huaCompare"))
+        assertTrue(result.javascript!!.contains("__hua_runtime_compare"))
         assertTrue(result.javascript!!.contains("\"gt\""))
     }
 
@@ -75,10 +75,57 @@ class HuaCompilerTest {
         assertFalse(javascript.contains("Array.from"), javascript)
     }
 
+    @Test fun isolatesCompilerRuntimeHelperNamesFromUserSymbols() {
+        val source = """
+            定义 __huaFinite = 1
+            定义 __huaAdd = 2
+            定义 __huaDiv = 3
+            定义 __huaMod = 4
+            定义 __huaCompare = 5
+            定义 __hua_runtime_finite = 6
+            定义 __hua_runtime_add = 7
+            定义 __hua_runtime_div = 8
+            定义 __hua_runtime_mod = 9
+            定义 __hua_runtime_compare = 10
+            定义 数值 = 4 * 2
+            定义 文本 = 「甲」 + 「乙」
+            定义 除法 = 8 / 2
+            定义 余数 = 8 % 3
+            定义 比较 为 布尔 = 「😀a」 大于 「😀」
+        """.trimIndent()
+        val result = HuaCompiler.compile(source)
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        val javascript = result.javascript!!
+        assertTrue(javascript.contains("let __huaFinite = 1;"), javascript)
+        assertTrue(javascript.contains("let __hua_runtime_finite = 6;"), javascript)
+        assertTrue(javascript.contains("const __hua_runtime_finite_ ="), javascript)
+        assertTrue(javascript.contains("const __hua_runtime_add_ ="), javascript)
+        assertTrue(javascript.contains("const __hua_runtime_div_ ="), javascript)
+        assertTrue(javascript.contains("const __hua_runtime_mod_ ="), javascript)
+        assertTrue(javascript.contains("const __hua_runtime_compare_ ="), javascript)
+    }
+
+    @Test fun protectsHostGlobalsFromUserVariableShadowing() {
+        val result = HuaCompiler.compile(
+            "定义 Number = 1\\n定义 Error = 2\\n定义 Array = 3\\n定义 Math = 4\\n" +
+                "定义 console = 5\\n定义 结果 = 8 / 2\\n显示(结果)"
+        )
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        val javascript = result.javascript!!
+        assertFalse(javascript.contains("let Number ="), javascript)
+        assertFalse(javascript.contains("let Error ="), javascript)
+        assertFalse(javascript.contains("let Array ="), javascript)
+        assertFalse(javascript.contains("let Math ="), javascript)
+        assertFalse(javascript.contains("let console ="), javascript)
+        assertTrue(javascript.contains("Number.isFinite"), javascript)
+        assertTrue(javascript.contains("new Error("), javascript)
+        assertTrue(javascript.contains("console.log("), javascript)
+    }
+
     @Test fun emitsRuntimeGuards() {
         val result = HuaCompiler.compile("定义 结果 为 数字 = 8 / 2")
         assertTrue(result.success, result.diagnostics.joinToString { it.message })
-        assertTrue(result.javascript!!.contains("__huaDiv(8, 2)"))
+        assertTrue(result.javascript!!.contains("__hua_runtime_div(8, 2)"))
         assertTrue(result.javascript!!.contains("HUA-R001"))
     }
 
