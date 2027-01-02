@@ -14,6 +14,18 @@ data class SourceSpan(
     val endUtf8ByteOffset: Int? = null
 )
 data class Diagnostic(val code: String, val message: String, val span: SourceSpan)
+
+private fun coverSpan(first: SourceSpan, last: SourceSpan): SourceSpan {
+    require(first.fileId == null || last.fileId == null || first.fileId == last.fileId) {
+        "Cannot combine source spans from different files."
+    }
+    return SourceSpan(
+        first.start, last.end, first.line, first.column,
+        first.fileId ?: last.fileId,
+        first.startUtf8ByteOffset,
+        last.endUtf8ByteOffset
+    )
+}
 private enum class K { ID, NUMBER, STRING, OP, COLON, COMMA, LP, RP, NL, INDENT, DEDENT, EOF }
 private data class Token(val kind: K, val text: String, val span: SourceSpan, val normalizedText: String = text)
 private class ParseFailure(val diagnostic: Diagnostic) : RuntimeException()
@@ -365,13 +377,14 @@ private class Parser(private val tokens: List<Token>) {
     }
     private fun statement(): Stmt {
         if (word("定义") || word("常量")) {
+            val declarationStart = previous().span
             val constant = previous().text == "常量"
             val name = take(K.ID, "需要变量名称")
             val type = if (word("为")) take(K.ID, "需要类型名称").text else null
             takeOp("=", "变量声明需要 =")
             val value = expression()
             take(K.NL, "语句必须在行尾结束")
-            return Decl(name.text, name.normalizedText, type, value, constant, name.span)
+            return Decl(name.text, name.normalizedText, type, value, constant, coverSpan(declarationStart, value.span))
         }
         if (word("如果")) {
             val start = previous().span
@@ -379,7 +392,8 @@ private class Parser(private val tokens: List<Token>) {
             take(K.COLON, "条件后需要冒号")
             val yes = block()
             val no = if (word("否则")) { take(K.COLON, "否则后需要冒号"); block() } else emptyList()
-            return Conditional(condition, yes, no, start)
+            val branchEnd = (no.lastOrNull() ?: yes.lastOrNull())?.span ?: condition.span
+            return Conditional(condition, yes, no, coverSpan(start, branchEnd))
         }
         val value = expression()
         if (value !is Call) fail("HUA-P001", "当前版本只允许函数调用作为独立语句。", value.span)
@@ -398,19 +412,20 @@ private class Parser(private val tokens: List<Token>) {
     private fun expression() = or()
     private fun or(): Expr {
         var e = and()
-        while (op("||") || word("或")) { val t = previous(); e = Binary(e, "或", and(), t.span) }
+        while (op("||") || word("或")) { val right = and(); e = Binary(e, "或", right, coverSpan(e.span, right.span)) }
         return e
     }
     private fun and(): Expr {
         var e = equality()
-        while (op("&&") || word("且")) { val t = previous(); e = Binary(e, "且", equality(), t.span) }
+        while (op("&&") || word("且")) { val right = equality(); e = Binary(e, "且", right, coverSpan(e.span, right.span)) }
         return e
     }
     private fun equality(): Expr {
         var e = comparison()
         if (op("==", "!=") || word("等于", "不等于")) {
             val t = previous()
-            e = Binary(e, if (t.text == "!=" || t.text == "不等于") "不等于" else "等于", comparison(), t.span)
+            val right = comparison()
+            e = Binary(e, if (t.text == "!=" || t.text == "不等于") "不等于" else "等于", right, coverSpan(e.span, right.span))
             if (isOp("==", "!=") || isWord("等于", "不等于")) fail("HUA-P001", "相等比较不能链式书写。", peek().span)
         }
         return e
@@ -418,23 +433,23 @@ private class Parser(private val tokens: List<Token>) {
     private fun comparison(): Expr {
         var e = term()
         if (op("<", "<=", ">", ">=") || word("小于", "小于等于", "大于", "大于等于")) {
-            val t = previous(); e = Binary(e, t.text, term(), t.span)
+            val t = previous(); val right = term(); e = Binary(e, t.text, right, coverSpan(e.span, right.span))
             if (isOp("<", "<=", ">", ">=") || isWord("小于", "小于等于", "大于", "大于等于")) fail("HUA-P001", "关系比较不能链式书写。", peek().span)
         }
         return e
     }
     private fun term(): Expr {
         var e = factor()
-        while (op("+", "-")) { val t = previous(); e = Binary(e, t.text, factor(), t.span) }
+        while (op("+", "-")) { val t = previous(); val right = factor(); e = Binary(e, t.text, right, coverSpan(e.span, right.span)) }
         return e
     }
     private fun factor(): Expr {
         var e = unary()
-        while (op("*", "/", "%")) { val t = previous(); e = Binary(e, t.text, unary(), t.span) }
+        while (op("*", "/", "%")) { val t = previous(); val right = unary(); e = Binary(e, t.text, right, coverSpan(e.span, right.span)) }
         return e
     }
     private fun unary(): Expr {
-        if (op("!", "+", "-") || word("非")) { val t = previous(); return Unary(t.text, unary(), t.span) }
+        if (op("!", "+", "-") || word("非")) { val t = previous(); val operand = unary(); return Unary(t.text, operand, coverSpan(t.span, operand.span)) }
         return postfix()
     }
     private fun postfix(): Expr {
@@ -443,7 +458,7 @@ private class Parser(private val tokens: List<Token>) {
             val args = mutableListOf<Expr>()
             if (!check(K.RP)) do { args += expression() } while (match(K.COMMA))
             val end = take(K.RP, "函数调用缺少右括号")
-            e = Call(e, args, SourceSpan(e.span.start, end.span.end, e.span.line, e.span.column, e.span.fileId, e.span.startUtf8ByteOffset, end.span.endUtf8ByteOffset))
+            e = Call(e, args, coverSpan(e.span, end.span))
         }
         return e
     }
