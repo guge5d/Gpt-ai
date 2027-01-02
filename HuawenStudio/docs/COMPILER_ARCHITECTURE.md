@@ -53,7 +53,7 @@
 
 同一编译任务必须使用同一快照，避免编译时文件被修改造成结果混杂。
 
-**0.2.0 后续实现记录：** 新增 `SourceModel.kt`，提供 `SourceManager`、`SourceFile`、`SourceSnapshot`、`SourcePosition` 和 `SourceRange`。快照保留路径、文件 ID、版本、SHA-256 和不可变文本；位置映射明确区分 UTF-16 offset、UTF-8 byte offset、Unicode 码点 column 和 UTF-16 column，并识别 LF/CRLF。该模型目前由独立测试覆盖，尚未接入 Lexer、Parser、Diagnostic 和 IR 的完整编译链；不能据此声称全链路 Source Manager 已完成。
+**0.2.0 后续实现记录：** 新增 `SourceModel.kt`，提供 `SourceManager`、`SourceFile`、`SourceSnapshot`、`SourcePosition` 和 `SourceRange`。快照保留路径、文件 ID、版本、SHA-256 和不可变文本；位置映射明确区分 UTF-16 offset、UTF-8 byte offset、Unicode 码点 column 和 UTF-16 column，并识别 LF/CRLF。新增 HuaSourceCompiler 适配入口，在现有编译结果边界将诊断、IR 节点和符号声明的 UTF-16 SourceSpan 映射为带 sourceFileId、UTF-8 byte offset 和码点行列的 SourceRange。Lexer/Parser 内部仍使用旧 SourceSpan，尚未由 SourceSnapshot 贯穿 Token/AST 全链路；不能据此声称全链路 Source Manager 已完成。
 
 ### 2.3 Lexer
 
