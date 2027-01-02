@@ -279,3 +279,11 @@ CI、APK 构建与真机验证状态分别报告。
 - 路径大小写保持原样；本层不擅自实施大小写折叠。
 - 新增 3 项 SourceModelTest，覆盖路径别名、绝对/越界路径和查找/注销一致性。
 - 当前五个测试文件静态计数为 67 项；测试尚未执行。
+
+
+## 追加：外部 IR 循环对象图拒绝（2027-01-02）
+
+- 外部调用者可通过可变参数/分支列表构造循环 IR 对象图；显式栈遍历若只按 nodeId 报重复但仍继续展开，会重复调度节点直至耗尽全局节点预算。
+- 验证器必须额外按对象身份跟踪已展开节点；同一对象再次出现时保留 HUA-IR001 重复节点诊断，但不再次展开其子节点。
+- 新增循环 HuaIrCall.arguments 与 HuaIrIf.thenBranch 回归测试；两类循环都应快速返回 HUA-IR001，而不是 HUA-IR004 资源预算错误。
+- 当前五个测试文件静态计数为 68 项：HuaCompilerTest 33、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 10、SourceModelTest 8。尚未执行 Gradle/JUnit。
