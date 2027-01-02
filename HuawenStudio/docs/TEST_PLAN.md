@@ -371,3 +371,15 @@ CI、APK 构建与真机验证状态分别报告。
 - 不一致时返回 `HUA-IR010`，诊断保留对应节点 ID。
 - 新增回归测试覆盖错误标识符类型、一元结果类型、二元结果类型和内置函数返回类型。
 - 当前五个 JUnit 测试文件静态计数为 **80 项**：HuaCompilerTest 44、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。测试尚未实际运行。
+
+
+## 追加：BUG-29 外部 IR 类型约束回归（2027-01-02）
+
+- 一元运算必须同时验证操作数与结果类型：逻辑非要求 BOOLEAN/ANY，数值正负要求 NUMBER/ANY。
+- 数值运算要求两侧 NUMBER/ANY；文本加法只接受 TEXT/TEXT；逻辑运算要求 BOOLEAN/ANY。
+- 相等比较只允许相同类型或至少一侧为 ANY；关系比较只允许 NUMBER/TEXT/ANY，且两侧已知类型必须相同。
+- if 条件必须为 BOOLEAN/ANY，避免 JavaScript truthy 语义绕过 Hua 条件约束。
+- 变量声明检查 initializer.type、symbol.inferredType、symbol.declaredType 的一致性和可赋值性。
+- 不兼容类型返回 HUA-IR010，并保留对应 nodeId。
+- 新增一项组合回归测试，当前五个测试文件静态计数为 81 项（HuaCompilerTest 45、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10）。
+- 测试源码已提交，尚未实际执行 Gradle/JUnit；Node.js、CI 和真机验证也未执行。
