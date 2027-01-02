@@ -12,7 +12,7 @@
 - JavaScript 代码生成，字符串字面量会转义控制字符及 U+2028/U+2029。
 - 数字有限性、除零错误和 Unicode 码点文本比较的运行时辅助函数。
 - 命令行输入 .hua 文件并生成 .js 文件。
-- 新增独立 Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位。
+- Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位；HuaSourceCompiler 适配入口可为现有诊断、IR 节点和符号声明附加源文件身份与双单位范围。
 
 ## 暂未实现
 
