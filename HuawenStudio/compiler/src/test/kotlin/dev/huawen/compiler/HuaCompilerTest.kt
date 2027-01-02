@@ -366,4 +366,38 @@ class HuaCompilerTest {
         val diagnostic = result.diagnostics.single { it.code == "HUA-L002" }
         assertEquals(source.codePointCount(0, prefix.length + 1) + 1, diagnostic.span.column)
     }
+
+    @Test
+    fun rejectsCyclicExternalIrObjectGraphsWithoutExhaustingNodeBudget() {
+        val span = SourceSpan(0, 0, 1, 1)
+        val cyclicArguments = mutableListOf<HuaIrExpression>()
+        val cyclicCall = HuaIrCall(
+            "cyclic-call", span, HuaIrType.VOID, "external", cyclicArguments
+        )
+        cyclicArguments += cyclicCall
+        val callModule = HuaIrModule(
+            "hua-ir-1", "test", null,
+            listOf(HuaIrExpressionStatement("call-statement", span, HuaIrType.VOID, cyclicCall)),
+            emptyList(), emptyList()
+        )
+        val callValidation = HuaIrValidator.validate(callModule)
+        assertFalse(callValidation.valid)
+        assertTrue(callValidation.diagnostics.any { it.code == "HUA-IR001" })
+        assertFalse(callValidation.diagnostics.any { it.code == "HUA-IR004" })
+
+        val cyclicBranch = mutableListOf<HuaIrStatement>()
+        val cyclicIf = HuaIrIf(
+            "cyclic-if", span, HuaIrType.VOID,
+            HuaIrLiteral("condition", span, HuaIrType.BOOLEAN, true),
+            cyclicBranch, emptyList()
+        )
+        cyclicBranch += cyclicIf
+        val ifModule = HuaIrModule(
+            "hua-ir-1", "test", null, listOf(cyclicIf), emptyList(), emptyList()
+        )
+        val ifValidation = HuaIrValidator.validate(ifModule)
+        assertFalse(ifValidation.valid)
+        assertTrue(ifValidation.diagnostics.any { it.code == "HUA-IR001" })
+        assertFalse(ifValidation.diagnostics.any { it.code == "HUA-IR004" })
+    }
 }
