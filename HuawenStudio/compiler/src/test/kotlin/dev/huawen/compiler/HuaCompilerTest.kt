@@ -154,6 +154,27 @@ class HuaCompilerTest {
         assertTrue(valid.success, valid.diagnostics.joinToString { it.message })
     }
 
+    @Test fun mapsJavaScriptReservedIdentifiersToSafeTargetNames() {
+        val result = HuaCompiler.compile("定义 class = 1\\n显示(class)")
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        val js = result.javascript!!
+        assertFalse(js.contains("let class ="))
+        val declaration = js.lines().first { it.startsWith("let __hua_reserved_") }
+        val generatedName = declaration.substringAfter("let ").substringBefore(" =")
+        assertTrue(js.contains("console.log($generatedName)"), js)
+    }
+
+    @Test fun enforcesSourceAndAstComplexityBudgets() {
+        val tooLarge = HuaCompiler.compile(" ".repeat(HuaCompilerLimits.MAX_SOURCE_CHARS + 1))
+        assertFalse(tooLarge.success)
+        assertEquals("HUA-L004", tooLarge.diagnostics.first().code)
+
+        val deepExpression = "显示(" + "1+".repeat(HuaCompilerLimits.MAX_AST_DEPTH + 2) + "1)"
+        val tooDeep = HuaCompiler.compile(deepExpression)
+        assertFalse(tooDeep.success)
+        assertEquals("HUA-P004", tooDeep.diagnostics.first().code)
+    }
+
     @Test fun countsColumnsByUnicodeCodePoint() {
         val result = HuaCompiler.compile("显示(𐐀变量 + 缺失)")
         assertFalse(result.success)
