@@ -119,7 +119,11 @@ internal object HuaCompilerCli {
             return 2
         }
         val snapshot = try {
-            SourceManager().register(sourcePath, sourceText)
+            // SourceManager paths are project-root relative and intentionally reject
+            // leading `..`. Keep its internal identity safe; Source Map paths below
+            // are separately expressed relative to the map file and may legitimately
+            // point to a sibling directory such as ../samples/main.hua.
+            SourceManager().register(input.fileName.toString(), sourceText)
         } catch (error: IllegalArgumentException) {
             stderr.println("$input: HUA-L002: 源文件文本无效：${error.message}")
             return 1
@@ -139,7 +143,10 @@ internal object HuaCompilerCli {
             return 1
         }
 
-        val sourceMap = result.sourceMap?.copy(file = outputName.toString())
+        val sourceMap = result.sourceMap?.copy(
+            file = outputName.toString(),
+            sources = listOf(sourcePath)
+        )
         if (sourceMap == null) {
             stderr.println("$input: HUA-I001: 源感知编译没有生成 Source Map。")
             return 2
