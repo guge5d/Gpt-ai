@@ -19,6 +19,7 @@
 ## 2. Lexer 测试集
 
 必须覆盖中文/英文/下划线/中英混合标识符、关键字与普通标识符、NFC/NFD 规范化冲突、UTF-8 非法序列、数字格式/溢出、三种文本引号、转义和插值、中文/ASCII 运算符、注释、空行、缩进和 TAB（必须触发 HUA-L001）。
+补充覆盖 ZWNJ/ZWJ 等不可见格式控制符、孤立 UTF-16 代理项、LF/CRLF/CR 三种行结束符、超量空行/注释行，以及行数上限触发时的诊断位置；不得让空白行绕过输入资源预算。
 
 每个 Token 测试应断言 kind、lexeme、normalizedValue、byteOffset、line/column。
 
