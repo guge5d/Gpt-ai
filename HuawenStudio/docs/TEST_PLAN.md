@@ -339,3 +339,14 @@ CI、APK 构建与真机验证状态分别报告。
 - Validator 必须限制调用目标为当前语言支持的安全标识符；拒绝空名称、过长名称、标点/空白/语句分隔符、JavaScript 保留字及宿主运行时保留名称。当前仅内置函数“显示”作为显式特例。
 - 新增恶意调用名称回归测试，尝试注入分号和 globalThis 赋值，必须返回 HUA-IR005，且保留调用节点 nodeId。
 - 当前五个 JUnit 测试文件静态计数为 **74 项**：HuaCompilerTest 38、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。测试尚未实际运行。
+
+
+## 追加：外部 IR 字面量载荷验证（2027-01-02）
+
+- NUMBER 字面量必须携带有限 Double；拒绝 NaN 和正负 Infinity。
+- TEXT 字面量必须携带 String，并拒绝孤立 UTF-16 代理项。
+- BOOLEAN 字面量必须携带 Boolean；NULL 字面量必须携带 null。
+- ANY/VOID 不允许直接作为字面量输出。
+- 不匹配时返回 HUA-IR009，诊断必须保留字面量 nodeId；后端不得对外部值调用任意 toString() 并拼入 JavaScript。
+- 回归测试覆盖恶意 Boolean 字符串载荷、NaN 和不支持的 ANY 字面量。
+- 当前五个测试文件静态计数为 **78 项**：HuaCompilerTest 42、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。测试尚未实际运行。
