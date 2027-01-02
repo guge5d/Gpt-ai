@@ -71,4 +71,31 @@ class HuaCompilerTest {
         assertTrue(result.javascript!!.contains("__huaDiv(8, 2)"))
         assertTrue(result.javascript!!.contains("HUA-R001"))
     }
+
+    @Test fun normalizesCanonicalEquivalentIdentifiers() {
+        val result = HuaCompiler.compile("定义 e\u0301 = 1\n显示(é)")
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        assertTrue(result.javascript!!.contains("let é = 1;"))
+        assertTrue(result.javascript!!.contains("console.log(é)"))
+    }
+
+    @Test fun rejectsCanonicallyEquivalentDuplicateIdentifiers() {
+        val result = HuaCompiler.compile("定义 e\u0301 = 1\n定义 é = 2")
+        assertFalse(result.success)
+        assertEquals("HUA-S001", result.diagnostics.first().code)
+    }
+
+    @Test fun scansSupplementaryPlaneIdentifiers() {
+        val identifier = "𐐀变量"
+        val result = HuaCompiler.compile("定义 $identifier = 1\n显示($identifier)")
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        assertTrue(result.javascript!!.contains("let $identifier = 1;"))
+    }
+
+    @Test fun escapesControlCharactersInJavaScriptStrings() {
+        val result = HuaCompiler.compile("显示(\"A\u0001B\")")
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        assertTrue(result.javascript!!.contains("\"A\\u0001B\""))
+    }
+
 }
