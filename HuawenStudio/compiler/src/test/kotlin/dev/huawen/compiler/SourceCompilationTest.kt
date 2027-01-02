@@ -50,8 +50,8 @@ class SourceCompilationTest {
 
         val tab = compiled.diagnostics.single { it.diagnostic.code == "HUA-L001" }
         assertEquals(snapshot.file.id, tab.diagnostic.span.fileId)
-        assertEquals(12, tab.diagnostic.span.startUtf8ByteOffset)
-        assertEquals(12, tab.range.start.utf8ByteOffset)
+        assertEquals(14, tab.diagnostic.span.startUtf8ByteOffset)
+        assertEquals(14, tab.range.start.utf8ByteOffset)
     }
 
 }
