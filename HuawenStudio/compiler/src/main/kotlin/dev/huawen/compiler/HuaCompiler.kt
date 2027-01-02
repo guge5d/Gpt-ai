@@ -436,14 +436,14 @@ private class JsCodeWriter(
     }
 }
 
-private object JsReservedIdentifiers {
+private object JsProtectedIdentifiers {
     val all = setOf(
         "await", "break", "case", "catch", "class", "const", "continue", "debugger",
         "default", "delete", "do", "else", "enum", "export", "extends", "false",
         "finally", "for", "function", "if", "implements", "import", "in", "instanceof",
         "interface", "let", "new", "null", "package", "private", "protected", "public",
         "return", "static", "super", "switch", "this", "throw", "true", "try", "typeof",
-        "var", "void", "while", "with", "yield", "arguments", "eval"
+        "var", "void", "while", "with", "yield", "arguments", "eval", "Number", "Error", "Array", "Math", "console"
     )
 }
 
@@ -456,7 +456,7 @@ private class JsIrBackend(
     private val targetNames = buildMap<String, String> {
         val used = module.symbols.map { it.nameNormalized }.toMutableSet()
         module.symbols.forEach { symbol ->
-            val targetName = if (symbol.nameNormalized in JsReservedIdentifiers.all) {
+            val targetName = if (symbol.nameNormalized in JsProtectedIdentifiers.all) {
                 var candidate = "__hua_reserved_${symbol.symbolId}"
                 while (candidate in used) candidate += "_"
                 used += candidate
@@ -466,13 +466,27 @@ private class JsIrBackend(
         }
     }
 
+    private val runtimeNames = buildMap<String, String> {
+        val used = module.symbols.map { it.nameNormalized }.toMutableSet()
+        used += targetNames.values
+        listOf("finite", "add", "div", "mod", "compare").forEach { helper ->
+            var candidate = "__hua_runtime_${helper}"
+            while (candidate in used) candidate += "_"
+            put(helper, candidate)
+            used += candidate
+        }
+    }
+
+    private fun runtimeName(helper: String): String =
+        runtimeNames[helper] ?: error("Missing runtime helper name: " + helper)
+
     fun generate(): JsGeneratedOutput {
         val out = JsCodeWriter(snapshot, includeSourcesContent)
-        out.appendLine("const __huaFinite = (v) => { if (!Number.isFinite(v)) throw new Error('HUA-R001: 数值结果必须是有限值'); return v; };")
-        out.appendLine("const __huaAdd = (a, b) => (typeof a === 'string' && typeof b === 'string') ? a + b : __huaFinite(a + b);")
-        out.appendLine("const __huaDiv = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return __huaFinite(a / b); };")
-        out.appendLine("const __huaMod = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return __huaFinite(a % b); };")
-        out.appendLine("const __huaCompare = (a, b, op) => { let c; if (typeof a === 'string' && typeof b === 'string') { let i = 0, j = 0; c = 0; while (i < a.length && j < b.length) { const x = a.codePointAt(i), y = b.codePointAt(j); if (x !== y) { c = x < y ? -1 : 1; break; } i += x > 0xFFFF ? 2 : 1; j += y > 0xFFFF ? 2 : 1; } if (c === 0) c = i < a.length ? 1 : j < b.length ? -1 : 0; } else { c = a < b ? -1 : a > b ? 1 : 0; } return op === 'lt' ? c < 0 : op === 'lte' ? c <= 0 : op === 'gt' ? c > 0 : c >= 0; };")
+        out.appendLine("const $finite = (v) => { if (!Number.isFinite(v)) throw new Error('HUA-R001: 数值结果必须是有限值'); return v; };")
+        out.appendLine("const $add = (a, b) => (typeof a === 'string' && typeof b === 'string') ? a + b : $finite(a + b);")
+        out.appendLine("const $div = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return $finite(a / b); };")
+        out.appendLine("const $mod = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return $finite(a % b); };")
+        out.appendLine("const $compare = (a, b, op) => { let c; if (typeof a === 'string' && typeof b === 'string') { let i = 0, j = 0; c = 0; while (i < a.length && j < b.length) { const x = a.codePointAt(i), y = b.codePointAt(j); if (x !== y) { c = x < y ? -1 : 1; break; } i += x > 0xFFFF ? 2 : 1; j += y > 0xFFFF ? 2 : 1; } if (c === 0) c = i < a.length ? 1 : j < b.length ? -1 : 0; } else { c = a < b ? -1 : a > b ? 1 : 0; } return op === 'lt' ? c < 0 : op === 'lte' ? c <= 0 : op === 'gt' ? c > 0 : c >= 0; };")
         if (module.declarations.isNotEmpty()) out.appendLine()
         module.declarations.forEach { emit(it, out, 0) }
         return out.build()
@@ -557,7 +571,7 @@ private class JsIrBackend(
             is HuaIrBinary -> {
                 when (expression.operator) {
                     "+" -> {
-                        out.append("__huaAdd(", expression.source, expression.nodeId, expression.originNodeIds)
+                        out.append(runtimeName("add") + "(", expression.source, expression.nodeId, expression.originNodeIds)
                         emitExpression(expression.left, out)
                         out.append(", ")
                         emitExpression(expression.right, out)
@@ -565,9 +579,9 @@ private class JsIrBackend(
                     }
                     "-", "*", "/", "%" -> {
                         val helper = when (expression.operator) {
-                            "/" -> "__huaDiv("
-                            "%" -> "__huaMod("
-                            else -> "__huaFinite("
+                            "/" -> runtimeName("div") + "("
+                           "%" -> runtimeName("mod") + "("
+                            else -> runtimeName("finite") + "("
                         }
                         out.append(helper, expression.source, expression.nodeId, expression.originNodeIds)
                         emitExpression(expression.left, out)
@@ -598,7 +612,7 @@ private class JsIrBackend(
     }
 
     private fun emitComparison(expression: HuaIrBinary, operator: String, out: JsCodeWriter) {
-        out.append("__huaCompare(", expression.source, expression.nodeId, expression.originNodeIds)
+        out.append(runtimeName("compare") + "(", expression.source, expression.nodeId, expression.originNodeIds)
         emitExpression(expression.left, out)
         out.append(", ")
         emitExpression(expression.right, out)
