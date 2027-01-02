@@ -292,4 +292,67 @@ class HuaCompilerTest {
         assertEquals(5, result.diagnostics.first().span.column)
     }
 
+    @Test fun rejectsOversizedIrRootAndSymbolCollectionsBeforeCopying() {
+        val span = SourceSpan(0, 0, 1, 1)
+        val tooManyRoots = HuaIrModule(
+            "hua-ir-1",
+            "test",
+            null,
+            List(HuaCompilerLimits.MAX_AST_NODES + 1) { index ->
+                HuaIrExpressionStatement(
+                    "root-$index",
+                    span,
+                    HuaIrType.VOID,
+                    HuaIrLiteral("literal-$index", span, HuaIrType.NUMBER, 1.0)
+                )
+            },
+            emptyList(),
+            emptyList()
+        )
+        val rootValidation = HuaIrValidator.validate(tooManyRoots)
+        assertFalse(rootValidation.valid)
+        assertEquals("HUA-IR004", rootValidation.diagnostics.first().code)
+
+        val tooManySymbols = HuaIrModule(
+            "hua-ir-1",
+            "test",
+            null,
+            emptyList(),
+            List(HuaCompilerLimits.MAX_AST_NODES + 1) { index ->
+                HuaIrSymbol(
+                    "symbol-$index", "name-$index", "name-$index", "variable",
+                    HuaIrType.NUMBER, HuaIrType.NUMBER, "scope:module", true, span
+                )
+            },
+            emptyList()
+        )
+        val symbolValidation = HuaIrValidator.validate(tooManySymbols)
+        assertFalse(symbolValidation.valid)
+        assertEquals("HUA-IR004", symbolValidation.diagnostics.first().code)
+    }
+
+    @Test fun rejectsOversizedNestedIrFanOutBeforeQueueingAllChildren() {
+        val span = SourceSpan(0, 0, 1, 1)
+        val call = HuaIrCall(
+            "call-root",
+            span,
+            HuaIrType.VOID,
+            "external",
+            List(HuaCompilerLimits.MAX_AST_NODES + 1) { index ->
+                HuaIrLiteral("argument-$index", span, HuaIrType.NUMBER, index.toDouble())
+            }
+        )
+        val module = HuaIrModule(
+            "hua-ir-1",
+            "test",
+            null,
+            listOf(HuaIrExpressionStatement("statement-root", span, HuaIrType.VOID, call)),
+            emptyList(),
+            emptyList()
+        )
+        val validation = HuaIrValidator.validate(module)
+        assertFalse(validation.valid)
+        assertEquals("HUA-IR004", validation.diagnostics.first().code)
+    }
+
 }
