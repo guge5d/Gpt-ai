@@ -350,3 +350,13 @@ CI、APK 构建与真机验证状态分别报告。
 - 不匹配时返回 HUA-IR009，诊断必须保留字面量 nodeId；后端不得对外部值调用任意 toString() 并拼入 JavaScript。
 - 回归测试覆盖恶意 Boolean 字符串载荷、NaN 和不支持的 ANY 字面量。
 - 当前五个测试文件静态计数为 **78 项**：HuaCompilerTest 42、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。测试尚未实际运行。
+
+## 追加：外部 IR 安全验证回归（BUG-24 至 BUG-27）
+
+- 符号名称必须符合 Hua 标识符字符规则、NFC 规范化和长度限制；拒绝可注入 JavaScript 语句片段的符号名称。
+- 一元/二元运算符必须属于当前 JS 后端实际实现的白名单；未知运算符不得进入代码生成。
+- 字面量 payload 必须与 IR 类型一致：NUMBER 仅接受有限 Double，TEXT 仅接受合法 UTF-16 String，BOOLEAN 仅接受 Boolean，NULL 仅接受 null；ANY/VOID 字面量必须拒绝。
+- 调用目标必须属于当前已实现的内置函数白名单；当前只允许“显示”，必须拒绝 Function、eval、fetch、require、setTimeout、globalThis 等任意宿主全局入口。
+- 所有拒绝路径必须返回稳定 HUA-IR 诊断代码并保留对应 nodeId；不得让不可信 IR 进入 JS 后端后才抛出类型转换或代码生成异常。
+- 当前已添加相应回归测试源码；Gradle/JUnit 与真实 JS runtime 验证尚未执行。
+
