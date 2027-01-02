@@ -111,35 +111,34 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
             var i = 0
             while (i < line.length && line[i] == ' ') i++
             if (i < line.length && line[i] == '\t') {
-                errors += Diagnostic("HUA-L001", "缩进不能使用 TAB，请使用四个空格。", sourceSpan(offset + i, offset + i + 1, lineNo + 1, i + 1))
+                errors += Diagnostic("HUA-L001", "缩进不能使用 TAB，请使用四个空格。", sourceSpan(offset + i, offset + i + 1, lineNo, i + 1))
                 continue
             }
             if (line.substring(i).isBlank() || line.substring(i).startsWith("#")) {
-                offset += raw.length + 1
                 continue
             }
             val indent = i
             if (indent > indents.last()) {
-                if (indent != indents.last() + 4) errors += Diagnostic("HUA-P002", "每级代码块必须恰好缩进四个空格。", sourceSpan(offset, offset + i, lineNo + 1, 1))
+                if (indent != indents.last() + 4) errors += Diagnostic("HUA-P002", "每级代码块必须恰好缩进四个空格。", sourceSpan(offset, offset + i, lineNo, 1))
                 indents += indent
-                out += Token(K.INDENT, "", sourceSpan(offset, offset + i, lineNo + 1, 1))
+                out += Token(K.INDENT, "", sourceSpan(offset, offset + i, lineNo, 1))
             } else if (indent < indents.last()) {
                 while (indents.size > 1 && indent < indents.last()) {
                     indents.removeAt(indents.lastIndex)
-                    out += Token(K.DEDENT, "", sourceSpan(offset, offset + i, lineNo + 1, i + 1))
+                    out += Token(K.DEDENT, "", sourceSpan(offset, offset + i, lineNo, i + 1))
                 }
-                if (indents.last() != indent) errors += Diagnostic("HUA-P002", "缩进没有回到先前的代码块层级。", sourceSpan(offset, offset + i, lineNo + 1, 1))
+                if (indents.last() != indent) errors += Diagnostic("HUA-P002", "缩进没有回到先前的代码块层级。", sourceSpan(offset, offset + i, lineNo, 1))
             }
             while (i < line.length) {
                 if (out.size >= HuaCompilerLimits.MAX_TOKENS) {
-                    errors += Diagnostic("HUA-L004", "词元数量超过编译上限 ${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset + i, offset + i, lineNo + 1, line.codePointCount(0, i) + 1))
+                    errors += Diagnostic("HUA-L004", "词元数量超过编译上限 ${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset + i, offset + i, lineNo, line.codePointCount(0, i) + 1))
                     return out to errors
                 }
                 val start = i
                 val ch = line[i]
                 if (ch == ' ' || ch == '\r') { i++; continue }
                 if (ch == '#') break
-                fun span() = sourceSpan(offset + start, offset + i, lineNo + 1, line.codePointCount(0, start) + 1)
+                fun span() = sourceSpan(offset + start, offset + i, lineNo, line.codePointCount(0, start) + 1)
                 when {
                     ch == '"' || ch == '\'' || ch == '「' -> {
                         val close = if (ch == '「') '」' else ch
