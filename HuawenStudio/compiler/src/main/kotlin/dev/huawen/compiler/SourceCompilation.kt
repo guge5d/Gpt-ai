@@ -23,10 +23,14 @@ data class SourceCompileResult(
 }
 
 
-private fun mapSourceSpan(snapshot: SourceSnapshot, span: SourceSpan): SourceRange {
-    val start = span.start.coerceIn(0, snapshot.text.length)
-    val end = span.end.coerceIn(start, snapshot.text.length)
-    val mapped = snapshot.range(start, end)
+internal fun mapSourceSpan(snapshot: SourceSnapshot, span: SourceSpan): SourceRange {
+    require(span.start in 0..snapshot.text.length) {
+        "Compiler span start is outside the source snapshot."
+    }
+    require(span.end in span.start..snapshot.text.length) {
+        "Compiler span end is outside the source snapshot or precedes its start."
+    }
+    val mapped = snapshot.range(span.start, span.end)
     require(span.fileId == null || span.fileId == mapped.fileId) {
         "Compiler span belongs to a different source file."
     }
