@@ -969,7 +969,7 @@ HuawenStudio/
 
 阶段 0 的规范文档仍是草案，尚未冻结或验收。阶段 1 的编译器目前为实验性 **0.3.1**：已实现当前语法子集的 Lexer、Parser、基础语义检查、Typed IR、IR 验证器、IR→JavaScript 后端、SourceSnapshot 位置传播和单源文件 JavaScript Source Map v3。
 
-0.3.1 稳定性修复覆盖：Hua/JavaScript 保留标识符保护、CLI 输出路径防覆盖、有界 UTF-8 输入读取、语法/AST/IR 资源预算、SourceSpan 严格边界验证、相对 Source Map source path、CLI 默认不嵌入源码、SourceManager 清理接口，以及 JS/map 写入失败回滚、JavaScript helper 名称隔离和宿主全局名保护。当前 70 项 JUnit 测试代码已在仓库，覆盖外部 IR 集合预算、密集长行 Unicode 列号、SourceManager 路径边界和循环 IR 图拒绝；尚未运行 Gradle/JUnit、完整 Node.js 语法/运行验证、压力测试或真机验证。
+0.3.1 稳定性修复覆盖：Hua/JavaScript 保留标识符保护、CLI 输出路径防覆盖、有界 UTF-8 输入读取、语法/AST/IR 资源预算、SourceSpan 严格边界验证、相对 Source Map source path、CLI 默认不嵌入源码、SourceManager 清理接口，以及 JS/map 写入失败回滚、JavaScript helper 名称隔离和宿主全局名保护。当前 72 项 JUnit 测试代码已在仓库，覆盖外部 IR 集合预算、密集长行 Unicode 列号、SourceManager 路径边界和循环 IR 图拒绝；尚未运行 Gradle/JUnit、完整 Node.js 语法/运行验证、压力测试或真机验证。
 
 当前仍只支持变量/常量、基础表达式、具名调用和 if/else。循环、函数声明、模块、异常、字符串插值、数组/对象、多文件工程级编译、HTML/CSS/PHP 后端、真实 IDE、运行器和 APK 打包尚未实现。
 
