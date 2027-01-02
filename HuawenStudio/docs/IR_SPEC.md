@@ -193,7 +193,7 @@ Symbol 至少包含 symbolId、nameOriginal、nameNormalized、symbolKind（vari
 
 ## 12. IR 验证器
 
-验证器至少检查 nodeId 唯一、IdentifierReference 均指向已定义 symbolId、类型与操作符兼容、Break/Continue 目标存在且为祖先循环、Return 处于函数体内且返回类型兼容、Await 处于 async function、模块引用有效、所需 capability 已获允许，以及所有节点都有有效 source 或明确 synthetic 标志。
+验证器至少检查 nodeId 唯一、IdentifierReference 均指向已定义 symbolId、类型与操作符兼容、Break/Continue 目标存在且为祖先循环、Return 处于函数体内且返回类型兼容、Await 处于 async function、模块引用有效、所需 capability 已获允许，以及所有节点都有有效 source 或明确 synthetic 标志。当前实现的验证器采用显式栈迭代遍历，并限制节点数；超过上限返回 HUA-IR004。
 
 ## 13. 兼容性
 
