@@ -194,6 +194,62 @@ class HuaCompilerTest {
         assertEquals("HUA-IR000", validation.diagnostics.first().code)
     }
 
+    @Test fun irValidatorRejectsDuplicateNamesWithinTheSameScope() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val symbols = listOf(
+            HuaIrSymbol("s1", "数量", "数量", "variable", HuaIrType.NUMBER, HuaIrType.NUMBER, "scope:module", true, span),
+            HuaIrSymbol("s2", "数量", "数量", "variable", HuaIrType.NUMBER, HuaIrType.NUMBER, "scope:module", true, span)
+        )
+        val module = HuaIrModule("hua-ir-1", "test", null, emptyList(), symbols, emptyList())
+        val validation = HuaIrValidator.validate(module)
+        assertFalse(validation.valid)
+        assertTrue(validation.diagnostics.any { it.code == "HUA-IR011" })
+    }
+
+    @Test fun irValidatorAllowsSameNameInDifferentScopes() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val symbols = listOf(
+            HuaIrSymbol("s1", "数量", "数量", "variable", HuaIrType.NUMBER, HuaIrType.NUMBER, "scope:then", true, span),
+            HuaIrSymbol("s2", "数量", "数量", "variable", HuaIrType.NUMBER, HuaIrType.NUMBER, "scope:else", true, span)
+        )
+        val module = HuaIrModule("hua-ir-1", "test", null, emptyList(), symbols, emptyList())
+        assertTrue(HuaIrValidator.validate(module).valid)
+    }
+
+    @Test fun irValidatorRequiresVoidTypesForStatementNodes() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val literal = HuaIrLiteral("literal", span, HuaIrType.BOOLEAN, true)
+        val nodes = listOf<HuaIrStatement>(
+            HuaIrExpressionStatement("expression", span, HuaIrType.NUMBER, literal),
+            HuaIrIf("if", span, HuaIrType.NUMBER, literal, emptyList(), emptyList())
+        )
+        val module = HuaIrModule("hua-ir-1", "test", null, nodes, emptyList(), emptyList())
+        val validation = HuaIrValidator.validate(module)
+        assertFalse(validation.valid)
+        assertEquals(2, validation.diagnostics.count { it.code == "HUA-IR010" })
+    }
+
+    @Test fun irValidatorBoundsExternalMetadataAndOriginMappings() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val oversizedSymbol = HuaIrSymbol(
+            "s1", "x".repeat(HuaCompilerLimits.MAX_IR_METADATA_STRING_CHARS + 1), "x",
+            "variable", HuaIrType.NUMBER, HuaIrType.NUMBER, "scope:module", true, span
+        )
+        val symbolModule = HuaIrModule("hua-ir-1", "test", null, emptyList(), listOf(oversizedSymbol), emptyList())
+        assertEquals("HUA-IR004", HuaIrValidator.validate(symbolModule).diagnostics.first().code)
+
+        val originNode = HuaIrLiteral(
+            "literal", span, HuaIrType.NUMBER, 1.0,
+            List(HuaCompilerLimits.MAX_IR_ORIGIN_NODE_IDS + 1) { "origin-$it" }
+        )
+        val originModule = HuaIrModule(
+            "hua-ir-1", "test", null,
+            listOf(HuaIrExpressionStatement("statement", span, HuaIrType.VOID, originNode)),
+            emptyList(), emptyList()
+        )
+        assertEquals("HUA-IR004", HuaIrValidator.validate(originModule).diagnostics.first().code)
+    }
+
     @Test fun rejectsEveryReservedWordAsADeclarationName() {
         for (reserved in HuaReservedWords.all) {
             val result = HuaCompiler.compile("定义 $reserved = 1")
