@@ -967,9 +967,12 @@ HuawenStudio/
 
 **本 README 是完整产品规划和实施基准文档，不是实现完成声明。**
 
-阶段 0 的规范文档已完成第一轮草案，但尚未冻结或验收。阶段 1 已开始：仓库新增 Kotlin/JVM 编译器 0.2.0 实验切片，包含词法分析、基础语法分析、基础静态类型检查、Typed structured IR、IR 验证器及 IR→JavaScript 后端、命令行入口、测试代码和示例程序；当前 IR 仅覆盖现有语法子集，完整 1.0 IR 节点和 Source Map 尚未实现；UTF-8 字节偏移与 AST nodeId 已在 Source Manager/IR 边界建立基础支持，但尚未贯穿 Lexer/Parser 全链路。当前只覆盖变量/常量、表达式、函数调用语句、如果/否则；标识符按 Unicode 码点扫描，原始拼写保留，符号解析使用 NFC 规范化名称并检测重复；循环、函数声明、模块、异常、字符串插值、数组/对象、Source Map 和真实运行器尚未实现。**代码已写入 GitHub，但本轮尚未执行 Gradle/JUnit 测试，也没有真实 JS Runtime 验证；不得把阶段 1 标记为完成。**
+阶段 0 的规范文档已完成第一轮草案，但尚未冻结或验收。阶段 1 已开始：编译器推进到实验性 0.3.0，包含当前语法子集的词法/语法/语义分析、Typed IR、IR 验证器、IR→JavaScript 后端、源快照、源位置传播，以及单源文件 JavaScript Source Map v3。Source Map 通过 Base64 VLQ 记录生成位置到 Hua 源位置的映射，嵌入 sourcesContent；CLI 输出 `.js.map` 并写入 sourceMappingURL。当前只覆盖变量/常量、表达式、函数调用语句、如果/否则；循环、函数声明、模块、异常、字符串插值、数组/对象、多文件工程级编译、HTML/CSS/PHP 后端、真实运行器和 IDE 仍未实现。**测试代码已提交但尚未执行 Gradle/JUnit，未验证真实 JS Runtime；阶段 1 不得标记为完成。**
 
 
 ## Source Manager 实施进度补充
+已新增 `SourceModel.kt` 与 `HuaSourceCompiler`：提供不可变 `SourceSnapshot`、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号和 LF/CRLF 行定位。当前快照已贯穿 Lexer、Token/Diagnostic、Parser、AST 与 IR；AST nodeId 包含文件身份，IR `originNodeIds` 保留 AST 来源。`SourceSpan.start/end` 继续使用 JVM UTF-16 索引，UTF-8 字节偏移独立保存，避免混淆两种单位。
 
+## JavaScript Source Map v3 实施进度补充
+已实现 Source Map v3 JSON 模型和 Base64 VLQ 编码；JavaScript 后端在发出 IR 节点代码时记录生成列及原始 Hua 行列，映射使用 UTF-16 列单位，并在 map 中嵌入源文件内容。CLI 会输出 `.js.map` 并在 `.js` 中写入 `sourceMappingURL`。当前只支持单源文件编译；多文件 Source Map、运行时堆栈反查/断点映射服务、IDE 调试器集成仍未实现。相关测试代码已提交，尚未执行 Gradle/JUnit。
 已新增 `SourceModel.kt` 与 `HuaSourceCompiler`：提供不可变 `SourceSnapshot`、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号和 LF/CRLF 行定位；源感知入口可为诊断、IR 节点和符号声明附加源文件身份及双单位范围。Lexer/Parser 内部仍使用旧 UTF-16 SourceSpan，尚未完成全链路迁移；AST nodeId 已由节点类型与源范围确定性派生，并写入 IR originNodeIds；完整 Source Map 仍待实现。已新增 SourceModelTest 与 SourceCompilationTest，测试代码已提交但尚未执行 Gradle/JUnit。
