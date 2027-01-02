@@ -213,7 +213,7 @@ CI、APK 构建与真机验证状态分别报告。
 - Source Map sources 使用 map 文件目录到源文件的相对路径；跨目录输出必须有回归测试。
 - SourceSpan 范围拒绝负数、超出文件长度、start 大于 end、拆分 UTF-16 代理对的偏移。
 - UTF-8 偏移映射覆盖 1/2/3/4 字节码点，并避免逐码点临时 String/ByteArray 分配。
-- 本轮新增 17 项回归测试代码；全套 51 项测试仍待 Gradle/JUnit 实际执行。Node.js 运行时和 CI 尚未执行，不计为通过。
+- 本轮新增 8 项回归测试代码；全套 51 项测试仍待 Gradle/JUnit 实际执行。Node.js 运行时和 CI 尚未执行，不计为通过。
 
 
 ## 追加：错误报告修复回归（compiler 0.3.1）
