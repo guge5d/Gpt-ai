@@ -23,6 +23,12 @@
 ```bash
 gradle test
 gradle run --args="samples/hello.hua"
+
+运行完整的生成代码 Node.js 冒烟测试：
+
+```bash
+bash scripts/smoke-test.sh
+```
 ```
 
 也可以指定输出路径：
