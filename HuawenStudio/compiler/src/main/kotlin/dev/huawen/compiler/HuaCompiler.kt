@@ -310,7 +310,10 @@ private class JsCodeWriter(private val snapshot: SourceSnapshot?) {
         irNodeId: String = "",
         originNodeIds: List<String> = emptyList()
     ) {
-        if (source != null && snapshot != null && source.fileId == snapshot.file.id) {
+        if (source != null && snapshot != null) {
+            require(source.fileId == snapshot.file.id) {
+                "Generated IR node does not belong to the active SourceSnapshot."
+            }
             val original = snapshot.positionAt(source.start)
             val entry = SourceMapEntry(
                 generatedLine = generatedLine,
