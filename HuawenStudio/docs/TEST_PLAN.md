@@ -187,7 +187,7 @@ CI、APK 构建与真机验证状态分别报告。
 - HuaSourceCompiler 必须把不可变 SourceSnapshot 传入 HuaCompiler/Lexer。
 - Lexer 产生的 Token/Diagnostic SourceSpan 必须携带 fileId，并保留 UTF-16 start/end 与 UTF-8 字节 start/end。
 - AST 表达式与语句 nodeId 必须包含源文件身份，避免不同文件相同偏移产生相同 ID。
-- Parser 合成复合调用范围时必须保留首 Token 的文件身份/起始字节偏移和末 Token 的结束字节偏移。
+- Parser 合成声明、条件、单目/双目表达式和调用范围时必须覆盖完整语法片段，并保留首尾 Token 的文件身份与 UTF-8 字节边界。
 - 词法错误、语义错误和 IR 节点必须能从 SourceSpan 映射回同一 SourceSnapshot。
 - 测试覆盖中文和补充平面字符前置、TAB 词法错误、CRLF、调用表达式和跨文件 nodeId 身份。
 - 本轮测试代码已补充；Gradle/JUnit 尚未实际执行，不代表通过。
