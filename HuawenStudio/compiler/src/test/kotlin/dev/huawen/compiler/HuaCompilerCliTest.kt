@@ -155,12 +155,18 @@ class HuaCompilerCliTest {
                 map,
                 "new-map".toByteArray(StandardCharsets.UTF_8),
                 javascript,
-                "new-js".toByteArray(StandardCharsets.UTF_8)
-            ) { source, target ->
-                moves++
-                if (moves == 2) throw IOException("injected second move failure")
-                Files.move(source, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
-            }
+                "new-js".toByteArray(StandardCharsets.UTF_8),
+                move = { source, target ->
+                    moves++
+                    if (moves == 2) throw IOException("injected second move failure")
+                    Files.move(
+                        source,
+                        target,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
+            )
         }.exceptionOrNull()
 
         assertTrue(failure is IOException)
