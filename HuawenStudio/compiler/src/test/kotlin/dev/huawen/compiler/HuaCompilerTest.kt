@@ -130,6 +130,13 @@ class HuaCompilerTest {
         assertEquals("HUA-IR002", validation.diagnostics.first().code)
     }
 
+    @Test fun irValidatorRejectsUnknownIrVersions() {
+        val module = HuaIrModule("hua-ir-999", "test", null, emptyList(), emptyList(), emptyList())
+        val validation = HuaIrValidator.validate(module)
+        assertFalse(validation.valid)
+        assertEquals("HUA-IR000", validation.diagnostics.first().code)
+    }
+
     @Test fun countsColumnsByUnicodeCodePoint() {
         val result = HuaCompiler.compile("显示(𐐀变量 + 缺失)")
         assertFalse(result.success)
