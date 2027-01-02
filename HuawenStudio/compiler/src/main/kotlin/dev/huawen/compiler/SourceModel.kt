@@ -1,0 +1,124 @@
+package dev.huawen.compiler
+
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+
+/**
+ * Immutable source text captured for one compilation.
+ *
+ * Offsets are deliberately named by unit: UTF-16 offsets are used by Kotlin
+ * String APIs, UTF-8 offsets are used by file formats, and columns count
+ * Unicode code points as required by the Hua language specification.
+ */
+data class SourceFile(
+    val id: String,
+    val path: String,
+    val version: Long,
+    val contentHash: String,
+    val text: String
+)
+
+data class SourcePosition(
+    val utf16Offset: Int,
+    val utf8ByteOffset: Int,
+    val line: Int,
+    val column: Int,
+    val utf16Column: Int
+)
+
+data class SourceRange(
+    val fileId: String,
+    val start: SourcePosition,
+    val end: SourcePosition
+)
+
+class SourceSnapshot internal constructor(val file: SourceFile) {
+    val text: String get() = file.text
+    private val utf8Offsets = buildUtf8OffsetMap(text)
+    private val lineStarts = buildLineStarts(text)
+
+    fun positionAt(utf16Offset: Int): SourcePosition {
+        require(utf16Offset in 0..text.length) { "Source offset is outside the file." }
+        val lineIndex = lineStarts.binarySearch(utf16Offset).let { if (it >= 0) it else -it - 2 }
+            .coerceAtLeast(0)
+        val lineStart = lineStarts[lineIndex]
+        val safeOffset = if (utf16Offset > 0 && utf16Offset < text.length &&
+            Character.isLowSurrogate(text[utf16Offset]) &&
+            Character.isHighSurrogate(text[utf16Offset - 1])) utf16Offset - 1 else utf16Offset
+        return SourcePosition(
+            utf16Offset = utf16Offset,
+            utf8ByteOffset = utf8Offsets[safeOffset],
+            line = lineIndex + 1,
+            column = text.codePointCount(lineStart, safeOffset) + 1,
+            utf16Column = safeOffset - lineStart + 1
+        )
+    }
+
+    fun range(startUtf16: Int, endUtf16: Int): SourceRange {
+        require(startUtf16 <= endUtf16) { "Source range start must not exceed end." }
+        return SourceRange(file.id, positionAt(startUtf16), positionAt(endUtf16))
+    }
+
+    private fun buildUtf8OffsetMap(value: String): IntArray {
+        val offsets = IntArray(value.length + 1)
+        var index = 0
+        var bytes = 0
+        while (index < value.length) {
+            val cp = value.codePointAt(index)
+            val width = Character.charCount(cp)
+            offsets[index] = bytes
+            if (width == 2) offsets[index + 1] = bytes
+            bytes += String(Character.toChars(cp)).toByteArray(StandardCharsets.UTF_8).size
+            index += width
+            offsets[index] = bytes
+        }
+        return offsets
+    }
+
+    private fun buildLineStarts(value: String): IntArray {
+        val starts = mutableListOf(0)
+        var i = 0
+        while (i < value.length) {
+            when (value[i]) {
+                '\r' -> {
+                    if (i + 1 < value.length && value[i + 1] == '\n') i++
+                    starts += i + 1
+                }
+                '\n' -> starts += i + 1
+            }
+            i++
+        }
+        return starts.toIntArray()
+    }
+}
+
+/**
+ * Owns source versions and creates immutable snapshots. Registering the same
+ * path again advances its version; previously returned snapshots never change.
+ */
+class SourceManager {
+    private val latestByPath = linkedMapOf<String, SourceFile>()
+    private var nextId = 1L
+
+    @Synchronized
+    fun register(path: String, text: String): SourceSnapshot {
+        require(path.isNotBlank()) { "Source path must not be blank." }
+        val normalizedPath = path.replace('\\', '/')
+        val previous = latestByPath[normalizedPath]
+        val version = (previous?.version ?: 0L) + 1L
+        val id = previous?.id ?: "source:" + nextId++
+        val hash = MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val file = SourceFile(id, normalizedPath, version, hash, text)
+        latestByPath[normalizedPath] = file
+        return SourceSnapshot(file)
+    }
+
+    @Synchronized
+    fun latest(path: String): SourceSnapshot? =
+        latestByPath[path.replace('\\', '/')]?.let(::SourceSnapshot)
+
+    @Synchronized
+    fun files(): List<SourceFile> = latestByPath.values.toList()
+}
