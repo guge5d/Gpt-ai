@@ -51,7 +51,7 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
         require(end in start..source.length) { "Lexer span end is outside the source text." }
         val mapped = snapshot?.range(start, end)
         return SourceSpan(
-            start, end,
+            start, end, line, column,
             mapped?.fileId,
             mapped?.start?.utf8ByteOffset,
             mapped?.end?.utf8ByteOffset
