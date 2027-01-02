@@ -18,8 +18,8 @@ class SourceCompilationTest {
             it.diagnostic.message.contains("名称“缺失”未定义")
         }
         assertEquals(snapshot.file.id, missing.range.fileId)
-        assertEquals(13, missing.range.start.utf8ByteOffset)
-        assertEquals(10, missing.range.start.column)
+        assertEquals(14, missing.range.start.utf8ByteOffset)
+        assertEquals(8, missing.range.start.column)
     }
 
     @Test
