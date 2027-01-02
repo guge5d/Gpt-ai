@@ -256,10 +256,12 @@ class HuaCompilerTest {
 
 
     @Test fun rejectsPathologicalBlankLineFloodBeforeSplitting() {
-        val source = "\n".repeat(HuaCompilerLimits.MAX_LINES)
-        val result = HuaCompiler.compile(source)
-        assertFalse(result.success)
-        assertEquals("HUA-L004", result.diagnostics.first().code)
+        for (separator in listOf("\n", "\r")) {
+            val source = separator.repeat(HuaCompilerLimits.MAX_LINES)
+            val result = HuaCompiler.compile(source)
+            assertFalse(result.success)
+            assertEquals("HUA-L004", result.diagnostics.first().code)
+        }
     }
 
     @Test fun reportsCorrectLineAfterCrLfAndCrBoundaries() {
