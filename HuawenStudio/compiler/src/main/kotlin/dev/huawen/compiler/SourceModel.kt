@@ -128,6 +128,23 @@ class SourceManager {
         return SourceSnapshot(file)
     }
 
+    /**
+     * Removes one registered path. Existing snapshots remain immutable and valid
+     * while callers retain them; this only releases the manager's strong reference.
+     */
+    @Synchronized
+    fun unregister(path: String): Boolean =
+        latestByPath.remove(path.replace('\\', '/')) != null
+
+    /**
+     * Releases every source file retained by this manager. Hosts should call this
+     * when a project/workspace is closed and discard snapshots owned by that project.
+     */
+    @Synchronized
+    fun clear() {
+        latestByPath.clear()
+    }
+
     @Synchronized
     fun latest(path: String): SourceSnapshot? =
         latestByPath[path.replace('\\', '/')]?.let(::SourceSnapshot)
