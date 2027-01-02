@@ -9,7 +9,7 @@ class SourceCompilationTest {
     fun compileResultCarriesFileIdentityAndUtf8DiagnosticRange() {
         val snapshot = SourceManager().register(
             "src/main.hua",
-            "显示(😀 + 缺失)"
+            "显示(\\"😀\\" + 缺失)"
         )
         val compiled = HuaSourceCompiler.compile(snapshot)
 
@@ -18,8 +18,8 @@ class SourceCompilationTest {
             it.diagnostic.message.contains("名称“缺失”未定义")
         }
         assertEquals(snapshot.file.id, missing.range.fileId)
-        assertEquals(14, missing.range.start.utf8ByteOffset)
-        assertEquals(8, missing.range.start.column)
+        assertEquals(16, missing.range.start.utf8ByteOffset)
+        assertEquals(10, missing.range.start.column)
     }
 
     @Test
