@@ -287,3 +287,11 @@ CI、APK 构建与真机验证状态分别报告。
 - 验证器必须额外按对象身份跟踪已展开节点；同一对象再次出现时保留 HUA-IR001 重复节点诊断，但不再次展开其子节点。
 - 新增循环 HuaIrCall.arguments 与 HuaIrIf.thenBranch 回归测试；两类循环都应快速返回 HUA-IR001，而不是 HUA-IR004 资源预算错误。
 - 当前五个测试文件静态计数为 69 项：HuaCompilerTest 33、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。尚未执行 Gradle/JUnit。
+
+
+## 追加：外部 IR 变量声明符号引用完整性（2027-01-02）
+
+- HuaIrVariableDeclaration.symbolId 必须指向当前模块 symbols 中存在的符号。
+- 标识符引用和变量声明均使用 HUA-IR002 拒绝悬空 symbolId，并在诊断中保留对应 nodeId。
+- 回归测试构造缺少符号表项的变量声明，断言验证失败且产生 HUA-IR002。
+- 当前五个测试文件静态计数为 **70 项**：HuaCompilerTest 34、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。测试尚未实际运行。
