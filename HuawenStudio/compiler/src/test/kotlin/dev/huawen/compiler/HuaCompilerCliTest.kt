@@ -212,4 +212,121 @@ class HuaCompilerCliTest {
         val map = Files.readString(output.resolveSibling("private.js.map"), StandardCharsets.UTF_8)
         assertTrue(map.contains("\"sourcesContent\":[\"显示(\\\"source secret\\\")\"]"), map)
     }
+
+
+    @Test
+    fun attemptsJavascriptRollbackEvenWhenMapRollbackFails() {
+        val map = tempDir.resolve("bundle.js.map")
+        val javascript = tempDir.resolve("bundle.js")
+        Files.writeString(map, "old-map", StandardCharsets.UTF_8)
+        Files.writeString(javascript, "old-js", StandardCharsets.UTF_8)
+        var moves = 0
+        var restores = 0
+
+        val failure = runCatching {
+            HuaCompilerCli.writeArtifactsWithRollback(
+                map,
+                "new-map".toByteArray(StandardCharsets.UTF_8),
+                javascript,
+                "new-js".toByteArray(StandardCharsets.UTF_8),
+                move = { source, target ->
+                    moves++
+                    if (moves == 2) throw IOException("injected second move failure")
+                    Files.move(
+                        source,
+                        target,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                },
+                restore = { backup, target, existed ->
+                    restores++
+                    if (restores == 1) throw IOException("injected map restore failure")
+                    if (existed) {
+                        Files.copy(
+                            backup!!,
+                            target,
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                        )
+                    } else {
+                        Files.deleteIfExists(target)
+                    }
+                }
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        assertEquals(2, restores, "JavaScript restore must run after map restore fails")
+        assertEquals("new-map", Files.readString(map, StandardCharsets.UTF_8))
+        assertEquals("old-js", Files.readString(javascript, StandardCharsets.UTF_8))
+        assertTrue(failure.suppressed.any { it.message?.contains("Source Map") == true })
+    }
+
+    @Test
+    fun continuesCleaningRemainingTempsAfterOneCleanupFails() {
+        val map = tempDir.resolve("bundle.js.map")
+        val javascript = tempDir.resolve("bundle.js")
+        var cleanupCalls = 0
+
+        val failure = runCatching {
+            HuaCompilerCli.writeArtifactsWithRollback(
+                map,
+                "new-map".toByteArray(StandardCharsets.UTF_8),
+                javascript,
+                "new-js".toByteArray(StandardCharsets.UTF_8),
+                deleteTemp = { path ->
+                    cleanupCalls++
+                    if (cleanupCalls == 1) throw IOException("injected cleanup failure")
+                    Files.deleteIfExists(path)
+                }
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        assertTrue(failure.message.orEmpty().contains("清理失败"))
+        assertEquals(2, cleanupCalls, "one cleanup failure must not stop later cleanup")
+        assertEquals("new-map", Files.readString(map, StandardCharsets.UTF_8))
+        assertEquals("new-js", Files.readString(javascript, StandardCharsets.UTF_8))
+    }
+
+    @Test
+    fun attachesCleanupFailureToOriginalWriteFailure() {
+        val map = tempDir.resolve("bundle.js.map")
+        val javascript = tempDir.resolve("bundle.js")
+        Files.writeString(map, "old-map", StandardCharsets.UTF_8)
+        Files.writeString(javascript, "old-js", StandardCharsets.UTF_8)
+        var moves = 0
+        var cleanupCalls = 0
+
+        val failure = runCatching {
+            HuaCompilerCli.writeArtifactsWithRollback(
+                map,
+                "new-map".toByteArray(StandardCharsets.UTF_8),
+                javascript,
+                "new-js".toByteArray(StandardCharsets.UTF_8),
+                move = { source, target ->
+                    moves++
+                    if (moves == 2) throw IOException("injected primary move failure")
+                    Files.move(
+                        source,
+                        target,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                },
+                deleteTemp = { path ->
+                    cleanupCalls++
+                    if (cleanupCalls == 1) throw IOException("injected cleanup failure")
+                    Files.deleteIfExists(path)
+                }
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        assertTrue(failure.message.orEmpty().contains("injected primary move failure"))
+        assertTrue(failure.suppressed.any { it.message?.contains("清理失败") == true })
+        assertEquals(4, cleanupCalls, "cleanup must attempt every temp and backup")
+        assertEquals("old-map", Files.readString(map, StandardCharsets.UTF_8))
+        assertEquals("old-js", Files.readString(javascript, StandardCharsets.UTF_8))
+    }
 }
