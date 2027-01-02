@@ -76,4 +76,39 @@ class SourceMapTest {
         assertTrue(result.success)
         assertEquals(null, result.sourceMap)
     }
+
+    @Test
+    fun oneHuaConditionalNodeMapsToMultipleGeneratedSegments() {
+        val snapshot = SourceManager().register(
+            "src/branch.hua",
+            "如果 真：\n    显示(1)\n否则：\n    显示(2)"
+        )
+        val result = HuaSourceCompiler.compile(snapshot)
+        assertTrue(result.success, result.result.diagnostics.joinToString { it.message })
+
+        val branchMappings = assertNotNull(result.result.sourceMap).entries.filter {
+            it.originNodeIds.any { id -> id.contains(":Conditional:") }
+        }
+        assertEquals(2, branchMappings.size)
+        assertTrue(branchMappings[0].generatedLine == branchMappings[1].generatedLine)
+        assertTrue(branchMappings[0].generatedColumn < branchMappings[1].generatedColumn)
+    }
+
+    @Test
+    fun generatedColumnsCountSupplementaryCharactersAsTwoUtf16Units() {
+        val snapshot = SourceManager().register(
+            "src/generated-unicode.hua",
+            "定义 𐐀变量 为 文本 = 「值」\n显示("😀" + 𐐀变量)"
+        )
+        val result = HuaSourceCompiler.compile(snapshot)
+        assertTrue(result.success, result.result.diagnostics.joinToString { it.message })
+
+        val map = assertNotNull(result.result.sourceMap)
+        val identifier = map.entries.single {
+            it.originNodeIds.any { id -> id.contains(":Name:") }
+        }
+        val generatedLine = result.javascriptLine(map, identifier.generatedLine)
+        assertEquals(generatedLine.indexOf("𐐀变量"), identifier.generatedColumn)
+    }
+
 }
