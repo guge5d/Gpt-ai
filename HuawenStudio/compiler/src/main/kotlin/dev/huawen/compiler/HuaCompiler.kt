@@ -337,29 +337,10 @@ object HuaIrValidator {
     }
 
     private fun isSafeFunctionName(name: String): Boolean {
-        if (name == "显示") return true
-        if (name.isEmpty() || name.length > 256 || name in JsProtectedIdentifiers.all) return false
-
-        var index = 0
-        var first = true
-        while (index < name.length) {
-            val codePoint = name.codePointAt(index)
-            val category = Character.getType(codePoint)
-            val allowed = if (first) {
-                Character.isLetter(codePoint) || codePoint == '_'.code
-            } else {
-                Character.isLetter(codePoint) ||
-                    category == Character.NON_SPACING_MARK.toInt() ||
-                    category == Character.COMBINING_SPACING_MARK.toInt() ||
-                    category == Character.ENCLOSING_MARK.toInt() ||
-                    category == Character.DECIMAL_DIGIT_NUMBER.toInt() ||
-                    codePoint == '_'.code
-            }
-            if (!allowed) return false
-            first = false
-            index += Character.charCount(codePoint)
-        }
-        return true
+        // The current Hua semantic layer and backend implement only this builtin.
+        // Do not treat arbitrary JavaScript globals as safe merely because their
+        // names are syntactically valid identifiers (e.g. Function, fetch, require).
+        return name == "显示"
     }
 
     private fun isValidLiteralPayload(literal: HuaIrLiteral): Boolean {
