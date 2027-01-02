@@ -325,7 +325,8 @@ private class JsIrBackend(private val module:HuaIrModule) {
             } else append(ch)
         }
         append('"')
-    }}
+    }
+}
 
 private class Parser(private val tokens: List<Token>) {
     private var at = 0
@@ -513,7 +514,7 @@ data class CompileResult(val javascript: String?, val diagnostics: List<Diagnost
     val success get() = javascript != null && diagnostics.isEmpty()
 }
 object HuaCompiler {
-    const val VERSION = "0.1.1"
+    const val VERSION = "0.2.0"
     fun compile(source: String): CompileResult {
         val (tokens, lexErrors) = Lexer(source).scan()
         if (lexErrors.isNotEmpty()) return CompileResult(null, lexErrors)
