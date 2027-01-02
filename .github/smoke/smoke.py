@@ -1,0 +1,175 @@
+"""Drives the installed debug APK on an emulator and fails on any crash or missing screen."""
+import re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+PKG = None
+failures = []
+
+def adb(*args):
+    return subprocess.run(["adb", *args], capture_output=True, text=True, timeout=120).stdout
+
+def nodes():
+    for _ in range(5):
+        adb("shell", "rm", "-f", "/sdcard/ui.xml")
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+        xml = adb("shell", "cat", "/sdcard/ui.xml")
+        if "<hierarchy" in xml:
+            out = []
+            for n in ET.fromstring(xml[xml.index("<hierarchy"):]).iter("node"):
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds"))[:4])
+                label = n.get("text") or n.get("content-desc") or ""
+                out.append((label, (x1 + x2) // 2, (y1 + y2) // 2))
+            return out
+        time.sleep(2)
+    return []
+
+def find(text, exact=True):
+    for label, x, y in nodes():
+        if (label == text) if exact else (text in label):
+            return x, y
+    return None
+
+def wait(text, seconds=40, exact=False):
+    end = time.time() + seconds
+    while time.time() < end:
+        hit = find(text, exact)
+        if hit:
+            return hit
+        time.sleep(1)
+    return None
+
+def show(step):
+    texts = [l.replace("\n", " / ")[:80] for l, _, _ in nodes() if l]
+    print(f"--- {step}: {texts[:45]}", flush=True)
+
+def check(step):
+    crash = adb("logcat", "-d", "-b", "crash")
+    if "FATAL EXCEPTION" in crash or "Fatal signal" in crash:
+        print(crash[-6000:])
+        failures.append(f"crash after {step}")
+        finish()
+    if "ANR in " + PKG in adb("logcat", "-d"):
+        failures.append(f"ANR after {step}")
+        finish()
+
+def tap(text, exact=True, seconds=20, required=True):
+    hit = wait(text, seconds, exact)
+    if not hit:
+        if required:
+            failures.append(f"not found: {text}")
+            show("missing " + text)
+        return False
+    adb("shell", "input", "tap", str(hit[0]), str(hit[1]))
+    time.sleep(1.5)
+    check("tap " + text)
+    return True
+
+def tab(name):
+    """Tabs scroll horizontally: swipe the tab row until the wanted one is visible."""
+    for direction in (0, 1):
+        for _ in range(6):
+            if find(name):
+                return tap(name)
+            row = find("概览") or find("发现") or find("代码") or find("网络") or find("结构") or find("搜索") or find("清单") or find("证据") or find("导出")
+            if not row:
+                break
+            a, b = (900, 200) if direction == 0 else (200, 900)
+            adb("shell", "input", "swipe", str(a), str(row[1]), str(b), str(row[1]), "300")
+            time.sleep(1)
+    failures.append(f"tab not found: {name}")
+    return False
+
+def finish():
+    print("FAILURES:", failures if failures else "none")
+    sys.exit(1 if failures else 0)
+
+def main():
+    global PKG
+    apk = sys.argv[1]
+    print(adb("install", "-g", apk))
+    listed = adb("shell", "pm", "list", "packages", "-3")
+    PKG = next(l.split(":", 1)[1] for l in listed.split() if "workbench" in l)
+    adb("logcat", "-c")
+    print(adb("shell", "am", "start", "-W", "-n", f"{PKG}/dev.apkworkbench.hub.HubActivity"))
+    time.sleep(5)
+    check("launch")
+    show("launch")
+
+    # Analyze a real APK on the device: the app itself.
+    tap("导入")
+    tap("从已安装的应用")
+    tap("APK Workbench", seconds=30)
+    if not wait("已保存到项目", 240):
+        failures.append("import did not finish")
+    check("import")
+    show("overview")
+
+    for name in ["发现", "代码", "网络", "结构", "搜索", "清单", "证据"]:
+        if tab(name):
+            show(name)
+    if tab("证据"):
+        tap("同步三方数据")
+        time.sleep(3)
+        show("synced")
+
+    if tab("搜索"):
+        tap("类名、方法、字符串、文件名", exact=False)
+        adb("shell", "input", "text", "getPackageManager")
+        buttons = [(x, y) for l, x, y in nodes() if l == "搜索"]
+        if buttons:
+            x, y = max(buttons)
+            adb("shell", "input", "tap", str(x), str(y))
+            if not wait("条结果", 120):
+                failures.append("search returned nothing")
+        check("search")
+        show("search results")
+        if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            time.sleep(1)
+
+    if tab("导出"):
+        show("export")
+        tap("预览")
+        show("preview")
+        tap("书签")
+        show("bookmarks")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1)
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1.5)
+        check("back from preview")
+        if tab("导出") and tap("全部格式打包"):
+            if tap("SAVE", seconds=20, required=False) or tap("Save", seconds=5):
+                if not wait("导出完成", 90):
+                    failures.append("zip export did not finish")
+        check("export")
+        show("after export")
+
+    for section in ["取证", "网页", "工具", "项目"]:
+        tap(section)
+        time.sleep(3)
+        check(section)
+        show(section)
+
+    # Dark mode and rotation must not lose the session or crash.
+    adb("shell", "cmd", "uimode", "night", "yes")
+    time.sleep(3)
+    check("dark mode")
+    adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+    adb("shell", "settings", "put", "system", "user_rotation", "1")
+    time.sleep(3)
+    check("rotation")
+    show("dark landscape")
+    adb("shell", "settings", "put", "system", "user_rotation", "0")
+    time.sleep(2)
+
+    # Relaunch: the project must still be there.
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-W", "-n", f"{PKG}/dev.apkworkbench.hub.HubActivity")
+    if not wait("证据", 30):
+        failures.append("project missing after relaunch")
+    check("relaunch")
+    show("relaunch")
+    finish()
+
+main()
