@@ -15,7 +15,7 @@
 - JavaScript Source Map v3：后端按 IR 节点记录映射片段，使用 Base64 VLQ 编码，保存 `sourcesContent`，JavaScript 源列按 UTF-16 code units 计算。
 - CLI 使用有界流读取，源文件最大 4 MiB；严格按 UTF-8 解码，拒绝非法字节序列；检测 JavaScript/Source Map 输出与源文件的规范化路径冲突。
 - 编译器资源预算：源文本最多 4 Mi UTF-16 单元、词元最多 200,000、单个字符串字面量最多 1 Mi 字符、语法递归嵌套最多 128 层、AST 深度最多 256、AST/IR 节点最多 100,000；超限返回 HUA-L004/HUA-P004，而不是继续无限分配或递归。
-- IR Validator 使用显式栈遍历；Parser 对递归语法入口设置深度上限，AST 复杂度在语义分析前迭代检查。
+- IR Validator 使用显式栈遍历；在构建符号索引和入队前检查根节点/符号数量，并在每次入队前执行节点预算检查，避免外部 IR 的超大参数/分支列表先造成队列膨胀；Parser 对递归语法入口设置深度上限，AST 复杂度在语义分析前迭代检查。
 - CLI 默认不把原始 Hua 源码嵌入 Source Map；需要显式传入 `--include-sources-content` 才会写入 `sourcesContent`。编译器 API 为兼容性默认仍允许嵌入，调用者可传 `includeSourcesContent = false`。
 - Source Map 的 sources 使用相对于 map 文件目录的路径；SourceSpan 映射严格检查范围；UTF-8 字节偏移表按码点宽度计算。
 - SourceManager 提供 `unregister(path)` 与 `clear()`，宿主关闭项目时必须释放管理器持有的引用。
