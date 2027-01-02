@@ -16,7 +16,7 @@
 
 ## 暂未实现
 
-循环、函数声明、模块、异常、字符串插值、数组/对象、完整 Source Map、HTML/CSS/PHP 后端、IDE、真实运行器和 APK 打包都尚未实现。当前 IR 只覆盖现有编译器子集；AST 节点 ID 由源文件 ID、节点类型和源范围派生，Lowering 将 AST nodeId 写入 IR originNodeIds；SourceSnapshot 已进入 Lexer，Token/Diagnostic/AST/IR 的 SourceSpan 可保留文件身份与 UTF-8/UTF-16 双单位边界。Parser 构造复合调用范围时保留首尾 Token 的文件身份和字节偏移。内部 start/end 仍是 JVM UTF-16 索引，列号按 Unicode 码点计数；完整多文件 Source Manager、跨文件语义与 Source Map 尚未实现。NFC 等价标识符会统一解析，并在同一作用域重复定义时给出诊断。当前不应将 0.2.0 称为 Hua 1.0 完整编译器。
+循环、函数声明、模块、异常、字符串插值、数组/对象、完整 Source Map、HTML/CSS/PHP 后端、IDE、真实运行器和 APK 打包都尚未实现。当前 IR 只覆盖现有编译器子集；AST 节点 ID 由源文件 ID、节点类型和源范围派生，Lowering 将 AST nodeId 写入 IR originNodeIds；SourceSnapshot 已进入 Lexer，Token/Diagnostic/AST/IR 的 SourceSpan 可保留文件身份与 UTF-8/UTF-16 双单位边界。Parser 为声明、条件、单目/双目表达式和调用构造覆盖完整语法范围的 SourceSpan，并保留首尾 Token 的文件身份和 UTF-8 字节边界。内部 start/end 仍是 JVM UTF-16 索引，列号按 Unicode 码点计数；完整多文件 Source Manager、跨文件语义与 Source Map 尚未实现。NFC 等价标识符会统一解析，并在同一作用域重复定义时给出诊断。当前不应将 0.2.0 称为 Hua 1.0 完整编译器。
 
 ## 构建与使用
 
