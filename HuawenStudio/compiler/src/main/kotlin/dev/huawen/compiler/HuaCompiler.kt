@@ -120,6 +120,11 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                         i++
                         val value = StringBuilder()
                         var closed = false
+                        var tooLong = false
+                        fun appendValue(char: Char) {
+                            if (value.length < HuaCompilerLimits.MAX_STRING_LITERAL_CHARS) value.append(char)
+                            else tooLong = true
+                        }
                         while (i < line.length) {
                             val c = line[i++]
                             if (c == close) { closed = true; break }
@@ -132,14 +137,15 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                                     'r' -> value.append('\r')
                                     't' -> value.append('\t')
                                     '"' -> value.append('"')
-                                    '\'' -> value.append('\'')
-                                    '{' -> value.append('{')
-                                    '}' -> value.append('}')
+                                    '\'' -> appendValue('\'')
+                                    '{' -> appendValue('{')
+                                    '}' -> appendValue('}')
                                     else -> errors += Diagnostic("HUA-L003", "不支持的字符串转义：\\$e", span())
                                 }
-                            } else value.append(c)
+                            } else appendValue(c)
                         }
                         if (!closed) errors += Diagnostic("HUA-L003", "字符串没有正确结束。", span())
+                        if (tooLong) errors += Diagnostic("HUA-L004", "字符串字面量超过编译上限 ${HuaCompilerLimits.MAX_STRING_LITERAL_CHARS} 个字符。", span())
                         out += Token(K.STRING, value.toString(), span())
                     }
                     ch.isDigit() -> {
