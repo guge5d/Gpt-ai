@@ -147,6 +147,24 @@ class HuaCompilerCliTest {
         assertTrue(Files.exists(output))
         val map = Files.readString(output.resolveSibling("bundle.js.map"), StandardCharsets.UTF_8)
         assertTrue(map.contains("\"sources\":[\"../src/main.hua\"]"), map)
+        assertTrue(map.contains("\"sourcesContent\":[null]"), map)
         assertTrue(Files.readString(output, StandardCharsets.UTF_8).contains("sourceMappingURL=bundle.js.map"))
+    }
+
+    @Test
+    fun includesSourceContentOnlyWhenExplicitlyRequested() {
+        val input = tempDir.resolve("private.hua")
+        val output = tempDir.resolve("private.js")
+        Files.writeString(input, "显示(「source secret」)", StandardCharsets.UTF_8)
+
+        val exitCode = HuaCompilerCli.run(
+            arrayOf(input.toString(), output.toString(), "--include-sources-content"),
+            PrintStream(ByteArrayOutputStream()),
+            PrintStream(ByteArrayOutputStream())
+        )
+
+        assertEquals(0, exitCode)
+        val map = Files.readString(output.resolveSibling("private.js.map"), StandardCharsets.UTF_8)
+        assertTrue(map.contains("\"sourcesContent\":[\"显示(\\\"source secret\\\")\"]"), map)
     }
 }
