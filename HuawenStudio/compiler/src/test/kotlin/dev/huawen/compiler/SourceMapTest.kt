@@ -100,7 +100,7 @@ class SourceMapTest {
     fun generatedColumnsCountSupplementaryCharactersAsTwoUtf16Units() {
         val snapshot = SourceManager().register(
             "src/generated-unicode.hua",
-            "定义 𐐀变量 为 文本 = 「值」\n显示("😀" + 𐐀变量)"
+            "定义 𐐀变量 为 文本 = 「值」\n显示(\"😀\" + 𐐀变量)"
         )
         val result = HuaSourceCompiler.compile(snapshot)
         assertTrue(result.success, result.result.diagnostics.joinToString { it.message })
