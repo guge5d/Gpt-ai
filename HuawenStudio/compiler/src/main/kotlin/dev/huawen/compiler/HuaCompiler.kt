@@ -167,6 +167,7 @@ data class HuaIrValidationResult(val valid:Boolean,val diagnostics:List<HuaIrDia
 object HuaIrValidator {
     fun validate(module:HuaIrModule):HuaIrValidationResult {
         val errors=mutableListOf<HuaIrDiagnostic>()
+        if(module.irVersion!="hua-ir-1") errors+=HuaIrDiagnostic("HUA-IR000","不支持的 IR 版本："+module.irVersion,null)
         val nodeIds=mutableSetOf<String>()
         val symbols=module.symbols.associateBy { it.symbolId }
         if(symbols.size!=module.symbols.size) errors+=HuaIrDiagnostic("HUA-IR001","IR symbolId 重复。",null)
