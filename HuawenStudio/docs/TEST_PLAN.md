@@ -202,7 +202,7 @@ CI、APK 构建与真机验证状态分别报告。
 - sourcesContent 必须与 sources 顺序一一对应；CLI 默认使用 null，不嵌入源码，只有显式启用 `--include-sources-content` 才写入原始文本。编译器 API 的默认行为仍为兼容性保留源码嵌入，调用者可显式关闭。
 - CLI 必须同时写出 JavaScript 和同目录 .js.map，且 JavaScript 末尾 sourceMappingURL 与 map 文件名一致。
 - 测试覆盖 VLQ 增量编码、空映射/多行、中文与补充平面字符列、确定性输出、无 SourceSnapshot 时不伪造映射。
-- 新增 SourceMapTest 8 项；当前 51 项测试代码尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
+- 新增 SourceMapTest 8 项；当前 54 项测试代码尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
 
 
 ## 追加：compiler 0.3.1 稳定性回归
@@ -213,7 +213,7 @@ CI、APK 构建与真机验证状态分别报告。
 - Source Map sources 使用 map 文件目录到源文件的相对路径；跨目录输出必须有回归测试。
 - SourceSpan 范围拒绝负数、超出文件长度、start 大于 end、拆分 UTF-16 代理对的偏移。
 - UTF-8 偏移映射覆盖 1/2/3/4 字节码点，并避免逐码点临时 String/ByteArray 分配。
-- 本轮新增 8 项回归测试代码；全套 51 项测试仍待 Gradle/JUnit 实际执行。Node.js 运行时和 CI 尚未执行，不计为通过。
+- 本轮新增 8 项回归测试代码；全套 54 项测试仍待 Gradle/JUnit 实际执行。Node.js 运行时和 CI 尚未执行，不计为通过。
 
 
 ## 追加：错误报告修复回归（compiler 0.3.1）
@@ -226,4 +226,14 @@ CI、APK 构建与真机验证状态分别报告。
 - SourceManager 提供 unregister/clear，测试验证清理管理器引用不影响已被调用者持有的不可变快照。
 - JS/map 写入失败时尝试恢复两份旧产物；第二次临时文件创建失败时必须清理第一个临时文件。
 - 故障注入测试覆盖第二次原子替换失败与第二个临时文件创建失败。
-- 本轮新增 17 项回归测试代码；全套 51 项测试仍待 Gradle/JUnit 实际执行。未执行压力测试、Node.js 完整语法验证或 CI。
+- 本轮新增 17 项回归测试代码；全套 54 项测试仍待 Gradle/JUnit 实际执行。未执行压力测试、Node.js 完整语法验证或 CI。
+
+
+## 追加：compiler 0.3.1 产物回滚与清理故障注入
+
+- 第二次产物移动失败后，map 与 JavaScript 必须分别尝试恢复；map 恢复失败不得阻断 JavaScript 恢复。
+- 每个恢复异常必须保留为原始写入异常的 suppressed exception，并标明失败产物。
+- 第一个临时文件创建后，目标文件状态检查和后续临时文件创建均必须处于 try/finally 保护区。
+- 单个临时文件删除失败不得阻断其他临时文件/备份的清理。
+- 主操作失败时，清理异常不得遮蔽主错误；主操作成功但清理失败时，必须明确提示产物已写入但临时资源清理不完整。
+- 以上新增 3 项故障注入测试，测试源码总计 54 项；尚未实际运行 Gradle/JUnit，不计为通过。
