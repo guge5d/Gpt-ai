@@ -44,8 +44,11 @@ internal fun mapSourceSpan(snapshot: SourceSnapshot, span: SourceSpan): SourceRa
 }
 
 object HuaSourceCompiler {
-    fun compile(snapshot: SourceSnapshot): SourceCompileResult {
-        val result = HuaCompiler.compile(snapshot.text, snapshot)
+    fun compile(
+        snapshot: SourceSnapshot,
+        includeSourcesContent: Boolean = true
+    ): SourceCompileResult {
+        val result = HuaCompiler.compile(snapshot.text, snapshot, includeSourcesContent)
         val diagnostics = result.diagnostics.map { diagnostic ->
             SourceDiagnostic(diagnostic, mapSourceSpan(snapshot, diagnostic.span))
         }
