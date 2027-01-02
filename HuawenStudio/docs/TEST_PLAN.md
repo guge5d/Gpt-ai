@@ -179,4 +179,4 @@ CI、APK 构建与真机验证状态分别报告。
 - 必须覆盖中文 BMP 字符、补充平面字符、LF/CRLF 和跨行位置。
 - 文件重新注册后版本递增，旧快照内容不得被修改。
 - 内容哈希必须随源文本变化。
-- 当前已新增独立 SourceModelTest；该测试尚未执行，SourceManager 尚未贯穿 Lexer/Parser/Diagnostic/IR。
+- 已新增 SourceModelTest 与 SourceCompilationTest，覆盖文件快照、UTF-8/UTF-16 映射、诊断范围映射、IR 节点与符号来源范围；测试尚未执行。HuaSourceCompiler 已提供边界适配，但 Lexer/Parser 内部尚未完全迁移到 SourceSnapshot。
