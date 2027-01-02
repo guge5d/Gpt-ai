@@ -199,10 +199,10 @@ CI、APK 构建与真机验证状态分别报告。
 - JavaScript 生成列和 Hua 原始列均按 UTF-16 code units、零基计算；不得用 Unicode 码点列代替 Source Map 列。
 - 每个映射点必须关联正确的 sourceIndex、IR nodeId 和 AST originNodeIds；单个 IR 节点可在生成代码多个位置产生映射。
 - SourceSnapshot 与 IR SourceSpan 的文件身份必须一致；错配必须失败，不得静默丢弃映射。
-- sourcesContent 必须与 sources 顺序一一对应，并保留准确的原始源文本。
+- sourcesContent 必须与 sources 顺序一一对应；CLI 默认使用 null，不嵌入源码，只有显式启用 `--include-sources-content` 才写入原始文本。编译器 API 的默认行为仍为兼容性保留源码嵌入，调用者可显式关闭。
 - CLI 必须同时写出 JavaScript 和同目录 .js.map，且 JavaScript 末尾 sourceMappingURL 与 map 文件名一致。
 - 测试覆盖 VLQ 增量编码、空映射/多行、中文与补充平面字符列、确定性输出、无 SourceSnapshot 时不伪造映射。
-- 新增 SourceMapTest 8 项；当前 43 项测试代码尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
+- 新增 SourceMapTest 8 项；当前 51 项测试代码尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
 
 
 ## 追加：compiler 0.3.1 稳定性回归
@@ -213,4 +213,17 @@ CI、APK 构建与真机验证状态分别报告。
 - Source Map sources 使用 map 文件目录到源文件的相对路径；跨目录输出必须有回归测试。
 - SourceSpan 范围拒绝负数、超出文件长度、start 大于 end、拆分 UTF-16 代理对的偏移。
 - UTF-8 偏移映射覆盖 1/2/3/4 字节码点，并避免逐码点临时 String/ByteArray 分配。
-- 本轮新增 9 项回归测试代码；全套 43 项测试仍待 Gradle/JUnit 实际执行。Node.js 运行时和 CI 尚未执行，不计为通过。
+- 本轮新增 17 项回归测试代码；全套 51 项测试仍待 Gradle/JUnit 实际执行。Node.js 运行时和 CI 尚未执行，不计为通过。
+
+
+## 追加：错误报告修复回归（compiler 0.3.1）
+
+- CLI 使用最多读取 4 MiB + 1 字节的有界流；超限返回 HUA-L004，不调用无界 readAllBytes。
+- 编译 API/SourceManager 限制源文本长度；Lexer 限制 Token 数与字符串字面量长度；Parser 限制递归语法深度；AST 在语义分析前以迭代方式检查最大深度和节点数。
+- IR Validator 使用显式栈迭代遍历，并限制验证节点数；由编译器产生的 Lowering、SourceCompilation 和 JS Backend 输入受 AST 深度预算约束。
+- CLI 默认 Source Map 不包含 sourcesContent；显式传入 --include-sources-content 才允许嵌入源码。
+- JavaScript 后端对 ECMAScript 保留标识符使用按 symbolId 稳定生成的安全目标名称，声明与引用使用同一映射。
+- SourceManager 提供 unregister/clear，测试验证清理管理器引用不影响已被调用者持有的不可变快照。
+- JS/map 写入失败时尝试恢复两份旧产物；第二次临时文件创建失败时必须清理第一个临时文件。
+- 故障注入测试覆盖第二次原子替换失败与第二个临时文件创建失败。
+- 本轮新增 17 项回归测试代码；全套 51 项测试仍待 Gradle/JUnit 实际执行。未执行压力测试、Node.js 完整语法验证或 CI。
