@@ -343,6 +343,29 @@ object HuaIrValidator {
         return name == "显示"
     }
 
+    private fun isNumericOrAny(type: HuaIrType): Boolean =
+        type == HuaIrType.NUMBER || type == HuaIrType.ANY
+
+    private fun isBooleanOrAny(type: HuaIrType): Boolean =
+        type == HuaIrType.BOOLEAN || type == HuaIrType.ANY
+
+    private fun isValidBinaryOperandTypes(operator: String, left: HuaIrType, right: HuaIrType): Boolean =
+        when (operator) {
+            "+", "-", "*", "/", "%" -> {
+                if (operator == "+" && left == HuaIrType.TEXT && right == HuaIrType.TEXT) true
+                else isNumericOrAny(left) && isNumericOrAny(right)
+            }
+            "且", "或" -> isBooleanOrAny(left) && isBooleanOrAny(right)
+            "等于", "不等于" -> left == right || left == HuaIrType.ANY || right == HuaIrType.ANY
+            "<", "<=", ">", ">=", "小于", "小于等于", "大于", "大于等于" -> {
+                val supported = left in setOf(HuaIrType.NUMBER, HuaIrType.TEXT, HuaIrType.ANY) &&
+                    right in setOf(HuaIrType.NUMBER, HuaIrType.TEXT, HuaIrType.ANY)
+                val compatible = left == right || left == HuaIrType.ANY || right == HuaIrType.ANY
+                supported && compatible
+            }
+            else -> false
+        }
+
     private fun isValidLiteralPayload(literal: HuaIrLiteral): Boolean {
         return when (literal.type) {
             HuaIrType.NUMBER -> literal.value is Double && literal.value.isFinite()
@@ -450,15 +473,17 @@ object HuaIrValidator {
                             node.nodeId
                         )
                     } else {
-                        val expectedType = if (node.operator == "!" || node.operator == "非") {
-                            HuaIrType.BOOLEAN
+                        val isLogicalNot = node.operator == "!" || node.operator == "非"
+                        val expectedType = if (isLogicalNot) HuaIrType.BOOLEAN else HuaIrType.NUMBER
+                        val operandCompatible = if (isLogicalNot) {
+                            isBooleanOrAny(node.operand.type)
                         } else {
-                            HuaIrType.NUMBER
+                            isNumericOrAny(node.operand.type)
                         }
-                        if (node.type != expectedType) {
+                        if (node.type != expectedType || !operandCompatible) {
                             errors += HuaIrDiagnostic(
                                 "HUA-IR010",
-                                "IR 一元表达式结果类型与运算符语义不一致。",
+                                "IR 一元表达式的操作数或结果类型与运算符语义不一致。",
                                 node.nodeId
                             )
                         }
@@ -482,10 +507,13 @@ object HuaIrValidator {
                             ) HuaIrType.TEXT else HuaIrType.NUMBER
                             else -> HuaIrType.NUMBER
                         }
-                        if (node.type != expectedType) {
+                        val operandsCompatible = isValidBinaryOperandTypes(
+                            node.operator, node.left.type, node.right.type
+                        )
+                        if (node.type != expectedType || !operandsCompatible) {
                             errors += HuaIrDiagnostic(
                                 "HUA-IR010",
-                                "IR 二元表达式结果类型与运算符语义不一致。",
+                                "IR 二元表达式的操作数或结果类型与运算符语义不一致。",
                                 node.nodeId
                             )
                         }
@@ -513,17 +541,40 @@ object HuaIrValidator {
                     }
                 }
                 is HuaIrVariableDeclaration -> {
-                    if (node.symbolId !in symbols) {
+                    val symbol = symbols[node.symbolId]
+                    if (symbol == null) {
                         errors += HuaIrDiagnostic(
                             "HUA-IR002",
                             "变量声明指向不存在的 symbolId：" + node.symbolId,
                             node.nodeId
                         )
+                    } else {
+                        val inferredMatchesInitializer = symbol.inferredType == node.initializer.type
+                        val declaredMatchesInferred = symbol.declaredType == HuaIrType.ANY ||
+                            symbol.inferredType == HuaIrType.ANY ||
+                            symbol.declaredType == symbol.inferredType
+                        val initializerAssignable = symbol.declaredType == HuaIrType.ANY ||
+                            node.initializer.type == HuaIrType.ANY ||
+                            symbol.declaredType == node.initializer.type
+                        if (!inferredMatchesInitializer || !declaredMatchesInferred || !initializerAssignable) {
+                            errors += HuaIrDiagnostic(
+                                "HUA-IR010",
+                                "IR 变量声明的初始化值、推导类型与声明类型不兼容。",
+                                node.nodeId
+                            )
+                        }
                     }
                     enqueue(node.initializer)
                 }
                 is HuaIrExpressionStatement -> enqueue(node.expression)
                 is HuaIrIf -> {
+                    if (!isBooleanOrAny(node.condition.type)) {
+                        errors += HuaIrDiagnostic(
+                            "HUA-IR010",
+                            "IR 条件表达式必须为 BOOLEAN 或 ANY。",
+                            node.nodeId
+                        )
+                    }
                     for (index in node.elseBranch.indices.reversed()) {
                         if (!enqueue(node.elseBranch[index])) break
                     }
