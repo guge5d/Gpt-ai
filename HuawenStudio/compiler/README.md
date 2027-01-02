@@ -19,6 +19,8 @@
 - SourceManager 提供 `unregister(path)` 与 `clear()`，宿主关闭项目时必须释放管理器持有的引用。
 - JS/Source Map 双产物写入失败时分别尝试回滚；临时文件清理逐项执行，单项失败不阻断其他清理，清理异常不会遮蔽原始写入异常。相关回滚和清理失败路径已加入可注入故障测试。
 - 数字有限性、除零错误和 Unicode 码点文本比较的运行时辅助函数。
+- JavaScript 运行时 helper 使用与用户符号隔离的动态名称；Number、Error、Array、Math、console 等宿主全局名被保护，避免用户变量遮蔽生成代码依赖。
+- 文本大小比较通过 codePointAt 按 Unicode 码点逐项比较，避免创建完整码点数组。
 - 命令行输入 .hua 文件并生成 .js 文件。
 - Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位；快照贯穿 Lexer，Token/Diagnostic/AST/IR 保留文件身份及双单位范围；SourceCompilation 校验 SourceSpan 与快照一致。
 
