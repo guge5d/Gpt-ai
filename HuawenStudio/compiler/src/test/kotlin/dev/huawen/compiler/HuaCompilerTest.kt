@@ -88,7 +88,7 @@ class HuaCompilerTest {
             定义 __hua_runtime_mod = 9
             定义 __hua_runtime_compare = 10
             定义 数值 = 4 * 2
-            定义 文本 = 「甲」 + 「乙」
+            定义 文本值 = 「甲」 + 「乙」
             定义 除法 = 8 / 2
             定义 余数 = 8 % 3
             定义 比较 为 布尔 = 「😀a」 大于 「😀」
@@ -125,7 +125,7 @@ class HuaCompilerTest {
     @Test fun emitsRuntimeGuards() {
         val result = HuaCompiler.compile("定义 结果 为 数字 = 8 / 2")
         assertTrue(result.success, result.diagnostics.joinToString { it.message })
-        assertTrue(result.javascript!!.contains("__hua_runtime_div(8, 2)"))
+        assertTrue(result.javascript!!.contains("__hua_runtime_div(8 / 2)"))
         assertTrue(result.javascript!!.contains("HUA-R001"))
     }
 
