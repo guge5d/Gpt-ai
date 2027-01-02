@@ -22,39 +22,38 @@ data class SourceCompileResult(
     val success: Boolean get() = result.success
 }
 
+
+private fun mapSourceSpan(snapshot: SourceSnapshot, span: SourceSpan): SourceRange {
+    val start = span.start.coerceIn(0, snapshot.text.length)
+    val end = span.end.coerceIn(start, snapshot.text.length)
+    val mapped = snapshot.range(start, end)
+    require(span.fileId == null || span.fileId == mapped.fileId) {
+        "Compiler span belongs to a different source file."
+    }
+    require(span.startUtf8ByteOffset == null || span.startUtf8ByteOffset == mapped.start.utf8ByteOffset) {
+        "Compiler span UTF-8 start offset does not match its source snapshot."
+    }
+    require(span.endUtf8ByteOffset == null || span.endUtf8ByteOffset == mapped.end.utf8ByteOffset) {
+        "Compiler span UTF-8 end offset does not match its source snapshot."
+    }
+    return mapped
+}
+
 object HuaSourceCompiler {
     fun compile(snapshot: SourceSnapshot): SourceCompileResult {
         val result = HuaCompiler.compile(snapshot.text, snapshot)
         val diagnostics = result.diagnostics.map { diagnostic ->
-            SourceDiagnostic(diagnostic, snapshot.range(
-                diagnostic.span.start.coerceIn(0, snapshot.text.length),
-                diagnostic.span.end.coerceIn(
-                    diagnostic.span.start.coerceIn(0, snapshot.text.length),
-                    snapshot.text.length
-                )
-            ))
+            SourceDiagnostic(diagnostic, mapSourceSpan(snapshot, diagnostic.span))
         }
         val nodeRanges = linkedMapOf<String, SourceRange>()
         val astRanges = linkedMapOf<String, SourceRange>()
         val symbolRanges = linkedMapOf<String, SourceRange>()
         result.ir?.let { module ->
             module.symbols.forEach { symbol ->
-                symbolRanges[symbol.symbolId] = snapshot.range(
-                    symbol.declarationSource.start.coerceIn(0, snapshot.text.length),
-                    symbol.declarationSource.end.coerceIn(
-                        symbol.declarationSource.start.coerceIn(0, snapshot.text.length),
-                        snapshot.text.length
-                    )
-                )
+                symbolRanges[symbol.symbolId] = mapSourceSpan(snapshot, symbol.declarationSource)
             }
             fun visit(node: HuaIrNode) {
-                val sourceRange = snapshot.range(
-                    node.source.start.coerceIn(0, snapshot.text.length),
-                    node.source.end.coerceIn(
-                        node.source.start.coerceIn(0, snapshot.text.length),
-                        snapshot.text.length
-                    )
-                )
+                val sourceRange = mapSourceSpan(snapshot, node.source)
                 nodeRanges[node.nodeId] = sourceRange
                 node.originNodeIds.forEach { astRanges[it] = sourceRange }
                 when (node) {
