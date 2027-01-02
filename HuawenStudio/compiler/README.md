@@ -67,6 +67,6 @@ gradle run --args="samples/hello.hua build/hello.js"
 
 ## 当前测试与验证状态
 
-当前五个 JUnit 测试文件共 **78 项 `@Test` 方法**：`HuaCompilerTest.kt` 42 项、`HuaCompilerCliTest.kt` 12 项、`SourceCompilationTest.kt` 5 项、`SourceMapTest.kt` 9 项、`SourceModelTest.kt` 10 项。该数字仅为源码静态计数；Gradle/JUnit 尚未实际执行，不代表通过。Node.js 冒烟测试、压力测试、CI 和 Android 真机验证也尚未执行。
+当前五个 JUnit 测试文件共 **79 项 `@Test` 方法**：`HuaCompilerTest.kt` 43 项、`HuaCompilerCliTest.kt` 12 项、`SourceCompilationTest.kt` 5 项、`SourceMapTest.kt` 9 项、`SourceModelTest.kt` 10 项。该数字仅为源码静态计数；Gradle/JUnit 尚未实际执行，不代表通过。Node.js 冒烟测试、压力测试、CI 和 Android 真机验证也尚未执行。
 
 词法诊断总数上限为 10,000 条，包含最终 HUA-L004 上限诊断；达到上限后立即停止扫描。Lexer 的普通 Token 扫描循环和字符串字面量内部扫描循环均检查 `limitReached`，字符串中的非法转义达到上限后不会继续遍历剩余字符。结构 Token（换行、缩进、反缩进和 EOF）也计入同一 Token 预算，不允许通过文件尾部标记突破上限。
