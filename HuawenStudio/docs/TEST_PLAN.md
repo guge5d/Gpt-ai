@@ -203,7 +203,7 @@ CI、APK 构建与真机验证状态分别报告。
 - sourcesContent 必须与 sources 顺序一一对应；CLI 默认使用 null，不嵌入源码，只有显式启用 `--include-sources-content` 才写入原始文本。编译器 API 的默认行为仍为兼容性保留源码嵌入，调用者可显式关闭。
 - CLI 必须同时写出 JavaScript 和同目录 .js.map，且 JavaScript 末尾 sourceMappingURL 与 map 文件名一致。
 - 测试覆盖 VLQ 增量编码、空映射/多行、中文与补充平面字符列、确定性输出、无 SourceSnapshot 时不伪造映射。
-- 新增 SourceMapTest 8 项；当前 54 项测试代码尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
+- SourceMapTest 当前 9 项；覆盖 UTF-16 孤立代理项 JSON 转义与合法代理项对保留。五个测试文件当前静态计数为 69 项，尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
 
 
 ## 追加：compiler 0.3.1 稳定性回归
@@ -286,4 +286,4 @@ CI、APK 构建与真机验证状态分别报告。
 - 外部调用者可通过可变参数/分支列表构造循环 IR 对象图；显式栈遍历若只按 nodeId 报重复但仍继续展开，会重复调度节点直至耗尽全局节点预算。
 - 验证器必须额外按对象身份跟踪已展开节点；同一对象再次出现时保留 HUA-IR001 重复节点诊断，但不再次展开其子节点。
 - 新增循环 HuaIrCall.arguments 与 HuaIrIf.thenBranch 回归测试；两类循环都应快速返回 HUA-IR001，而不是 HUA-IR004 资源预算错误。
-- 当前五个测试文件静态计数为 68 项：HuaCompilerTest 33、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 10、SourceModelTest 8。尚未执行 Gradle/JUnit。
+- 当前五个测试文件静态计数为 69 项：HuaCompilerTest 33、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。尚未执行 Gradle/JUnit。
