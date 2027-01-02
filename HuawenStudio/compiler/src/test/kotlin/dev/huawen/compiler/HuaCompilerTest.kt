@@ -615,6 +615,64 @@ class HuaCompilerTest {
     }
 
     @Test
+    fun irValidatorRejectsExpressionTypesThatContradictTheirSemantics() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val symbol = HuaIrSymbol(
+            "number-symbol",
+            "数值",
+            "数值",
+            "variable",
+            HuaIrType.NUMBER,
+            HuaIrType.NUMBER,
+            "scope:module",
+            true,
+            span
+        )
+        val mismatchedIdentifier = HuaIrIdentifier(
+            "wrong-identifier-type", span, HuaIrType.TEXT, symbol.symbolId
+        )
+        val mismatchedUnary = HuaIrUnary(
+            "wrong-unary-result", span, HuaIrType.TEXT, "-", 
+            HuaIrLiteral("unary-operand", span, HuaIrType.NUMBER, 1.0)
+        )
+        val mismatchedBinary = HuaIrBinary(
+            "wrong-binary-result", span, HuaIrType.NUMBER, "等于",
+            HuaIrLiteral("binary-left", span, HuaIrType.NUMBER, 1.0),
+            HuaIrLiteral("binary-right", span, HuaIrType.NUMBER, 1.0)
+        )
+        val mismatchedCall = HuaIrCall(
+            "wrong-call-result", span, HuaIrType.NUMBER, "显示", emptyList()
+        )
+        val module = HuaIrModule(
+            "hua-ir-1",
+            "test",
+            null,
+            listOf(
+                HuaIrExpressionStatement("identifier-statement", span, HuaIrType.VOID, mismatchedIdentifier),
+                HuaIrExpressionStatement("unary-statement", span, HuaIrType.VOID, mismatchedUnary),
+                HuaIrExpressionStatement("binary-statement", span, HuaIrType.VOID, mismatchedBinary),
+                HuaIrExpressionStatement("call-statement", span, HuaIrType.VOID, mismatchedCall)
+            ),
+            listOf(symbol),
+            emptyList()
+        )
+
+        val validation = HuaIrValidator.validate(module)
+
+        assertFalse(validation.valid)
+        assertEquals(
+            setOf(
+                "wrong-identifier-type",
+                "wrong-unary-result",
+                "wrong-binary-result",
+                "wrong-call-result"
+            ),
+            validation.diagnostics.filter { it.code == "HUA-IR010" }
+                .mapNotNull { it.nodeId }.toSet()
+        )
+    }
+
+    @Test
     fun irValidatorRejectsUnsupportedBinaryOperators() {
         val span = SourceSpan(0, 1, 1, 1)
         val binary = HuaIrBinary(
