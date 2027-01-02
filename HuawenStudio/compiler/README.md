@@ -1,4 +1,4 @@
-# Hua 编译器（实验性 0.2.0）
+# Hua 编译器（实验性 0.3.0）
 
 这是阶段 1 的第一个编译器实现切片，使用 Kotlin/JVM 编写，编译核心不依赖 Android UI。
 
@@ -10,13 +10,15 @@
 - 基础静态类型检查、重复声明和未定义名称诊断。
 - Typed structured IR（hua-ir-1）模型、AST lowering、符号 ID 绑定和 IR 验证器；JavaScript 后端现消费 IR，不再直接消费 AST。
 - JavaScript 代码生成，字符串字面量会转义控制字符及 U+2028/U+2029。
+- JavaScript Source Map v3：后端按 IR 节点记录映射片段，使用 Base64 VLQ 编码，保存 `sourcesContent`，JavaScript 源列按 UTF-16 code units 计算。
+- CLI 使用源感知编译入口，输出 `.js` 与 `.js.map`，并在生成的 JavaScript 末尾写入 `sourceMappingURL`。
 - 数字有限性、除零错误和 Unicode 码点文本比较的运行时辅助函数。
 - 命令行输入 .hua 文件并生成 .js 文件。
-- Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位；HuaSourceCompiler 将不可变 SourceSnapshot 直接传入 Lexer；Token/Diagnostic/AST/IR 的 SourceSpan 保留源文件 ID、UTF-16 范围和 UTF-8 字节边界，AST 节点 ID 包含文件身份；SourceCompilation 会校验编译器 SourceSpan 的 fileId 和 UTF-8 字节偏移与快照一致。
+- Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位；快照贯穿 Lexer，Token/Diagnostic/AST/IR 保留文件身份及双单位范围；SourceCompilation 校验 SourceSpan 与快照一致。
 
 ## 暂未实现
 
-循环、函数声明、模块、异常、字符串插值、数组/对象、完整 Source Map、HTML/CSS/PHP 后端、IDE、真实运行器和 APK 打包都尚未实现。当前 IR 只覆盖现有编译器子集；AST 节点 ID 由源文件 ID、节点类型和源范围派生，Lowering 将 AST nodeId 写入 IR originNodeIds；SourceSnapshot 已进入 Lexer，Token/Diagnostic/AST/IR 的 SourceSpan 可保留文件身份与 UTF-8/UTF-16 双单位边界。Parser 为声明、条件、单目/双目表达式和调用构造覆盖完整语法范围的 SourceSpan，并保留首尾 Token 的文件身份和 UTF-8 字节边界。内部 start/end 仍是 JVM UTF-16 索引，列号按 Unicode 码点计数；完整多文件 Source Manager、跨文件语义与 Source Map 尚未实现。NFC 等价标识符会统一解析，并在同一作用域重复定义时给出诊断。当前不应将 0.2.0 称为 Hua 1.0 完整编译器。
+当前 IR 仍只覆盖变量/常量、基础表达式、具名调用和 if/else；循环、函数声明、模块、异常、字符串插值、数组/对象、HTML/CSS/PHP 后端、IDE、完整运行器和 APK 打包尚未实现。Source Map v3 已接入单文件 JavaScript 后端与 CLI，但多文件 sources 索引、运行时堆栈反查/断点服务、调试器集成和增量 map 更新仍未实现。AST nodeId 由源文件 ID、节点类型和源范围派生，Lowering 写入 IR originNodeIds；SourceSnapshot 贯穿当前 Lexer/Parser/IR 子集，SourceSpan.start/end 仍是 JVM UTF-16 索引，UTF-8 字节偏移独立保存，语言诊断列按 Unicode 码点计数。当前不应将 0.3.0 称为 Hua 1.0 完整编译器。
 
 ## 构建与使用
 
@@ -46,7 +48,7 @@ bash scripts/smoke-test.sh
 gradle run --args="samples/hello.hua build/hello.js"
 ```
 
-成功后生成 JavaScript 文件；失败时输出 HUA-* 诊断并以非零状态退出。
+成功后生成 JavaScript 文件及同目录的 `.js.map` 文件，JavaScript 末尾包含 Source Map URL；失败时输出 HUA-* 诊断并以非零状态退出。
 
 ## 示例
 
