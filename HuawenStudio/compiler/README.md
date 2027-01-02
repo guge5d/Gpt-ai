@@ -20,11 +20,11 @@
 
 ## 暂未实现
 
-当前 IR 仍只覆盖变量/常量、基础表达式、具名调用和 if/else；循环、函数声明、模块、异常、字符串插值、数组/对象、HTML/CSS/PHP 后端、IDE、完整运行器和 APK 打包尚未实现。Source Map v3 已接入单文件 JavaScript 后端与 CLI，但多文件 sources 索引、运行时堆栈反查/断点服务、调试器集成和增量 map 更新仍未实现。AST nodeId 由源文件 ID、节点类型和源范围派生，Lowering 写入 IR originNodeIds；SourceSnapshot 贯穿当前 Lexer/Parser/IR 子集，SourceSpan.start/end 仍是 JVM UTF-16 索引，UTF-8 字节偏移独立保存，语言诊断列按 Unicode 码点计数。当前不应将 0.3.0 称为 Hua 1.0 完整编译器。
+当前 IR 仍只覆盖变量/常量、基础表达式、具名调用和 if/else；循环、函数声明、模块、异常、字符串插值、数组/对象、HTML/CSS/PHP 后端、IDE、完整运行器和 APK 打包尚未实现。Source Map v3 已接入单文件 JavaScript 后端与 CLI，但多文件 sources 索引、运行时堆栈反查/断点服务、调试器集成和增量 map 更新仍未实现。AST nodeId 由源文件 ID、节点类型和源范围派生，Lowering 写入 IR originNodeIds；SourceSnapshot 贯穿当前 Lexer/Parser/IR 子集，SourceSpan.start/end 仍是 JVM UTF-16 索引，UTF-8 字节偏移独立保存，语言诊断列按 Unicode 码点计数。当前不应将 0.3.1 称为 Hua 1.0 完整编译器。
 
 ## 构建与使用
 
-需要 JDK 21 和已安装的 Gradle。当前仓库尚未提交 Gradle Wrapper；编译器使用 JDK 21 工具链，但生成 JVM 17 字节码，便于后续接入 Android 宿主。
+需要 JDK 21 和已安装的 Gradle。当前仓库尚未提交 Gradle Wrapper，也尚未配置 Gradle 依赖锁定；编译器使用 JDK 21 工具链，但生成 JVM 17 字节码，便于后续接入 Android 宿主。
 
 运行单元测试：
 
