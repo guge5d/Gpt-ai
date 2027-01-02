@@ -57,8 +57,9 @@ object ApkAnalyzer {
                 } else null
             }
         }.getOrNull()
-        val name = displayName?.takeIf { it.isNotBlank() }
-            ?: uri.lastPathSegment?.substringAfterLast("/") ?: "selected-file"
+        val name = dev.apkworkbench.core.Importer.cleanName(
+            displayName?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast("/") ?: "selected-file"
+        )
         val temp = File(context.cacheDir, "incoming-${System.nanoTime()}")
         return try {
             val input = context.contentResolver.openInputStream(uri)

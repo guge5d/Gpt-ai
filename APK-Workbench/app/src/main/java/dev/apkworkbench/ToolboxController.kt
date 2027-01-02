@@ -61,7 +61,11 @@ import dev.apkworkbench.AgentToolRegistry
 import org.json.JSONArray
 import java.io.FileOutputStream
 
-class ToolboxController(activity: ComponentActivity) : ContextWrapper(activity) {
+class ToolboxController(
+    activity: ComponentActivity,
+    /** Packages picked here are handed to the project store so every tool sees them. */
+    private val onPackagePicked: (Uri) -> Unit = {}
+) : ContextWrapper(activity) {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -284,7 +288,10 @@ class ToolboxController(activity: ComponentActivity) : ContextWrapper(activity) 
             }
         }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-            if (uri != null) {
+            val picked = uri?.let { dev.apkworkbench.hub.HubData(applicationContext).displayName(it).lowercase() }
+            if (uri != null && listOf(".apk", ".apks", ".xapk", ".apkm", ".aab").any { picked!!.endsWith(it) }) {
+                onPackagePicked(uri)
+            } else if (uri != null) {
                 runCatching {
                     contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
@@ -327,7 +334,7 @@ class ToolboxController(activity: ComponentActivity) : ContextWrapper(activity) 
                 runCatching {
                     val data = dev.apkworkbench.hub.HubData(applicationContext)
                     val sha = data.store.load(projectId).sha256
-                    Triple(sha, runtimeEventDatabase.getAnalysisSnapshot(sha), data.sourceFile(projectId))
+                    Triple(sha, runtimeEventDatabase.getAnalysisSnapshot(sha), data.baseApk(projectId))
                 }.getOrNull()
             } ?: return@LaunchedEffect
             val (sha, snapshot, source) = loaded
@@ -337,7 +344,7 @@ class ToolboxController(activity: ComponentActivity) : ContextWrapper(activity) 
                 report = snapshot.report
                 entries = snapshot.entries
                 endpoints = snapshot.endpoints
-                if (source.isFile) importedUri = Uri.fromFile(source)
+                importedUri = source?.let { Uri.fromFile(it) }
                 snapshotStatus = "已从项目中心载入 · SHA-256 ${sha.take(16)}…"
             }
         }

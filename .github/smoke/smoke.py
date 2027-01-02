@@ -95,7 +95,36 @@ def main():
     check("launch")
     show("launch")
 
-    # Analyze a real APK on the device: the app itself.
+    # Without a project the other tools say what is missing.
+    tap("取证")
+    if not wait("缺少目标数据", 10):
+        failures.append("context bar missing")
+    tap("项目")
+
+    # "Open with" on a renamed package (x.apk.1), as file managers send it.
+    adb("push", apk, "/sdcard/Download/renamed-demo.apk.1")
+    adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file:///sdcard/Download/renamed-demo.apk.1")
+    uri = None
+    for _ in range(15):
+        rows = adb("shell", "content", "query", "--uri", "content://media/external/file", "--projection", "_id:_display_name")
+        found = re.search(r"_id=(\d+), _display_name=renamed-demo\.apk\.1", rows)
+        if found:
+            uri = "content://media/external/file/" + found.group(1)
+            break
+        time.sleep(2)
+    if uri:
+        print(adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", uri, "-t", "application/octet-stream",
+                  "--grant-read-uri-permission", "-n", f"{PKG}/dev.apkworkbench.hub.HubActivity"))
+        if not wait("已保存到项目：renamed-demo.apk", 240):
+            failures.append("renamed apk.1 was not imported")
+        check("open apk.1")
+        show("opened apk.1")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1.5)
+    else:
+        failures.append("could not register the test file")
+
+    # Analyze an installed app: this one.
     tap("导入")
     tap("从已安装的应用")
     tap("APK Workbench", seconds=30)
@@ -103,6 +132,21 @@ def main():
         failures.append("import did not finish")
     check("import")
     show("overview")
+
+    tap("复制全部报告")
+    tap("Markdown")
+    if not wait("已复制", 30) and not wait("段复制", 5):
+        failures.append("copy report gave no result")
+    show("copied report")
+    if find("关闭"):
+        tap("关闭")
+    tap("数据")
+    show("data sheet")
+    tap("拉取各工具最新数据")
+    time.sleep(4)
+    check("collect from sheet")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1.5)
 
     for name in ["发现", "代码", "网络", "结构", "搜索", "清单", "证据"]:
         if tab(name):
@@ -149,6 +193,20 @@ def main():
         time.sleep(3)
         check(section)
         show(section)
+
+    # Cross-tool flow: open one of the project's hosts in the browser and pull its requests back.
+    tap("网页")
+    if tap("项目网址"):
+        show("host menu")
+        tap("example.com", required=False) or tap("github.com")
+        time.sleep(8)
+        tap("收进项目")
+        time.sleep(3)
+        show("collected web")
+    tap("工具")
+    tap("收进项目")
+    show("toolbox collect")
+    tap("项目")
 
     # Dark mode and rotation must not lose the session or crash.
     adb("shell", "cmd", "uimode", "night", "yes")

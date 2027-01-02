@@ -77,6 +77,11 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
         browser.loadUrl(url)
     }
 
+    /** Everything the browser has seen this run, as (url, note) pairs. Call on the main thread. */
+    fun captured(): List<Pair<String, String>> = networkEntries.toList()
+        .filter { it.url.startsWith("http") }
+        .map { it.url to "网页实时请求 ${it.kind}${if (it.status > 0) " ${it.status}" else ""}" }
+
     @Composable fun Content(visible: Boolean) {
         LaunchedEffect(visible) {
             browser.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE

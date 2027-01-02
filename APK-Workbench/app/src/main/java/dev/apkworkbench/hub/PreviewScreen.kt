@@ -59,6 +59,7 @@ internal fun PreviewScreen(host: HubActivity, p: Loaded, format: Reports.Format)
     val prefix = "${format.name}\t"
     val mine = marks.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
     val save = rememberExporter(host, p)
+    val copy = rememberCopier(host)
 
     fun toggle(line: String) {
         if (line.isBlank()) return
@@ -72,6 +73,9 @@ internal fun PreviewScreen(host: HubActivity, p: Loaded, format: Reports.Format)
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { host.preview = null }) { Text("返回") }
             Text(format.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = {
+                scope.launch { copy(format.label, withContext(Dispatchers.Default) { Reports.render(format, p.analysis, p.evidence, p.notes) }) }
+            }) { Text("复制全部") }
             TextButton(onClick = { sheet = true }) { Text("书签") }
             TextButton(onClick = { save(format.name) }) { Text("保存") }
         }

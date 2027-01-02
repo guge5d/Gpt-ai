@@ -14,6 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.apkworkbench.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val TABS = listOf("概览", "发现", "代码", "网络", "结构", "搜索", "清单", "证据", "导出")
 
@@ -135,6 +138,9 @@ private fun Overview(host: HubActivity, p: Loaded) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { host.preview = Reports.Format.TEXT }) { Text("全部预览") }
+                CopyReportButton(host, p)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { host.openSection(1) }) { Text("运行时取证") }
                 OutlinedButton(onClick = { host.openSection(3) }) { Text("工具箱") }
             }
@@ -193,7 +199,10 @@ private fun EvidenceTab(host: HubActivity, p: Loaded, match: (String) -> Boolean
 @Composable
 private fun ExportTab(host: HubActivity, p: Loaded) {
     val save = rememberExporter(host, p)
+    val copy = rememberCopier(host)
+    val scope = rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { CopyReportButton(host, p) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { save("zip") }) { Text("全部格式打包") }
@@ -208,6 +217,9 @@ private fun ExportTab(host: HubActivity, p: Loaded) {
                         Text(".${f.extension} · ${f.hint}", style = MaterialTheme.typography.bodySmall)
                     }
                     TextButton(onClick = { host.preview = f }) { Text("预览") }
+                    TextButton(onClick = {
+                        scope.launch { copy(f.label, withContext(Dispatchers.Default) { Reports.render(f, p.analysis, p.evidence, p.notes) }) }
+                    }) { Text("复制") }
                     TextButton(onClick = { save(f.name) }) { Text("保存") }
                 }
             }

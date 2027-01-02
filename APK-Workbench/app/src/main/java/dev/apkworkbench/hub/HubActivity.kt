@@ -69,7 +69,7 @@ class HubActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         web = WebForgeController(this).also { it.create() }
-        toolbox = ToolboxController(this)
+        toolbox = ToolboxController(this) { importFiles(listOf(it), stay = true) }
         setContent { AppTheme { Surface(Modifier.fillMaxSize()) { Shell() } } }
         if (savedInstanceState == null) handle(intent)
     }
@@ -130,20 +130,41 @@ class HubActivity : ComponentActivity() {
     }
 
     /** Opening a project also pulls in whatever the other sections have recorded for it. */
-    internal fun open(id: String) = job("打开项目", {
+    internal fun open(id: String, stay: Boolean = false) = job("打开项目", {
         val note = runCatching { data.sync(id) }.getOrElse { "自动同步失败：${it.message}" }
         load(id) to note
-    }) { (loaded, note) -> current = loaded; preview = null; message = note; section = Section.PROJECT }
+    }) { (loaded, note) -> current = loaded; preview = null; message = note; if (!stay) section = Section.PROJECT }
 
     private fun progress(step: String) = runOnUiThread { if (busy != null) busy = step }
 
-    private fun imported(loaded: Loaded) {
-        current = loaded; preview = null; section = Section.PROJECT
+    private fun imported(loaded: Loaded, stay: Boolean = false) {
+        current = loaded; preview = null
+        if (!stay) section = Section.PROJECT
         message = "已保存到项目：${loaded.analysis.name}"; refresh()
     }
 
-    private fun importFiles(uris: List<Uri>) {
-        if (uris.isNotEmpty()) job("导入", { load(data.importMany(uris, ::progress)) }, ::imported)
+    private fun importFiles(uris: List<Uri>, stay: Boolean = false) {
+        if (uris.isNotEmpty()) job("导入", { load(data.importMany(uris, ::progress)) }) { imported(it, stay) }
+    }
+
+    /** One tap: pull what every tool recorded, including what the browser has seen but not archived. */
+    internal fun collect() {
+        val id = current?.id ?: return
+        val seen = web.captured()
+        job("收集各工具数据", {
+            val now = System.currentTimeMillis()
+            val live = data.addEvidence(id, seen.map { Evidence.web(it.first, now, it.second) })
+            val note = data.sync(id)
+            load(id) to (if (live > 0) "网页请求新增 $live 条；$note" else note)
+        }) { (loaded, note) -> if (current?.id == id) current = loaded; message = note }
+    }
+
+    /** Runtime data recorded elsewhere flows back without being asked for. */
+    private suspend fun syncQuietly() {
+        val id = current?.id ?: return
+        if (busy != null) return
+        val loaded = withContext(Dispatchers.IO) { runCatching { data.sync(id); load(id) }.getOrNull() } ?: return
+        if (current?.id == id && loaded.evidence.size != current?.evidence?.size) current = loaded
     }
 
     internal fun openInWeb(host: String) {
@@ -162,6 +183,8 @@ class HubActivity : ComponentActivity() {
         val loaded = current
         // Status lines clear themselves; failures stay until tapped.
         LaunchedEffect(message) { if (message.isNotEmpty() && "失败" !in message) { delay(4000); message = "" } }
+        var dataSheet by remember { mutableStateOf(false) }
+        LaunchedEffect(section) { if (section == Section.PROJECT) syncQuietly() }
         // Registered first so that project-level back handlers take precedence.
         BackHandler(enabled = section != Section.PROJECT) { section = Section.PROJECT }
         Scaffold(
@@ -183,6 +206,7 @@ class HubActivity : ComponentActivity() {
                         }
                     },
                     actions = {
+                        TextButton(onClick = { dataSheet = true }, enabled = loaded != null) { Text("数据") }
                         Box {
                             TextButton(onClick = { menu = true }, enabled = busy == null) { Text("导入") }
                             DropdownMenu(menu, { menu = false }) {
@@ -216,6 +240,11 @@ class HubActivity : ComponentActivity() {
                     Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                 }
                 if (message.isNotEmpty()) Text(message, Modifier.fillMaxWidth().clickable { message = "" }.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodySmall)
+                if (section != Section.PROJECT) ContextBar(
+                    this@HubActivity, section.ordinal,
+                    onImport = { picker.launch(arrayOf("*/*")) },
+                    onInstalled = { job("读取应用列表", { data.installedApps() }) { installed = it } }
+                )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     Kept(section == Section.PROJECT) { ProjectArea(onImport = { picker.launch(arrayOf("*/*")) }) }
                     Kept(section == Section.TRACE) {
@@ -228,6 +257,7 @@ class HubActivity : ComponentActivity() {
             }
         }
         installed?.let { apps -> InstalledPicker(apps) }
+        if (dataSheet) loaded?.let { p -> DataSheet(this@HubActivity, p) { dataSheet = false } }
     }
 
     @Composable
@@ -298,7 +328,7 @@ class HubActivity : ComponentActivity() {
                         items(apps.filter { it.label.contains(query, true) || it.packageName.contains(query, true) }, key = { it.packageName }) { app ->
                             Column(Modifier.fillMaxWidth().clickable {
                                 installed = null
-                                job("导入 ${app.label}", { load(data.importInstalled(app, ::progress)) }, ::imported)
+                                job("导入 ${app.label}", { load(data.importInstalled(app, ::progress)) }) { imported(it, section != Section.PROJECT) }
                             }.padding(vertical = 8.dp)) {
                                 Text(app.label)
                                 Text(app.packageName, style = MaterialTheme.typography.bodySmall)

@@ -24,6 +24,8 @@
                 <data android:mimeType="application/xapk-package-archive" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/octet-stream" />
+                <!-- Renamed packages such as x.apk.1 often arrive with an unknown type; content decides the format. -->
+                <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
         <service android:name="com.apkforge.livetrace.monitor.CaptureService" android:exported="false" android:foregroundServiceType="specialUse">

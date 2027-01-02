@@ -28,7 +28,17 @@ object Importer {
     const val MAX_ENTRIES = 200_000
     const val MAX_UNPACKED = 4L * 1024 * 1024 * 1024
 
-    fun open(source: File, displayName: String, workDir: File): ImportResult {
+    private val renamed = Regex("(?i)\\.(apk|apks|xapk|apkm|aab|zip|dex|jar|aar|so|gz|tgz|tar|awproj)(?:[ _.\\-]*(?:\\(\\d{1,4}\\)|\\d{1,4}))+$")
+
+    /**
+     * Chat apps, browsers and download managers often save "x.apk" as "x.apk.1",
+     * "x.apk.1.1" or "x.apk(2)". Restores the real extension; other names are unchanged.
+     */
+    fun cleanName(name: String): String = renamed.replace(name.trim()) { "." + it.groupValues[1] }
+
+    fun open(source: File, displayName: String, workDir: File): ImportResult = detect(source, cleanName(displayName), workDir)
+
+    private fun detect(source: File, displayName: String, workDir: File): ImportResult {
         if (!source.isFile || source.length() < 8) throw ImportException("文件为空或无法读取")
         val magic = ByteArray(8).also { head -> source.inputStream().use { it.read(head) } }
         if (magic[0] == 'd'.code.toByte() && magic[1] == 'e'.code.toByte() && magic[2] == 'x'.code.toByte() && magic[3] == '\n'.code.toByte())
@@ -56,7 +66,7 @@ object Importer {
             if (zip.getEntry("AndroidManifest.xml") != null) return single(PackageFormat.APK)
 
             val all = zip.entries().asSequence().filter { !it.isDirectory }.toList()
-            val apks = all.filter { it.name.endsWith(".apk", true) }.sortedBy { it.name }
+            val apks = all.filter { cleanName(it.name).endsWith(".apk", true) }.sortedBy { it.name }
             if (apks.isEmpty()) {
                 if (all.isEmpty()) throw ImportException("压缩包是空的")
                 val parts = arrayListOf(Part(displayName, source, true))
@@ -93,7 +103,7 @@ object Importer {
                 }
                 score * MAX_UNPACKED + file.length()
             }!!.first
-            val extras = all.filter { !it.name.endsWith(".apk", true) }.map { it.name }.take(500)
+            val extras = all.filter { !cleanName(it.name).endsWith(".apk", true) }.map { it.name }.take(500)
             val warnings = ArrayList<String>()
             if (extras.any { it.endsWith(".obb", true) }) warnings.add("包含 OBB 数据文件：仅列出，未分析内容。")
             if (files.count { it.first.contains("standalone", true) } > 1) warnings.add("包含多个 standalone APK 变体，结果是它们的并集。")
@@ -144,7 +154,7 @@ object Importer {
                 val name = String(header, 0, 100).substringBefore('\u0000')
                 val size = String(header, 124, 11).trim('\u0000', ' ').toLongOrNull(8) ?: throw ImportException("tar 头损坏")
                 if (size < 0 || pos + 512 + size > raf.length()) throw ImportException("tar 条目越界")
-                if (header[156].toInt().let { it == 0 || it == '0'.code } && (name.endsWith(".apk", true) || name.endsWith(".dex", true))) {
+                if (header[156].toInt().let { it == 0 || it == '0'.code } && cleanName(name).let { it.endsWith(".apk", true) || it.endsWith(".dex", true) }) {
                     if (found.size >= MAX_PARTS) throw ImportException("分包数量超过 $MAX_PARTS")
                     val out = File(workDir, "tar-${found.size}")
                     raf.seek(pos + 512)

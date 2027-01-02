@@ -43,4 +43,31 @@ class CoreTest {
         assertTrue(Reports.csv(a, listOf(Evidence("1", 0, "s", "c", "=1+1", "", "", ""))).contains("\"'=1+1\""))
         assertEquals(a, Analysis.fromMap(Json.obj(Json.write(a.toMap()))))
     }
+
+    @Test fun restoresRenamedPackageNames() {
+        assertEquals("微信.apk", Importer.cleanName("微信.apk.1"))
+        assertEquals("a.apk", Importer.cleanName("a.apk.1.1"))
+        assertEquals("a.apks", Importer.cleanName("a.apks(2)"))
+        assertEquals("a.apk", Importer.cleanName("a.APK (1)").lowercase())
+        assertEquals("app-1.2.3.apk", Importer.cleanName("app-1.2.3.apk"))
+        assertEquals("notes.1", Importer.cleanName("notes.1"))
+    }
+
+    @Test fun opensRenamedSplitContainer() {
+        val dir = temp()
+        val f = File(dir, "x.apks.1")
+        ZipOutputStream(f.outputStream()).use { z ->
+            listOf("split_a.apk.1", "base.apk.1").forEach { z.putNextEntry(ZipEntry(it)); z.write(ByteArray(40)); z.closeEntry() }
+        }
+        val r = Importer.open(f, f.name, File(dir, "parts"))
+        assertEquals(PackageFormat.APKS, r.format)
+        assertEquals("base.apk.1", r.parts.first().label)
+    }
+
+    @Test fun clipboardPartsLoseNothing() {
+        val text = "ab\n".repeat(50) + "x".repeat(35) + "\uD83D\uDE00".repeat(20)
+        val parts = Share.parts(text, 16)
+        assertEquals(text, parts.joinToString(""))
+        assertTrue(parts.all { it.length in 1..16 && !it.last().isHighSurrogate() })
+    }
 }
