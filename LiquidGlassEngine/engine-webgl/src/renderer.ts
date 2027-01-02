@@ -365,7 +365,9 @@ export class LiquidGlassRenderer {
     if (parameters.saturation < 0) throw new RangeError("Glass saturation cannot be negative.");
     if (parameters.aberration < 0 || parameters.aberration > 1) throw new RangeError("Chromatic aberration must be between 0 and 1.");
     if (parameters.press < 0 || parameters.press > 1) throw new RangeError("Press amount must be between 0 and 1.");
-    if (parameters.finger[2] <= 0) throw new RangeError("Finger highlight radius must be positive.");
+    if (parameters.finger[3] > 0 && parameters.finger[2] <= 0) throw new RangeError("Finger highlight radius must be positive when finger lighting is enabled.");
+    if (parameters.sheen[0] > 0 && parameters.sheen[1] <= 0) throw new RangeError("Sheen distance must be positive when sheen is enabled.");
+    if (parameters.bleed[0] > 0 && parameters.bleed[1] <= 0) throw new RangeError("Bleed distance must be positive when bleed is enabled.");
   }
 
   private validateShapes(shapes: readonly GlassShape[]): void {
@@ -375,8 +377,13 @@ export class LiquidGlassRenderer {
         ...(shape.corners ?? [18,18,18,18]), shape.cornerSmoothing ?? 0.8,
         shape.presence ?? 1, ...(shape.tint ?? [0,0,0,0])];
       if (!values.every(Number.isFinite)) throw new TypeError(`Shape ${index} contains a non-finite value.`);
+      if (shape.corners && shape.corners.length !== 4) throw new RangeError(`Shape ${index} must provide exactly four corner radii.`);
+      if (shape.tint && shape.tint.length !== 4) throw new RangeError(`Shape ${index} tint must be RGBA.`);
       if (shape.halfWidth <= 0 || shape.halfHeight <= 0) throw new RangeError(`Shape ${index} dimensions must be positive.`);
       if ((shape.corners ?? []).some(v => v < 0)) throw new RangeError(`Shape ${index} corner radii cannot be negative.`);
+      if ((shape.cornerSmoothing ?? 0.8) < 0 || (shape.cornerSmoothing ?? 0.8) > 1) throw new RangeError(`Shape ${index} corner smoothing must be between 0 and 1.`);
+      if ((shape.presence ?? 1) < 0 || (shape.presence ?? 1) > 1) throw new RangeError(`Shape ${index} presence must be between 0 and 1.`);
+      if (shape.tint && (shape.tint[3] < 0 || shape.tint[3] > 1)) throw new RangeError(`Shape ${index} tint alpha must be between 0 and 1.`);
     }
   }
 
