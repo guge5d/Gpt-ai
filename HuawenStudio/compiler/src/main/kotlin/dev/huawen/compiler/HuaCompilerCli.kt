@@ -66,13 +66,22 @@ internal object HuaCompilerCli {
             return 2
         }
 
-        if (sameFileOrPath(input, outputIdentity, input, output) ||
-            sameFileOrPath(input, mapIdentity, input, mapOutput)
-        ) {
+        val outputConflicts = try {
+            val conflictsWithInput =
+                sameFileOrPath(input, outputIdentity, input, output) ||
+                    sameFileOrPath(input, mapIdentity, input, mapOutput)
+            val outputsConflict =
+                sameFileOrPath(outputIdentity, mapIdentity, output, mapOutput)
+            conflictsWithInput to outputsConflict
+        } catch (error: IOException) {
+            stderr.println("无法验证输出文件身份：${error.message}")
+            return 2
+        }
+        if (outputConflicts.first) {
             stderr.println("拒绝覆盖源文件：JavaScript 或 Source Map 输出路径指向输入文件。")
             return 2
         }
-        if (sameFileOrPath(outputIdentity, mapIdentity, output, mapOutput)) {
+        if (outputConflicts.second) {
             stderr.println("JavaScript 与 Source Map 输出路径发生冲突。")
             return 2
         }
@@ -122,8 +131,13 @@ internal object HuaCompilerCli {
             stderr.println("$input: HUA-I001: 源感知编译没有生成 Source Map。")
             return 2
         }
+        val javascriptCode = result.javascript
+        if (javascriptCode == null) {
+            stderr.println("$input: HUA-I001: 编译结果没有生成 JavaScript 代码。")
+            return 2
+        }
         val mapUrl = URI(null, null, mapOutput.fileName.toString(), null, null).rawPath
-        val javascript = (result.javascript ?: return 2) + "\n//# sourceMappingURL=$mapUrl\n"
+        val javascript = javascriptCode + "\n//# sourceMappingURL=$mapUrl\n"
 
         return try {
             writeArtifactsAtomically(
