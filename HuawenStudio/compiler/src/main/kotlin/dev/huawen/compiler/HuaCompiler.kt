@@ -362,6 +362,32 @@ object HuaIrValidator {
         return true
     }
 
+    private fun isValidLiteralPayload(literal: HuaIrLiteral): Boolean {
+        return when (literal.type) {
+            HuaIrType.NUMBER -> literal.value is Double && literal.value.isFinite()
+            HuaIrType.TEXT -> {
+                val value = literal.value as? String ?: return false
+                var index = 0
+                while (index < value.length) {
+                    val ch = value[index]
+                    if (Character.isHighSurrogate(ch)) {
+                        if (index + 1 >= value.length || !Character.isLowSurrogate(value[index + 1])) {
+                            return false
+                        }
+                        index += 2
+                    } else {
+                        if (Character.isLowSurrogate(ch)) return false
+                        index++
+                    }
+                }
+                true
+            }
+            HuaIrType.BOOLEAN -> literal.value is Boolean
+            HuaIrType.NULL -> literal.value == null
+            HuaIrType.ANY, HuaIrType.VOID -> false
+        }
+    }
+
     fun validate(module: HuaIrModule): HuaIrValidationResult {
         val errors = mutableListOf<HuaIrDiagnostic>()
         if (module.irVersion != "hua-ir-1") {
@@ -481,7 +507,15 @@ object HuaIrValidator {
                     }
                     if (!overflow) enqueue(node.condition)
                 }
-                is HuaIrLiteral -> Unit
+                is HuaIrLiteral -> {
+                    if (!isValidLiteralPayload(node)) {
+                        errors += HuaIrDiagnostic(
+                            "HUA-IR009",
+                            "IR 字面量的值与类型不匹配，或包含无效 Unicode 数据。",
+                            node.nodeId
+                        )
+                    }
+                }
                 else -> errors += HuaIrDiagnostic("HUA-IR003", "未知 IR 节点类型。", node.nodeId)
             }
             if (overflow) {
@@ -753,7 +787,8 @@ private class JsIrBackend(
                     HuaIrType.TEXT -> quote(expression.value as String)
                     HuaIrType.NULL -> "null"
                     HuaIrType.NUMBER -> (expression.value as Double).toString().removeSuffix(".0")
-                    else -> expression.value.toString()
+                    HuaIrType.BOOLEAN -> if (expression.value as Boolean) "true" else "false"
+                    HuaIrType.ANY, HuaIrType.VOID -> error("Unsupported IR literal type: " + expression.type)
                 }
                 out.append(literal, expression.source, expression.nodeId, expression.originNodeIds)
             }
