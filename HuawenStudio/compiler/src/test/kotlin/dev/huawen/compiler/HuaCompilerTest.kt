@@ -479,4 +479,94 @@ class HuaCompilerTest {
         assertTrue(result.diagnostics.any { it.code == "HUA-L004" }, result.diagnostics.takeLast(3).toString())
     }
 
+
+    @Test
+    fun irValidatorRejectsUnsafeSymbolNamesBeforeCodeGeneration() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val maliciousName = "safe; globalThis.compromised = true; //"
+        val symbol = HuaIrSymbol(
+            "symbol-1",
+            maliciousName,
+            maliciousName,
+            "variable",
+            HuaIrType.NUMBER,
+            HuaIrType.NUMBER,
+            "scope:module",
+            true,
+            span
+        )
+        val declaration = HuaIrVariableDeclaration(
+            "declaration",
+            span,
+            HuaIrType.VOID,
+            symbol.symbolId,
+            HuaIrLiteral("initializer", span, HuaIrType.NUMBER, 1.0)
+        )
+        val module = HuaIrModule(
+            "hua-ir-1", "test", null, listOf(declaration), listOf(symbol), emptyList()
+        )
+
+        val validation = HuaIrValidator.validate(module)
+
+        assertFalse(validation.valid)
+        assertTrue(validation.diagnostics.any {
+            it.code == "HUA-IR006" && it.nodeId == null
+        })
+    }
+
+    @Test
+    fun irValidatorRejectsUnsafeUnaryOperatorInjection() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val unary = HuaIrUnary(
+            "unsafe-unary",
+            span,
+            HuaIrType.NUMBER,
+            "); globalThis.compromised = true; (",
+            HuaIrLiteral("operand", span, HuaIrType.NUMBER, 1.0)
+        )
+        val module = HuaIrModule(
+            "hua-ir-1",
+            "test",
+            null,
+            listOf(HuaIrExpressionStatement("statement", span, HuaIrType.VOID, unary)),
+            emptyList(),
+            emptyList()
+        )
+
+        val validation = HuaIrValidator.validate(module)
+
+        assertFalse(validation.valid)
+        assertTrue(validation.diagnostics.any {
+            it.code == "HUA-IR007" && it.nodeId == "unsafe-unary"
+        })
+    }
+
+    @Test
+    fun irValidatorRejectsUnsupportedBinaryOperators() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val binary = HuaIrBinary(
+            "unsupported-binary",
+            span,
+            HuaIrType.NUMBER,
+            "power-with-unimplemented-semantics",
+            HuaIrLiteral("left", span, HuaIrType.NUMBER, 2.0),
+            HuaIrLiteral("right", span, HuaIrType.NUMBER, 8.0)
+        )
+        val module = HuaIrModule(
+            "hua-ir-1",
+            "test",
+            null,
+            listOf(HuaIrExpressionStatement("statement", span, HuaIrType.VOID, binary)),
+            emptyList(),
+            emptyList()
+        )
+
+        val validation = HuaIrValidator.validate(module)
+
+        assertFalse(validation.valid)
+        assertTrue(validation.diagnostics.any {
+            it.code == "HUA-IR008" && it.nodeId == "unsupported-binary"
+        })
+    }
+
 }
