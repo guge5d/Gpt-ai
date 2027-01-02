@@ -22,11 +22,13 @@ vec4 behind(vec2 w) { return vec4(texture(uBehind, w / uWin.xy).rgb, 1.0); }
 `;
 
 const SHAPES = `
-// Upstream shape field and tint model (SHAPES is specialised to one shape).
-uniform vec4 uShape[1];
-uniform vec4 uCorner[1];
-uniform vec2 uKind[1];
-uniform vec4 uTint[1];
+// Fixed-size uniform arrays keep the shader portable across WebGL 2 drivers.
+const int MAX_SHAPES = 16;
+uniform int uShapeCount;
+uniform vec4 uShape[MAX_SHAPES];
+uniform vec4 uCorner[MAX_SHAPES];
+uniform vec2 uKind[MAX_SHAPES];
+uniform vec4 uTint[MAX_SHAPES];
 uniform float uTintFade;
 uniform float uMelt;
 float outline(vec2 p, vec2 hs, vec4 radii, float smoothing, out vec2 n) {
@@ -46,8 +48,8 @@ float outline(vec2 p, vec2 hs, vec4 radii, float smoothing, out vec2 n) {
 }
 float field(vec2 w, out vec2 n, out float there) {
   vec2 g = vec2(0.0); float d = -1e5; float on = 0.0;
-  for (int i = 0; i < 1; i++) {
-    if (uShape[i].z >= 0.0) {
+  for (int i = 0; i < MAX_SHAPES; i++) {
+    if (i < uShapeCount) {
       vec2 h = vec2(0.0);
       float e = outline(w - uShape[i].xy, uShape[i].zw, uCorner[i], uKind[i].x, h);
       float k = max(uMelt * clamp(0.5 - 0.5 * dot(g, h), 0.0, 1.0), 1e-3);
@@ -61,8 +63,8 @@ float field(vec2 w, out vec2 n, out float there) {
 }
 vec4 tintAt(vec2 w) {
   vec3 c = vec3(0.0); float a = 0.0;
-  for (int i = 0; i < 1; i++) {
-    if (uShape[i].z >= 0.0 && uTint[i].a > 0.0) {
+  for (int i = 0; i < MAX_SHAPES; i++) {
+    if (i < uShapeCount && uTint[i].a > 0.0) {
       vec2 h = vec2(0.0);
       float e = outline(w - uShape[i].xy, uShape[i].zw, uCorner[i], uKind[i].x, h);
       float s = pow(clamp(-e / max(uTintFade, 1e-3), 0.0, 1.0), 1.1);
@@ -179,6 +181,7 @@ export class LiquidGlassRenderer {
   private backdrop: CanvasImageSource;
   private readonly maxPixelRatio: number;
   private disposed = false;
+  private contextLost = false;
 
   constructor(private readonly canvas: HTMLCanvasElement, options: RendererOptions) {
     const gl = canvas.getContext("webgl2", {
@@ -187,7 +190,8 @@ export class LiquidGlassRenderer {
     });
     if (!gl) throw new Error("WebGL 2 is unavailable; this renderer does not silently downgrade to WebGL 1.");
     this.gl = gl;
-    this.shapes = options.shapes;
+    this.validateShapes(options.shapes);
+    this.shapes = [...options.shapes];
     this.parameters = { ...defaultGlassParameters, ...options.parameters };
     this.backdrop = options.backdrop;
     this.maxPixelRatio = Math.max(1, options.maxPixelRatio ?? 2);
@@ -206,13 +210,18 @@ export class LiquidGlassRenderer {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.canvas.addEventListener("webglcontextlost", this.onContextLost);
+    this.canvas.addEventListener("webglcontextrestored", this.onContextRestored);
     this.resize();
   }
 
   update(options: Partial<Pick<RendererOptions, "backdrop" | "shapes" | "parameters">>): void {
     this.assertAlive();
     if (options.backdrop !== undefined) this.backdrop = options.backdrop;
-    if (options.shapes !== undefined) this.shapes = options.shapes;
+    if (options.shapes !== undefined) {
+      this.validateShapes(options.shapes);
+      this.shapes = [...options.shapes];
+    }
     if (options.parameters !== undefined) this.parameters = { ...this.parameters, ...options.parameters };
   }
 
@@ -230,9 +239,12 @@ export class LiquidGlassRenderer {
   render(): void {
     this.assertAlive();
     const gl = this.gl;
-    if (this.shapes.length !== 1) throw new Error("This first WebGL adapter currently accepts exactly one glass shape per renderer.");
-    const shape = this.shapes[0];
-    if (!shape) throw new Error("A glass shape is required.");
+    if (this.contextLost || gl.isContextLost()) return;
+    if (this.shapes.length === 0) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return;
+    }
     const p = this.parameters;
     const ratio = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
     const width = this.canvas.width, height = this.canvas.height;
@@ -249,10 +261,25 @@ export class LiquidGlassRenderer {
     this.v4("uQuad", [0, 0, width, height]);
     this.i("uBehind", 0);
     this.f("uDensity", ratio);
-    this.v4("uShape[0]", [shape.x * ratio, shape.y * ratio, shape.halfWidth * ratio, shape.halfHeight * ratio]);
-    this.v4("uCorner[0]", (shape.corners ?? [18,18,18,18]).map(v => v * ratio));
-    this.v2("uKind[0]", [shape.cornerSmoothing ?? 0.8, shape.presence ?? 1]);
-    this.v4("uTint[0]", shape.tint ?? [0,0,0,0]);
+    this.i("uShapeCount", this.shapes.length);
+    const shapeData = new Float32Array(16 * 4);
+    const cornerData = new Float32Array(16 * 4);
+    const kindData = new Float32Array(16 * 2);
+    const tintData = new Float32Array(16 * 4);
+    this.shapes.forEach((shape, index) => {
+      shapeData.set([shape.x * ratio, shape.y * ratio, shape.halfWidth * ratio, shape.halfHeight * ratio], index * 4);
+      cornerData.set((shape.corners ?? [18,18,18,18]).map(v => v * ratio), index * 4);
+      kindData.set([shape.cornerSmoothing ?? 0.8, shape.presence ?? 1], index * 2);
+      tintData.set(shape.tint ?? [0,0,0,0], index * 4);
+    });
+    const shapeLoc = this.location("uShape[0]");
+    const cornerLoc = this.location("uCorner[0]");
+    const kindLoc = this.location("uKind[0]");
+    const tintLoc = this.location("uTint[0]");
+    if (shapeLoc) gl.uniform4fv(shapeLoc, shapeData);
+    if (cornerLoc) gl.uniform4fv(cornerLoc, cornerData);
+    if (kindLoc) gl.uniform2fv(kindLoc, kindData);
+    if (tintLoc) gl.uniform4fv(tintLoc, tintData);
     this.f("uTintFade", p.tintFade * ratio); this.f("uMelt", p.melt * ratio);
     this.f("uLensing", p.lensing); this.f("uDepth", p.depth); this.f("uAberration", p.aberration);
     this.f("uHighlight", p.highlight); this.f("uBrightness", p.brightness); this.f("uSaturation", p.saturation);
@@ -271,9 +298,13 @@ export class LiquidGlassRenderer {
 
   dispose(): void {
     if (this.disposed) return;
-    this.gl.deleteTexture(this.texture);
+    this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
+    this.canvas.removeEventListener("webglcontextrestored", this.onContextRestored);
+    if (!this.contextLost && !this.gl.isContextLost()) {
+      this.gl.deleteTexture(this.texture);
     this.gl.deleteVertexArray(this.vao);
-    this.gl.deleteProgram(this.program);
+      this.gl.deleteProgram(this.program);
+    }
     this.disposed = true;
   }
 
@@ -308,5 +339,28 @@ export class LiquidGlassRenderer {
   private v2(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform2fv(u,value); }
   private v3(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform3fv(u,value); }
   private v4(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform4fv(u,value); }
+  private validateShapes(shapes: readonly GlassShape[]): void {
+    if (shapes.length > 16) throw new RangeError("A renderer supports at most 16 glass shapes.");
+    for (const [index, shape] of shapes.entries()) {
+      const values = [shape.x, shape.y, shape.halfWidth, shape.halfHeight,
+        ...(shape.corners ?? [18,18,18,18]), shape.cornerSmoothing ?? 0.8,
+        shape.presence ?? 1, ...(shape.tint ?? [0,0,0,0])];
+      if (!values.every(Number.isFinite)) throw new TypeError(`Shape ${index} contains a non-finite value.`);
+      if (shape.halfWidth <= 0 || shape.halfHeight <= 0) throw new RangeError(`Shape ${index} dimensions must be positive.`);
+      if ((shape.corners ?? []).some(v => v < 0)) throw new RangeError(`Shape ${index} corner radii cannot be negative.`);
+    }
+  }
+
+  private readonly onContextLost = (event: Event): void => {
+    event.preventDefault();
+    this.contextLost = true;
+  };
+
+  private readonly onContextRestored = (): void => {
+    // WebGL object handles are invalid after restoration. Recreate the renderer instead
+    // of pretending the old program/texture/VAO are usable.
+    this.contextLost = true;
+  };
+
   private assertAlive(): void { if (this.disposed) throw new Error("Renderer has been disposed."); }
 }
