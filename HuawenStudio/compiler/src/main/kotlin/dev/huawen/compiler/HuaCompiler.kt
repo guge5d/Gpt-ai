@@ -1,6 +1,7 @@
 package dev.huawen.compiler
 
 import java.io.File
+import kotlin.system.exitProcess
 
 data class SourceSpan(val start: Int, val end: Int, val line: Int, val column: Int)
 data class Diagnostic(val code: String, val message: String, val span: SourceSpan)
@@ -388,11 +389,11 @@ object HuaCompiler {
 fun main(args: Array<String>) {
     if (args.isEmpty()) { System.err.println("用法：huawen-compiler <source.hua> [output.js]"); return }
     val input = File(args[0])
-    if (!input.isFile) { System.err.println("找不到源文件：\${input.path}"); return }
+    if (!input.isFile) { System.err.println("找不到源文件：\${input.path}"); exitProcess(1) }
     val result = HuaCompiler.compile(input.readText(Charsets.UTF_8))
     if (!result.success) {
         result.diagnostics.forEach { d -> System.err.println("\${input.path}:\${d.span.line}:\${d.span.column}: \${d.code}: \${d.message}") }
-        return
+        exitProcess(1)
     }
     val output = File(args.getOrNull(1) ?: input.resolveSibling(input.nameWithoutExtension + ".js").path)
     output.writeText(result.javascript!!, Charsets.UTF_8)
