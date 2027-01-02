@@ -35,6 +35,7 @@ import dev.apkworkbench.ToolboxController
 import dev.apkworkbench.core.*
 import dev.webforge.studio.WebForgeController
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -159,6 +160,8 @@ class HubActivity : ComponentActivity() {
         var menu by remember { mutableStateOf(false) }
         var switcher by remember { mutableStateOf(false) }
         val loaded = current
+        // Status lines clear themselves; failures stay until tapped.
+        LaunchedEffect(message) { if (message.isNotEmpty() && "失败" !in message) { delay(4000); message = "" } }
         // Registered first so that project-level back handlers take precedence.
         BackHandler(enabled = section != Section.PROJECT) { section = Section.PROJECT }
         Scaffold(

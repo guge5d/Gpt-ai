@@ -109,7 +109,6 @@ def main():
             show(name)
     if tab("证据"):
         tap("同步三方数据")
-        time.sleep(3)
         show("synced")
 
     if tab("搜索"):
