@@ -24,7 +24,7 @@ data class SourceCompileResult(
 
 object HuaSourceCompiler {
     fun compile(snapshot: SourceSnapshot): SourceCompileResult {
-        val result = HuaCompiler.compile(snapshot.text)
+        val result = HuaCompiler.compile(snapshot.text, snapshot)
         val diagnostics = result.diagnostics.map { diagnostic ->
             SourceDiagnostic(diagnostic, snapshot.range(
                 diagnostic.span.start.coerceIn(0, snapshot.text.length),
