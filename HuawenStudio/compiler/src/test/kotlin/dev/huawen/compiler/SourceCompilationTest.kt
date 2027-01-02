@@ -33,6 +33,8 @@ class SourceCompilationTest {
         assertTrue(compiled.success)
         assertEquals(snapshot.file.id, compiled.source.id)
         assertTrue(compiled.irSourceRanges.isNotEmpty())
+        assertTrue(compiled.astSourceRanges.isNotEmpty())
+        assertTrue(compiled.result.ir!!.declarations.all { it.originNodeIds.isNotEmpty() })
         assertEquals(1, compiled.symbolDeclarationRanges.size)
         assertTrue(compiled.irSourceRanges.values.all { it.fileId == snapshot.file.id })
     }
