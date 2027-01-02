@@ -1,4 +1,4 @@
-# Hua 编译器（实验性 0.3.0）
+# Hua 编译器（实验性 0.3.1）
 
 这是阶段 1 的第一个编译器实现切片，使用 Kotlin/JVM 编写，编译核心不依赖 Android UI。
 
@@ -11,7 +11,9 @@
 - Typed structured IR（hua-ir-1）模型、AST lowering、符号 ID 绑定和 IR 验证器；JavaScript 后端现消费 IR，不再直接消费 AST。
 - JavaScript 代码生成，字符串字面量会转义控制字符及 U+2028/U+2029。
 - JavaScript Source Map v3：后端按 IR 节点记录映射片段，使用 Base64 VLQ 编码，保存 `sourcesContent`，JavaScript 源列按 UTF-16 code units 计算。
-- CLI 使用源感知编译入口，输出 `.js` 与 `.js.map`，并在生成的 JavaScript 末尾写入 `sourceMappingURL`。
+- CLI 严格按 UTF-8 解码源文件，拒绝非法字节序列；检测 JavaScript/Source Map 输出与源文件的规范化路径冲突，先写临时文件再原子替换。
+- Source Map 的 sources 使用相对于 map 文件目录的路径，不再只保留源文件 basename；CLI 生成 JS 与 map 并写入 sourceMappingURL。
+- SourceSpan 映射严格检查范围，不再静默 clamp；UTF-8 字节偏移表按码点宽度计算，避免每个码点创建临时字符串和字节数组。
 - 数字有限性、除零错误和 Unicode 码点文本比较的运行时辅助函数。
 - 命令行输入 .hua 文件并生成 .js 文件。
 - Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位；快照贯穿 Lexer，Token/Diagnostic/AST/IR 保留文件身份及双单位范围；SourceCompilation 校验 SourceSpan 与快照一致。
@@ -22,7 +24,7 @@
 
 ## 构建与使用
 
-需要 JDK 21 和 Gradle。编译器使用 JDK 21 工具链，但生成 JVM 17 字节码，便于后续接入 Android 宿主。
+需要 JDK 21 和已安装的 Gradle。当前仓库尚未提交 Gradle Wrapper；编译器使用 JDK 21 工具链，但生成 JVM 17 字节码，便于后续接入 Android 宿主。
 
 运行单元测试：
 
@@ -48,7 +50,7 @@ bash scripts/smoke-test.sh
 gradle run --args="samples/hello.hua build/hello.js"
 ```
 
-成功后生成 JavaScript 文件及同目录的 `.js.map` 文件，JavaScript 末尾包含 Source Map URL；失败时输出 HUA-* 诊断并以非零状态退出。
+成功后生成 JavaScript 文件及同目录的 `.js.map` 文件，JavaScript 末尾包含 Source Map URL；源文件必须是合法 UTF-8，且任一输出路径不得指向源文件本身。失败时输出 HUA-* 诊断并以非零状态退出。
 
 ## 示例
 
