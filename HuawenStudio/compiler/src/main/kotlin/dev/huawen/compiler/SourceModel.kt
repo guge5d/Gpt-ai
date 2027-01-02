@@ -32,6 +32,30 @@ data class SourceRange(
     val end: SourcePosition
 )
 
+private fun normalizeSourcePath(path: String): String {
+    require(path.isNotBlank()) { "Source path must not be blank." }
+    val portable = path.replace('\\', '/')
+    require(!portable.startsWith('/') && !Regex("^[A-Za-z]:").containsMatchIn(portable)) {
+        "Source path must be relative to the project root."
+    }
+    require(portable.none { it.code == 0 || it.code < 0x20 || it.code == 0x7F }) {
+        "Source path contains a control character."
+    }
+    val segments = mutableListOf<String>()
+    for (segment in portable.split('/')) {
+        when (segment) {
+            "", "." -> Unit
+            ".." -> {
+                require(segments.isNotEmpty()) { "Source path escapes the project root." }
+                segments.removeAt(segments.lastIndex)
+            }
+            else -> segments += segment
+        }
+    }
+    require(segments.isNotEmpty()) { "Source path must identify a file." }
+    return segments.joinToString("/")
+}
+
 class SourceSnapshot internal constructor(val file: SourceFile) {
     val text: String get() = file.text
     private val utf8Offsets = buildUtf8OffsetMap(text)
@@ -115,11 +139,10 @@ class SourceManager {
 
     @Synchronized
     fun register(path: String, text: String): SourceSnapshot {
-        require(path.isNotBlank()) { "Source path must not be blank." }
         require(text.length <= HuaCompilerLimits.MAX_SOURCE_CHARS) {
             "Source text exceeds the compiler character budget."
         }
-        val normalizedPath = path.replace('\\', '/')
+        val normalizedPath = normalizeSourcePath(path)
         val previous = latestByPath[normalizedPath]
         val version = (previous?.version ?: 0L) + 1L
         val id = previous?.id ?: "source:" + nextId++
@@ -137,7 +160,7 @@ class SourceManager {
      */
     @Synchronized
     fun unregister(path: String): Boolean =
-        latestByPath.remove(path.replace('\\', '/')) != null
+        latestByPath.remove(normalizeSourcePath(path)) != null
 
     /**
      * Releases every source file retained by this manager. Hosts should call this
@@ -150,7 +173,7 @@ class SourceManager {
 
     @Synchronized
     fun latest(path: String): SourceSnapshot? =
-        latestByPath[path.replace('\\', '/')]?.let(::SourceSnapshot)
+        latestByPath[normalizeSourcePath(path)]?.let(::SourceSnapshot)
 
     @Synchronized
     fun files(): List<SourceFile> = latestByPath.values.toList()
