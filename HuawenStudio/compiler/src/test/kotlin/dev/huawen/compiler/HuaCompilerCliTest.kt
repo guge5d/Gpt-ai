@@ -112,7 +112,7 @@ class HuaCompilerCliTest {
         var moves = 0
 
         val failure = runCatching {
-            HuaCompilerCli.writeArtifactsAtomically(
+            HuaCompilerCli.writeArtifactsWithRollback(
                 map,
                 "new-map".toByteArray(StandardCharsets.UTF_8),
                 javascript,
