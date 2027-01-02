@@ -153,3 +153,13 @@ CI、APK 构建与真机验证状态分别报告。
 - 除零 helper 必须抛出 HUA-R001；生成代码还需在后续 Node/WebView 集成测试中验证。
 
 本轮只提交测试代码，未执行 Gradle/JUnit，因此这些项目仍标记为待运行。
+
+
+## 追加：compiler 0.1.1 Unicode 与字符串回归
+
+- NFC/NFD 规范等价标识符解析到相同名称。
+- 同作用域中规范化后相同的标识符必须产生 HUA-S001。
+- 补充平面 Unicode 字母可作为标识符起始字符和后续字符。
+- 源列号按 Unicode 码点计数；start/end 偏移明确为 JVM UTF-16 索引。
+- JavaScript 字符串中的 C0 控制字符、U+2028 和 U+2029 必须安全转义。
+- 以上测试代码已补充；尚待 Gradle/JUnit 实际执行。
