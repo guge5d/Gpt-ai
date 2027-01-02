@@ -303,6 +303,39 @@ data class HuaIrDiagnostic(val code:String,val message:String,val nodeId:String?
 data class HuaIrValidationResult(val valid:Boolean,val diagnostics:List<HuaIrDiagnostic>)
 
 object HuaIrValidator {
+    private val unaryOperators = setOf("!", "非", "+", "-")
+    private val binaryOperators = setOf(
+        "+", "-", "*", "/", "%", "且", "或", "等于", "不等于",
+        "<", "<=", ">", ">=", "小于", "小于等于", "大于", "大于等于"
+    )
+
+    private fun isSafeSymbolName(name: String): Boolean {
+        if (name.isEmpty() || name.length > 256 || name in HuaReservedWords.all ||
+            !Normalizer.isNormalized(name, Normalizer.Form.NFC)
+        ) return false
+
+        var index = 0
+        var first = true
+        while (index < name.length) {
+            val codePoint = name.codePointAt(index)
+            val category = Character.getType(codePoint)
+            val allowed = if (first) {
+                Character.isLetter(codePoint) || codePoint == '_'.code
+            } else {
+                Character.isLetter(codePoint) ||
+                    category == Character.NON_SPACING_MARK.toInt() ||
+                    category == Character.COMBINING_SPACING_MARK.toInt() ||
+                    category == Character.ENCLOSING_MARK.toInt() ||
+                    category == Character.DECIMAL_DIGIT_NUMBER.toInt() ||
+                    codePoint == '_'.code
+            }
+            if (!allowed) return false
+            first = false
+            index += Character.charCount(codePoint)
+        }
+        return true
+    }
+
     private fun isSafeFunctionName(name: String): Boolean {
         if (name == "显示") return true
         if (name.isEmpty() || name.length > 256 || name in JsProtectedIdentifiers.all) return false
@@ -358,6 +391,15 @@ object HuaIrValidator {
         if (symbols.size != module.symbols.size) {
             errors += HuaIrDiagnostic("HUA-IR001", "IR symbolId 重复。", null)
         }
+        module.symbols.forEach { symbol ->
+            if (!isSafeSymbolName(symbol.nameNormalized)) {
+                errors += HuaIrDiagnostic(
+                    "HUA-IR006",
+                    "IR 符号名称不是安全的 Hua 标识符。",
+                    null
+                )
+            }
+        }
 
         val pending = java.util.ArrayDeque<HuaIrNode>()
         module.declarations.asReversed().forEach(pending::addLast)
@@ -384,8 +426,24 @@ object HuaIrValidator {
                 is HuaIrIdentifier -> if (node.symbolId !in symbols) {
                     errors += HuaIrDiagnostic("HUA-IR002", "标识符引用指向不存在的 symbolId：" + node.symbolId, node.nodeId)
                 }
-                is HuaIrUnary -> enqueue(node.operand)
+                is HuaIrUnary -> {
+                    if (node.operator !in unaryOperators) {
+                        errors += HuaIrDiagnostic(
+                            "HUA-IR007",
+                            "IR 一元运算符不受支持。",
+                            node.nodeId
+                        )
+                    }
+                    enqueue(node.operand)
+                }
                 is HuaIrBinary -> {
+                    if (node.operator !in binaryOperators) {
+                        errors += HuaIrDiagnostic(
+                            "HUA-IR008",
+                            "IR 二元运算符不受支持。",
+                            node.nodeId
+                        )
+                    }
                     enqueue(node.right)
                     if (!overflow) enqueue(node.left)
                 }
@@ -603,9 +661,10 @@ private class JsIrBackend(
     private val symbols = module.symbols.associateBy { it.symbolId }
     private val targetNames = buildMap<String, String> {
         val used = module.symbols.map { it.nameNormalized }.toMutableSet()
+        var reservedIndex = 0
         module.symbols.forEach { symbol ->
             val targetName = if (symbol.nameNormalized in JsProtectedIdentifiers.all) {
-                var candidate = "__hua_reserved_${symbol.symbolId}"
+                var candidate = "__hua_reserved_${reservedIndex++}"
                 while (candidate in used) candidate += "_"
                 used += candidate
                 candidate
