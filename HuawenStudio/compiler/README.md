@@ -7,7 +7,7 @@
 - UTF-8 文本扫描；标识符按 Unicode 码点扫描，词元保留原始拼写并附带 NFC 规范化值；符号解析按 NFC 比较。
 - 四空格缩进、全角/半角冒号、注释和基础词法诊断。
 - 标识符后续字符严格限制为 Unicode 字母、组合标记、十进制数字和下划线；拒绝 ZWNJ/ZWJ 等不可见格式控制符。直接编译 API 也会拒绝不成对的 UTF-16 代理项。
-- Lexer 以范围方式扫描 LF、CRLF 和 CR 行边界；最多 200,000 行，在分配行列表前实施上限，避免大量空行绕过 Token 预算。
+- Lexer 以范围方式扫描 LF、CRLF 和 CR 行边界；最多 200,000 行；边扫描边检查行数并停止超限输入，避免大量空行绕过 Token 预算。
 - 变量/常量声明、表达式、函数调用语句、如果/否则。
 - 基础静态类型检查、重复声明和未定义名称诊断。
 - Typed structured IR（hua-ir-1）模型、AST lowering、符号 ID 绑定和 IR 验证器；JavaScript 后端现消费 IR，不再直接消费 AST。
@@ -24,7 +24,7 @@
 - JavaScript 运行时 helper 使用与用户符号隔离的动态名称；Number、Error、Array、Math、console 等宿主全局名被保护，避免用户变量遮蔽生成代码依赖。
 - 文本大小比较通过 codePointAt 按 Unicode 码点逐项比较，避免创建完整码点数组。
 - 命令行输入 .hua 文件并生成 .js 文件。
-- Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位；快照贯穿 Lexer，Token/Diagnostic/AST/IR 保留文件身份及双单位范围；SourceCompilation 校验 SourceSpan 与快照一致。
+- Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 LF/CRLF/CR 行定位；快照贯穿 Lexer，Token/Diagnostic/AST/IR 保留文件身份及双单位范围；SourceCompilation 校验 SourceSpan 与快照一致。
 
 ## 暂未实现
 
