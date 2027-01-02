@@ -335,7 +335,16 @@ object HuaIrValidator {
                         if (!enqueue(node.arguments[index])) break
                     }
                 }
-                is HuaIrVariableDeclaration -> enqueue(node.initializer)
+                is HuaIrVariableDeclaration -> {
+                    if (node.symbolId !in symbols) {
+                        errors += HuaIrDiagnostic(
+                            "HUA-IR002",
+                            "变量声明指向不存在的 symbolId：" + node.symbolId,
+                            node.nodeId
+                        )
+                    }
+                    enqueue(node.initializer)
+                }
                 is HuaIrExpressionStatement -> enqueue(node.expression)
                 is HuaIrIf -> {
                     for (index in node.elseBranch.indices.reversed()) {
