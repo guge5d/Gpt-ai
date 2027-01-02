@@ -9,7 +9,7 @@ class SourceCompilationTest {
     fun compileResultCarriesFileIdentityAndUtf8DiagnosticRange() {
         val snapshot = SourceManager().register(
             "src/main.hua",
-            "显示(\\"😀\\" + 缺失)"
+            "显示(\"😀\" + 缺失)"
         )
         val compiled = HuaSourceCompiler.compile(snapshot)
 
