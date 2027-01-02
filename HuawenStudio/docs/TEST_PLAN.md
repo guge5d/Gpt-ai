@@ -202,4 +202,4 @@ CI、APK 构建与真机验证状态分别报告。
 - sourcesContent 必须与 sources 顺序一一对应，并保留准确的原始源文本。
 - CLI 必须同时写出 JavaScript 和同目录 .js.map，且 JavaScript 末尾 sourceMappingURL 与 map 文件名一致。
 - 测试覆盖 VLQ 增量编码、空映射/多行、中文与补充平面字符列、确定性输出、无 SourceSnapshot 时不伪造映射。
-- 新增 SourceMapTest 5 项；全部 31 项测试代码尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
+- 新增 SourceMapTest 8 项；全部 34 项测试代码尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
