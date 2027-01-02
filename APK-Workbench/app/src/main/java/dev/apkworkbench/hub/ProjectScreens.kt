@@ -6,11 +6,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.apkworkbench.core.*
@@ -31,14 +35,14 @@ internal fun ProjectScreen(host: HubActivity, p: Loaded) {
         if (tab in listOf(1, 2, 3, 4, 6, 7)) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 4.dp), label = { Text("筛选本页") }, singleLine = true)
         fun match(s: String) = query.isBlank() || s.contains(query, ignoreCase = true)
         when (tab) {
-            0 -> Overview(host, p)
-            1 -> Blocks(p.analysis.findings.map { "[${it.severity}] ${it.title}" to (listOf(it.detail) + it.locations).joinToString("\n") }
-                .filter { match(it.first) || match(it.second) })
+            0 -> Overview(host, p) { tab = it }
+            1 -> Blocks(p.analysis.findings.map { "[${riskLabel(it.severity)}] ${it.title}" to (listOf(it.detail) + it.locations).joinToString("\n") }
+                .filter { match(it.first) || match(it.second) }, empty(query, "静态检查没有发现风险项。"))
             2 -> Blocks(p.analysis.apiUses.map { u ->
                 "${u.category} · ${u.api.substringBeforeLast('.').substringAfterLast('.')}.${u.api.substringAfterLast('.')} × ${u.count}" to (listOf(u.api) + u.callers).joinToString("\n")
-            }.filter { match(it.first) || match(it.second) })
+            }.filter { match(it.first) || match(it.second) }, empty(query, "没有找到敏感接口的调用。"))
             3 -> Network(host, p, ::match)
-            4 -> Blocks(p.analysis.insights.map { i -> i.title to i.rows.filter(::match).joinToString("\n") }.filter { it.second.isNotEmpty() })
+            4 -> Blocks(p.analysis.insights.map { i -> i.title to i.rows.filter(::match).joinToString("\n") }.filter { it.second.isNotEmpty() }, empty(query, "这个文件没有可显示的结构信息。"))
             5 -> SearchTab(host, p)
             6 -> MonoLines(p.analysis.manifestXml.lines().filter(::match))
             7 -> EvidenceTab(host, p, ::match)
@@ -47,9 +51,11 @@ internal fun ProjectScreen(host: HubActivity, p: Loaded) {
     }
 }
 
+private fun empty(query: String, otherwise: String) = if (query.isBlank()) otherwise else "没有包含“$query”的内容。"
+
 @Composable
-private fun Blocks(blocks: List<Pair<String, String>>) {
-    if (blocks.isEmpty()) { Text("没有匹配内容", Modifier.padding(16.dp)); return }
+private fun Blocks(blocks: List<Pair<String, String>>, emptyText: String) {
+    if (blocks.isEmpty()) { Text(emptyText, Modifier.padding(16.dp)); return }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(blocks) { (title, body) ->
             var expanded by remember(title) { mutableStateOf(false) }
@@ -76,7 +82,7 @@ private fun MonoLines(lines: List<String>) {
 private fun Network(host: HubActivity, p: Loaded, match: (String) -> Boolean) {
     val hits = remember(p) { p.correlations.associateBy { it.host } }
     val endpoints = p.analysis.endpoints.filter { e -> match(e.host) || e.urls.any(match) }
-    if (endpoints.isEmpty()) { Text("没有匹配内容", Modifier.padding(16.dp)); return }
+    if (endpoints.isEmpty()) { Text(if (p.analysis.endpoints.isEmpty()) "代码里没有找到网络地址。" else "没有匹配的网络地址。", Modifier.padding(16.dp)); return }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(endpoints, key = { it.host }) { e ->
             var expanded by remember { mutableStateOf(false) }
@@ -101,20 +107,27 @@ private fun Network(host: HubActivity, p: Loaded, match: (String) -> Boolean) {
 private fun SearchTab(host: HubActivity, p: Loaded) {
     var text by rememberSaveable { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<SearchHit>?>(null) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun run() {
+        if (text.trim().length < 3) { host.message = "至少输入 3 个字符"; return }
+        keyboard?.hide()
+        host.job("搜索代码", { host.hubData.search(p.id, text.trim()) }) { hits = it }
+    }
     Row(Modifier.padding(16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(text, { text = it }, Modifier.weight(1f), label = { Text("类名、方法、字符串、文件名") }, singleLine = true)
-        TextButton(enabled = text.trim().length >= 3, onClick = { host.job("搜索代码", { host.hubData.search(p.id, text.trim()) }) { hits = it } }) { Text("搜索") }
+        OutlinedTextField(text, { text = it }, Modifier.weight(1f), label = { Text("类名、方法、字符串、文件名") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { run() }))
+        TextButton(onClick = { run() }) { Text("搜索") }
     }
     val found = hits
     if (found == null) Text("在全部 DEX 里查找谁调用了某个方法、哪里用了某个字符串。例如 getImei、token、.php", Modifier.padding(16.dp))
     else {
         Text(if (found.size >= Search.MAX_HITS) "结果过多，只显示前 ${found.size} 条" else "${found.size} 条结果", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium)
-        Blocks(found.groupBy { it.kind to it.target }.map { (key, list) -> "${key.first} · ${key.second}" to list.joinToString("\n") { it.where } })
+        Blocks(found.groupBy { it.kind to it.target }.map { (key, list) -> "${key.first} · ${key.second}" to list.joinToString("\n") { it.where } }, "没有找到。换个更短的关键词试试。")
     }
 }
 
 @Composable
-private fun Overview(host: HubActivity, p: Loaded) {
+private fun Overview(host: HubActivity, p: Loaded, onTab: (Int) -> Unit) {
     val a = p.analysis
     var notes by remember { mutableStateOf(p.notes) }
     var title by remember { mutableStateOf("") }
@@ -122,12 +135,13 @@ private fun Overview(host: HubActivity, p: Loaded) {
     var confirmDelete by remember { mutableStateOf(false) }
     val others = host.projects.filter { it.id != p.id }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Verdict(a, onTab) }
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${a.format} · ${a.size / 1024} KB · 版本 ${a.versionName} (${a.versionCode}) · SDK ${a.minSdk}/${a.targetSdk}")
+                    Text("${a.format} · ${sizeText(a.size)} · 版本 ${a.versionName} (${a.versionCode}) · SDK ${a.minSdk}/${a.targetSdk}")
                     Text("DEX ${a.dexCount} · 类 ${a.classCount} · 权限 ${a.permissions.size} · 组件 ${a.components.size} · 主机 ${a.endpoints.size}")
-                    Text("发现：高 ${a.findings.count { it.severity == "high" }} · 中 ${a.findings.count { it.severity == "medium" }} · 证据 ${p.evidence.size}", color = MaterialTheme.colorScheme.primary)
+                    Text("运行证据 ${p.evidence.size} 条", color = MaterialTheme.colorScheme.primary)
                     Text("SHA-256 ${a.sha256}", style = MaterialTheme.typography.bodySmall)
                     a.signers.forEach { Text("签名 ${it.scheme}（未验证有效性）：${it.subject}", style = MaterialTheme.typography.bodySmall) }
                     if (a.sdks.isNotEmpty()) Text("SDK：${a.sdks.joinToString { it.name }}")
@@ -146,8 +160,15 @@ private fun Overview(host: HubActivity, p: Loaded) {
             }
         }
         item {
+            var showUnknown by remember { mutableStateOf(false) }
+            val (unknown, known) = a.permissions.partition { it.risk == "unknown" }
             Text("权限", style = MaterialTheme.typography.titleMedium)
-            a.permissions.forEach { Text("[${it.risk}] ${it.label} · ${it.name}", style = MaterialTheme.typography.bodySmall) }
+            if (a.permissions.isEmpty()) Text("没有申请任何权限。", style = MaterialTheme.typography.bodySmall)
+            known.forEach { Text("[${riskLabel(it.risk)}] ${it.label} · ${it.name.substringAfterLast('.')}", style = MaterialTheme.typography.bodySmall) }
+            if (unknown.isNotEmpty()) {
+                TextButton(onClick = { showUnknown = !showUnknown }) { Text("${if (showUnknown) "收起" else "另有"} ${unknown.size} 个自定义或未收录权限") }
+                if (showUnknown) unknown.forEach { Text(it.name, style = MaterialTheme.typography.bodySmall) }
+            }
         }
         item {
             OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("备注") }, minLines = 3)
@@ -183,17 +204,43 @@ private fun Overview(host: HubActivity, p: Loaded) {
     )
 }
 
+private fun sizeText(bytes: Long) = if (bytes >= 1024 * 1024) "%.1f MB".format(bytes / 1048576.0) else "${bytes / 1024} KB"
+
+/** The short answer to "is there anything here I should look at?", with a way into each part. */
+@Composable
+private fun Verdict(a: Analysis, onTab: (Int) -> Unit) {
+    val risks = a.findings.map { it.severity } + a.permissions.map { it.risk }
+    val high = risks.count { it == "critical" || it == "high" }
+    val medium = risks.count { it == "medium" }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(14.dp)) {
+            Text(when {
+                high > 0 -> "有 $high 项高风险、$medium 项中风险值得看"
+                medium > 0 -> "没有高风险项，有 $medium 项中风险"
+                else -> "没有发现高、中风险项"
+            }, style = MaterialTheme.typography.titleMedium)
+            Text("只根据静态内容判断，不代表应用运行时一定这么做。", style = MaterialTheme.typography.bodySmall)
+            Row {
+                TextButton(onClick = { onTab(1) }) { Text("发现 ${a.findings.size} ›") }
+                TextButton(onClick = { onTab(3) }) { Text("联网地址 ${a.endpoints.size} ›") }
+                TextButton(onClick = { onTab(8) }) { Text("导出报告 ›") }
+            }
+        }
+    }
+}
+
 @Composable
 private fun EvidenceTab(host: HubActivity, p: Loaded, match: (String) -> Boolean) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) host.job("导入证据", { host.hubData.importEvidence(p.id, uri) to host.load(p.id) }) { (n, l) -> host.current = l; host.message = "新增 $n 条证据" }
     }
     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { host.job("同步", { host.hubData.sync(p.id) to host.load(p.id) }) { (summary, l) -> host.current = l; host.message = summary } }) { Text("同步三方数据") }
+        Button(onClick = { host.job("同步", { host.hubData.sync(p.id) to host.load(p.id) }) { (summary, l) -> host.current = l; host.message = summary } }) { Text("同步各工具数据") }
         OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("导入证据文件") }
     }
     val shown = p.evidence.asReversed().filter { match(it.title) || match(it.detail) || match(it.source) }
-    Blocks(shown.take(1000).map { "[${it.source}] ${it.title}" to "${it.category} · ${it.confidence}\n${it.detail}" })
+    Blocks(shown.take(1000).map { "[${it.source}] ${it.title}" to "${it.category} · ${it.confidence}\n${it.detail}" },
+        if (p.evidence.isEmpty()) "还没有运行证据。先到底部“取证”采集或在“网页”里打开网址，再点“同步各工具数据”。" else "没有匹配的证据。")
 }
 
 @Composable

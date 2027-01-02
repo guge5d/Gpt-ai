@@ -849,14 +849,14 @@ class ToolboxController(
                                 OutlinedTextField(
                                     value = signingAlias,
                                     onValueChange = { signingAlias = it },
-                                    label = { Text("Key alias") },
+                                    label = { Text("密钥别名") },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true
                                 )
                                 OutlinedTextField(
                                     value = keyStorePassword,
                                     onValueChange = { keyStorePassword = it },
-                                    label = { Text("Keystore password") },
+                                    label = { Text("密钥库密码") },
                                     visualTransformation = PasswordVisualTransformation(),
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true
@@ -864,27 +864,29 @@ class ToolboxController(
                                 OutlinedTextField(
                                     value = signingKeyPassword,
                                     onValueChange = { signingKeyPassword = it },
-                                    label = { Text("Key password") },
+                                    label = { Text("密钥密码") },
                                     visualTransformation = PasswordVisualTransformation(),
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true
                                 )
                             }
                         }
-                        OutlinedTextField(
-                            value = operationFind,
-                            onValueChange = { operationFind = it },
-                            label = { Text("XML 查找内容（批量替换时使用）") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = operationReplace,
-                            onValueChange = { operationReplace = it },
-                            label = { Text("替换为") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
+                        if (selectedOperation == "xml_batch_replace") {
+                            OutlinedTextField(
+                                value = operationFind,
+                                onValueChange = { operationFind = it },
+                                label = { Text("查找内容") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = operationReplace,
+                                onValueChange = { operationReplace = it },
+                                label = { Text("替换为") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                        }
                         Button(
                             onClick = {
                                 val uri = importedUri

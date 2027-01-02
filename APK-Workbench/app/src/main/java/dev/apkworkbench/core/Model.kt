@@ -56,3 +56,8 @@ data class Analysis(
         }
     }
 }
+
+/** Plain Chinese for the severity keys that are stored in projects and machine-readable exports. */
+fun riskLabel(key: String) = when (key) {
+    "critical" -> "很高"; "high" -> "高"; "medium" -> "中"; "low" -> "低"; "info" -> "提示"; else -> "未收录"
+}

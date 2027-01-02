@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -233,6 +234,7 @@ class HubActivity : ComponentActivity() {
         LaunchedEffect(message) { if (message.isNotEmpty() && "失败" !in message) { delay(4000); message = "" } }
         var dataSheet by remember { mutableStateOf(false) }
         var more by remember { mutableStateOf(false) }
+        var confirmCrash by remember { mutableStateOf(false) }
         var unseen by remember { mutableStateOf<String?>(null) }
         // Exit reasons are collected on a background thread right after start.
         LaunchedEffect(Unit) { delay(1200); unseen = Diag.pending() }
@@ -262,6 +264,11 @@ class HubActivity : ComponentActivity() {
                             }
                         }
                     },
+                    navigationIcon = {
+                        if (section == Section.PROJECT && loaded != null) IconButton(onClick = {
+                            if (preview != null) preview = null else { current = null; refresh() }
+                        }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+                    },
                     actions = {
                         TextButton(onClick = { dataSheet = true }, enabled = loaded != null) { Text("数据") }
                         Box {
@@ -286,7 +293,7 @@ class HubActivity : ComponentActivity() {
                                 }
                                 DropdownMenuItem(text = { Text("测试闪退提示") }, onClick = {
                                     more = false
-                                    throw IllegalStateException("这是手动触发的测试闪退")
+                                    confirmCrash = true
                                 })
                             }
                         }
@@ -336,6 +343,13 @@ class HubActivity : ComponentActivity() {
             }
         }
         installed?.let { apps -> InstalledPicker(apps) }
+        if (confirmCrash) AlertDialog(
+            onDismissRequest = { confirmCrash = false },
+            title = { Text("测试闪退提示") },
+            text = { Text("应用会立即闪退一次，用来查看故障页长什么样。已保存的项目不受影响。") },
+            confirmButton = { TextButton(onClick = { throw IllegalStateException("这是手动触发的测试闪退") }) { Text("让它闪退") } },
+            dismissButton = { TextButton(onClick = { confirmCrash = false }) { Text("取消") } }
+        )
         unseen?.let { name ->
             AlertDialog(
                 onDismissRequest = { unseen = null; Diag.dismissPending() },

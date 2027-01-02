@@ -517,7 +517,7 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary
                             )
-                        ) { Icon(Icons.Default.ArrowForward, "Go") }
+                        ) { Icon(Icons.Default.ArrowForward, "打开网址") }
                     }
                     if (wideLayout) {
                         Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -547,11 +547,11 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
                             val active = activeWebView()
                             if (active?.canGoBack() == true) active.goBack()
                             else if (popupWindows.isNotEmpty()) closePopupWindow(popupWindows.last())
-                        }) { Icon(Icons.Default.ArrowBack, "Back / Close popup") }
-                        FilledTonalIconButton(onClick = { activeWebView()?.takeIf { it.canGoForward() }?.goForward() }) { Icon(Icons.Default.ArrowForward, "Forward") }
-                        FilledTonalIconButton(onClick = { activeWebView()?.reload() }) { Icon(Icons.Default.Refresh, "Reload") }
-                        FilledTonalIconButton(onClick = { panel = "Console" }) { Icon(Icons.Default.Terminal, "Console") }
-                        FilledTonalIconButton(onClick = { startArchive() }) { Icon(Icons.Default.Archive, "Archive") }
+                        }) { Icon(Icons.Default.ArrowBack, "后退或关闭弹窗") }
+                        FilledTonalIconButton(onClick = { activeWebView()?.takeIf { it.canGoForward() }?.goForward() }) { Icon(Icons.Default.ArrowForward, "前进") }
+                        FilledTonalIconButton(onClick = { activeWebView()?.reload() }) { Icon(Icons.Default.Refresh, "刷新") }
+                        FilledTonalIconButton(onClick = { panel = "Console" }) { Icon(Icons.Default.Terminal, "控制台") }
+                        FilledTonalIconButton(onClick = { startArchive() }) { Icon(Icons.Default.Archive, "保存归档") }
                     }
                 }
             }
@@ -605,11 +605,14 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
         }
     }
 
+    // Panel keys stay in English in code; only what is shown is translated.
+    private val PANEL_NAMES = mapOf("Browser" to "网页", "Elements" to "元素", "Console" to "控制台", "Network" to "网络", "Sources" to "源码", "Archives" to "归档")
+
     @Composable private fun ToolTab(label: String, selected: String, onSelect: (String) -> Unit) {
         FilterChip(
             selected = selected == label,
             onClick = { onSelect(label) },
-            label = { Text(label) },
+            label = { Text(PANEL_NAMES[label] ?: label) },
             colors = FilterChipDefaults.filterChipColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant, labelColor = MaterialTheme.colorScheme.onSurface,
                 selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary,

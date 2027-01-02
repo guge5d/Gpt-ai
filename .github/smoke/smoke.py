@@ -242,7 +242,7 @@ def main():
         if tab(name):
             show(name)
     if tab("证据"):
-        tap("同步三方数据")
+        tap("同步各工具数据")
         show("synced")
 
     if tab("搜索"):
@@ -331,6 +331,7 @@ def main():
         failures.append("test crash entry missing")
     else:
         adb("shell", "input", "tap", str(hit[0]), str(hit[1]))
+        tap("让它闪退")
         if not wait("应用遇到问题", 20):
             failures.append("crash screen did not appear")
         show("crash screen")

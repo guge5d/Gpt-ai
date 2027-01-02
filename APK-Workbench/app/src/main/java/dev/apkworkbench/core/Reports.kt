@@ -31,8 +31,8 @@ object Reports {
             "包名：${a.packageName}", "版本：${a.versionName} (${a.versionCode})", "minSdk / targetSdk：${a.minSdk} / ${a.targetSdk}",
             "DEX：${a.dexCount} 个，类：${a.classCount}"
         )),
-        Section("风险发现", a.findings.map { "[${it.severity}] ${it.title} — ${it.detail}" + it.locations.take(5).joinToString("") { l -> "\n    $l" } }),
-        Section("权限", a.permissions.map { "[${it.risk}] ${it.name} — ${it.label}" }),
+        Section("风险发现", a.findings.map { "[${riskLabel(it.severity)}] ${it.title} — ${it.detail}" + it.locations.take(5).joinToString("") { l -> "\n    $l" } }),
+        Section("权限", a.permissions.map { "[${riskLabel(it.risk)}] ${it.name} — ${it.label}" }),
         Section("组件", a.components.map { "${it.type} ${it.name}${if (it.exported) "（导出）" else ""}" }),
         Section("敏感 API 调用点", a.apiUses.map { "${it.category}: ${it.api} × ${it.count}" + it.callers.take(8).joinToString("") { c -> "\n    $c" } }),
         Section("网络主机", a.endpoints.map { "${it.host}（来源：${it.sources.take(3).joinToString()}）" }),
