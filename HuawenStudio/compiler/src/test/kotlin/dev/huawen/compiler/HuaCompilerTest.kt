@@ -65,6 +65,16 @@ class HuaCompilerTest {
         assertTrue(result.javascript!!.contains("\"gt\""))
     }
 
+    @Test fun comparesTextByCodePointWithoutAllocatingArrays() {
+        val result = HuaCompiler.compile("定义 结果 为 布尔 = 「😀a」 大于 「😀」")
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        val javascript = result.javascript!!
+        assertTrue(javascript.contains("codePointAt(i)"), javascript)
+        assertTrue(javascript.contains("codePointAt(j)"), javascript)
+        assertTrue(javascript.contains("0xFFFF"), javascript)
+        assertFalse(javascript.contains("Array.from"), javascript)
+    }
+
     @Test fun emitsRuntimeGuards() {
         val result = HuaCompiler.compile("定义 结果 为 数字 = 8 / 2")
         assertTrue(result.success, result.diagnostics.joinToString { it.message })
