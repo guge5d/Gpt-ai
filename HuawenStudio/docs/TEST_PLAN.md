@@ -179,7 +179,7 @@ CI、APK 构建与真机验证状态分别报告。
 - 必须覆盖中文 BMP 字符、补充平面字符、LF/CRLF 和跨行位置；拒绝拆分代理对的偏移及非法孤立代理项。
 - 文件重新注册后版本递增，旧快照内容不得被修改。
 - 内容哈希必须随源文本变化。
-- 已新增 SourceModelTest 与 SourceCompilationTest，覆盖文件快照、UTF-8/UTF-16 映射、诊断范围映射、IR 节点与符号来源范围，以及 AST nodeId 经 Lowering 写入 IR originNodeIds；测试尚未执行。HuaSourceCompiler 已将同一 SourceSnapshot 传入 Lexer；Token/Diagnostic/AST/IR 的 SourceSpan 保留文件身份与 UTF-8/UTF-16 边界，Parser 已为当前语法子集生成完整复合范围。多文件工程级 Source Manager 与 Source Map 仍待实现。
+- 已新增 SourceModelTest 与 SourceCompilationTest，覆盖文件快照、UTF-8/UTF-16 映射、诊断范围映射、IR 节点与符号来源范围，以及 AST nodeId 经 Lowering 写入 IR originNodeIds；测试尚未执行。HuaSourceCompiler 已将同一 SourceSnapshot 传入 Lexer；Token/Diagnostic/AST/IR 的 SourceSpan 保留文件身份与 UTF-8/UTF-16 边界，Parser 已为当前语法子集生成完整复合范围。多文件工程级 Source Manager、跨文件 Source Map 与调试器反查服务仍待实现。
 
 
 ## 追加：SourceSnapshot 贯穿 Lexer 的位置回归
@@ -191,3 +191,15 @@ CI、APK 构建与真机验证状态分别报告。
 - 词法错误、语义错误和 IR 节点必须能从 SourceSpan 映射回同一 SourceSnapshot。
 - 测试覆盖中文和补充平面字符前置、TAB 词法错误、CRLF、调用表达式和跨文件 nodeId 身份。
 - 本轮测试代码已补充；Gradle/JUnit 尚未实际执行，不代表通过。
+
+## 追加：JavaScript Source Map v3（compiler 0.3.0）
+
+- 输出 JSON 的 version 必须为 3，包含 sources、names、mappings 和 sourcesContent；可选 file 指向生成的 JavaScript 文件名。
+- mappings 使用 Base64 VLQ；generated column 每条生成行重置，source index/original line/original column 使用全局增量。
+- JavaScript 生成列和 Hua 原始列均按 UTF-16 code units、零基计算；不得用 Unicode 码点列代替 Source Map 列。
+- 每个映射点必须关联正确的 sourceIndex、IR nodeId 和 AST originNodeIds；单个 IR 节点可在生成代码多个位置产生映射。
+- SourceSnapshot 与 IR SourceSpan 的文件身份必须一致；错配必须失败，不得静默丢弃映射。
+- sourcesContent 必须与 sources 顺序一一对应，并保留准确的原始源文本。
+- CLI 必须同时写出 JavaScript 和同目录 .js.map，且 JavaScript 末尾 sourceMappingURL 与 map 文件名一致。
+- 测试覆盖 VLQ 增量编码、空映射/多行、中文与补充平面字符列、确定性输出、无 SourceSnapshot 时不伪造映射。
+- 新增 SourceMapTest 5 项；全部 31 项测试代码尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
