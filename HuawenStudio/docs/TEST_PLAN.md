@@ -269,3 +269,13 @@ CI、APK 构建与真机验证状态分别报告。
 - 长行中包含补充平面 Unicode 标识符时，后续诊断列号仍按 Unicode 码点计数。
 - 新增密集长行回归用例，覆盖 5,000 个算术 Token 前缀后的非法字符列号。
 - 当前五个测试文件静态计数为 64 项：HuaCompilerTest 32、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 8、SourceModelTest 7。所有测试仍待实际运行。
+
+
+## 追加：SourceManager 路径身份与项目根目录边界（2027-01-02）
+
+- `src/main.hua`、`src//./main.hua`、`src/nested/../main.hua` 与 Windows 分隔符写法必须规范化为同一相对路径身份。
+- register、latest、unregister 必须调用同一规范化逻辑，文件 ID 和版本号不能因路径别名分裂。
+- 拒绝 POSIX 绝对路径、Windows 盘符路径、越出项目根目录的 `..` 和路径控制字符。
+- 路径大小写保持原样；本层不擅自实施大小写折叠。
+- 新增 3 项 SourceModelTest，覆盖路径别名、绝对/越界路径和查找/注销一致性。
+- 当前五个测试文件静态计数为 67 项；测试尚未执行。
