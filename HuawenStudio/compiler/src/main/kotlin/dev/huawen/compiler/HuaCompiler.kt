@@ -293,64 +293,222 @@ private class HuaIrLowering {
     }
 }
 
-private class JsIrBackend(private val module:HuaIrModule) {
-    private val symbols=module.symbols.associateBy { it.symbolId }
-    fun generate()=buildString {
-        appendLine("const __huaFinite = (v) => { if (!Number.isFinite(v)) throw new Error('HUA-R001: 数值结果必须是有限值'); return v; };")
-        appendLine("const __huaAdd = (a, b) => (typeof a === 'string' && typeof b === 'string') ? a + b : __huaFinite(a + b);")
-        appendLine("const __huaDiv = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return __huaFinite(a / b); };")
-        appendLine("const __huaMod = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return __huaFinite(a % b); };")
-        appendLine("const __huaCompare = (a, b, op) => { let c; if (typeof a === 'string' && typeof b === 'string') { const x = Array.from(a, v => v.codePointAt(0)); const y = Array.from(b, v => v.codePointAt(0)); c = 0; for (let i = 0; i < Math.min(x.length, y.length); i++) { if (x[i] !== y[i]) { c = x[i] - y[i]; break; } } if (c === 0) c = x.length - y.length; } else { c = a < b ? -1 : a > b ? 1 : 0; } return op === 'lt' ? c < 0 : op === 'lte' ? c <= 0 : op === 'gt' ? c > 0 : c >= 0; };")
-        if(module.declarations.isNotEmpty())appendLine()
-        module.declarations.forEach { emit(it,this,0) }
-    }
-    private fun emit(item:HuaIrStatement,out:StringBuilder,depth:Int) {
-        val pad="    ".repeat(depth)
-        when(item) {
-            is HuaIrVariableDeclaration -> {
-                val symbol=symbols[item.symbolId]?:error("IR symbol missing: "+item.symbolId)
-                out.append(pad).append(if(symbol.mutable)"let " else "const ").append(symbol.nameNormalized).append(" = ").append(expr(item.initializer)).appendLine(";")
+private data class JsGeneratedOutput(
+    val code: String,
+    val sourceMap: SourceMapV3?
+)
+
+private class JsCodeWriter(private val snapshot: SourceSnapshot?) {
+    private val output = StringBuilder()
+    private val entries = mutableListOf<SourceMapEntry>()
+    private var generatedLine = 0
+    private var generatedColumn = 0
+
+    fun append(
+        value: String,
+        source: SourceSpan? = null,
+        irNodeId: String = "",
+        originNodeIds: List<String> = emptyList()
+    ) {
+        if (source != null && snapshot != null && source.fileId == snapshot.file.id) {
+            val original = snapshot.positionAt(source.start)
+            val entry = SourceMapEntry(
+                generatedLine = generatedLine,
+                generatedColumn = generatedColumn,
+                sourceIndex = 0,
+                originalLine = original.line - 1,
+                originalColumn = original.utf16Column - 1,
+                irNodeId = irNodeId,
+                originNodeIds = originNodeIds
+            )
+            val previous = entries.lastOrNull()
+            if (previous == null ||
+                previous.generatedLine != entry.generatedLine ||
+                previous.generatedColumn != entry.generatedColumn
+            ) {
+                entries += entry
             }
-            is HuaIrExpressionStatement -> out.append(pad).append(expr(item.expression)).appendLine(";")
+        }
+
+        output.append(value)
+        value.forEach { ch ->
+            if (ch == '\n') {
+                generatedLine++
+                generatedColumn = 0
+            } else {
+                // Kotlin Char and the Source Map v3 generated-column unit are UTF-16.
+                generatedColumn++
+            }
+        }
+    }
+
+    fun appendLine(value: String = "") {
+        append(value)
+        append("\n")
+    }
+
+    fun build(): JsGeneratedOutput {
+        val map = snapshot?.let {
+            val immutableEntries = entries.toList()
+            SourceMapV3(
+                sources = listOf(it.file.path),
+                mappings = SourceMapV3Encoder.encode(immutableEntries),
+                sourcesContent = listOf(it.text),
+                entries = immutableEntries
+            )
+        }
+        return JsGeneratedOutput(output.toString(), map)
+    }
+}
+
+private class JsIrBackend(
+    private val module: HuaIrModule,
+    private val snapshot: SourceSnapshot? = null
+) {
+    private val symbols = module.symbols.associateBy { it.symbolId }
+
+    fun generate(): JsGeneratedOutput {
+        val out = JsCodeWriter(snapshot)
+        out.appendLine("const __huaFinite = (v) => { if (!Number.isFinite(v)) throw new Error('HUA-R001: 数值结果必须是有限值'); return v; };")
+        out.appendLine("const __huaAdd = (a, b) => (typeof a === 'string' && typeof b === 'string') ? a + b : __huaFinite(a + b);")
+        out.appendLine("const __huaDiv = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return __huaFinite(a / b); };")
+        out.appendLine("const __huaMod = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return __huaFinite(a % b); };")
+        out.appendLine("const __huaCompare = (a, b, op) => { let c; if (typeof a === 'string' && typeof b === 'string') { const x = Array.from(a, v => v.codePointAt(0)); const y = Array.from(b, v => v.codePointAt(0)); c = 0; for (let i = 0; i < Math.min(x.length, y.length); i++) { if (x[i] !== y[i]) { c = x[i] - y[i]; break; } } if (c === 0) c = x.length - y.length; } else { c = a < b ? -1 : a > b ? 1 : 0; } return op === 'lt' ? c < 0 : op === 'lte' ? c <= 0 : op === 'gt' ? c > 0 : c >= 0; };")
+        if (module.declarations.isNotEmpty()) out.appendLine()
+        module.declarations.forEach { emit(it, out, 0) }
+        return out.build()
+    }
+
+    private fun emit(item: HuaIrStatement, out: JsCodeWriter, depth: Int) {
+        val pad = "    ".repeat(depth)
+        when (item) {
+            is HuaIrVariableDeclaration -> {
+                val symbol = symbols[item.symbolId] ?: error("IR symbol missing: " + item.symbolId)
+                out.append(pad)
+                out.append(
+                    if (symbol.mutable) "let " else "const ",
+                    item.source,
+                    item.nodeId,
+                    item.originNodeIds
+                )
+                out.append(symbol.nameNormalized)
+                out.append(" = ")
+                emitExpression(item.initializer, out)
+                out.appendLine(";")
+            }
+            is HuaIrExpressionStatement -> {
+                out.append(pad)
+                emitExpression(item.expression, out)
+                out.appendLine(";")
+            }
             is HuaIrIf -> {
-                out.append(pad).append("if (").append(expr(item.condition)).appendLine(") {")
-                item.thenBranch.forEach { emit(it,out,depth+1) }
-                out.append(pad).append("}")
-                if(item.elseBranch.isNotEmpty()) {
-                    out.appendLine(" else {");item.elseBranch.forEach { emit(it,out,depth+1) };out.append(pad).append("}")
+                out.append(pad)
+                out.append("if (", item.source, item.nodeId, item.originNodeIds)
+                emitExpression(item.condition, out)
+                out.appendLine(") {")
+                item.thenBranch.forEach { emit(it, out, depth + 1) }
+                out.append(pad)
+                out.append("}")
+                if (item.elseBranch.isNotEmpty()) {
+                    out.append(" else {", item.source, item.nodeId, item.originNodeIds)
+                    out.append("\n")
+                    item.elseBranch.forEach { emit(it, out, depth + 1) }
+                    out.append(pad)
+                    out.append("}")
                 }
                 out.appendLine()
             }
         }
     }
-    private fun expr(e:HuaIrExpression):String=when(e) {
-        is HuaIrLiteral -> when(e.type) { HuaIrType.TEXT->quote(e.value as String);HuaIrType.NULL->"null";HuaIrType.NUMBER->(e.value as Double).toString().removeSuffix(".0");else->e.value.toString() }
-        is HuaIrIdentifier -> symbols[e.symbolId]?.nameNormalized?:error("IR symbol missing: "+e.symbolId)
-        is HuaIrUnary -> if(e.operator=="非"||e.operator=="!")"(!"+expr(e.operand)+")" else "("+e.operator+expr(e.operand)+")"
-        is HuaIrCall -> (if(e.functionName=="显示")"console.log" else e.functionName)+"("+e.arguments.joinToString(", "){expr(it)}+")"
-        is HuaIrBinary -> {
-            val a=expr(e.left);val b=expr(e.right)
-            when(e.operator) {
-                "+"->"__huaAdd("+a+", "+b+")"
-                "-"->"__huaFinite("+a+" - "+b+")"
-                "*"->"__huaFinite("+a+" * "+b+")"
-                "/"->"__huaDiv("+a+", "+b+")"
-                "%"->"__huaMod("+a+", "+b+")"
-                "且"->"("+a+" && "+b+")"
-                "或"->"("+a+" || "+b+")"
-                "等于"->"("+a+" === "+b+")"
-                "不等于"->"("+a+" !== "+b+")"
-                "<","小于"->"__huaCompare("+a+", "+b+", \"lt\")"
-                "<=","小于等于"->"__huaCompare("+a+", "+b+", \"lte\")"
-                ">","大于"->"__huaCompare("+a+", "+b+", \"gt\")"
-                ">=","大于等于"->"__huaCompare("+a+", "+b+", \"gte\")"
-                else->error("Unsupported IR operator: "+e.operator)
+
+    private fun emitExpression(expression: HuaIrExpression, out: JsCodeWriter) {
+        when (expression) {
+            is HuaIrLiteral -> {
+                val literal = when (expression.type) {
+                    HuaIrType.TEXT -> quote(expression.value as String)
+                    HuaIrType.NULL -> "null"
+                    HuaIrType.NUMBER -> (expression.value as Double).toString().removeSuffix(".0")
+                    else -> expression.value.toString()
+                }
+                out.append(literal, expression.source, expression.nodeId, expression.originNodeIds)
+            }
+            is HuaIrIdentifier -> {
+                val name = symbols[expression.symbolId]?.nameNormalized
+                    ?: error("IR symbol missing: " + expression.symbolId)
+                out.append(name, expression.source, expression.nodeId, expression.originNodeIds)
+            }
+            is HuaIrUnary -> {
+                val prefix = if (expression.operator == "非" || expression.operator == "!") "(!"
+                    else "(" + expression.operator
+                out.append(prefix, expression.source, expression.nodeId, expression.originNodeIds)
+                emitExpression(expression.operand, out)
+                out.append(")")
+            }
+            is HuaIrCall -> {
+                val functionName = if (expression.functionName == "显示") "console.log"
+                    else expression.functionName
+                out.append(functionName, expression.source, expression.nodeId, expression.originNodeIds)
+                out.append("(")
+                expression.arguments.forEachIndexed { index, argument ->
+                    if (index > 0) out.append(", ")
+                    emitExpression(argument, out)
+                }
+                out.append(")")
+            }
+            is HuaIrBinary -> {
+                when (expression.operator) {
+                    "+" -> {
+                        out.append("__huaAdd(", expression.source, expression.nodeId, expression.originNodeIds)
+                        emitExpression(expression.left, out)
+                        out.append(", ")
+                        emitExpression(expression.right, out)
+                        out.append(")")
+                    }
+                    "-", "*", "/", "%" -> {
+                        val helper = when (expression.operator) {
+                            "/" -> "__huaDiv("
+                            "%" -> "__huaMod("
+                            else -> "__huaFinite("
+                        }
+                        out.append(helper, expression.source, expression.nodeId, expression.originNodeIds)
+                        emitExpression(expression.left, out)
+                        out.append(" " + expression.operator + " ")
+                        emitExpression(expression.right, out)
+                        out.append(")")
+                    }
+                    "且" -> emitWrappedBinary(expression, " && ", out)
+                    "或" -> emitWrappedBinary(expression, " || ", out)
+                    "等于" -> emitWrappedBinary(expression, " === ", out)
+                    "不等于" -> emitWrappedBinary(expression, " !== ", out)
+                    "<", "小于" -> emitComparison(expression, "lt", out)
+                    "<=", "小于等于" -> emitComparison(expression, "lte", out)
+                    ">", "大于" -> emitComparison(expression, "gt", out)
+                    ">=", "大于等于" -> emitComparison(expression, "gte", out)
+                    else -> error("Unsupported IR operator: " + expression.operator)
+                }
             }
         }
     }
-    private fun quote(value:String)=buildString {
+
+    private fun emitWrappedBinary(expression: HuaIrBinary, operator: String, out: JsCodeWriter) {
+        out.append("(", expression.source, expression.nodeId, expression.originNodeIds)
+        emitExpression(expression.left, out)
+        out.append(operator)
+        emitExpression(expression.right, out)
+        out.append(")")
+    }
+
+    private fun emitComparison(expression: HuaIrBinary, operator: String, out: JsCodeWriter) {
+        out.append("__huaCompare(", expression.source, expression.nodeId, expression.originNodeIds)
+        emitExpression(expression.left, out)
+        out.append(", ")
+        emitExpression(expression.right, out)
+        out.append(", \"" + operator + "\")")
+    }
+
+    private fun quote(value: String) = buildString {
         append('"')
-        for(ch in value) when(ch) {
+        for (ch in value) when (ch) {
             '\\' -> append("\\\\")
             '"' -> append("\\\"")
             '\n' -> append("\\n")
@@ -358,15 +516,14 @@ private class JsIrBackend(private val module:HuaIrModule) {
             '\t' -> append("\\t")
             '\b' -> append("\\b")
             '\u000C' -> append("\\f")
-            else -> if(ch.code<0x20||ch=='\u2028'||ch=='\u2029') {
+            else -> if (ch.code < 0x20 || ch == '\u2028' || ch == '\u2029') {
                 append("\\u")
-                append(ch.code.toString(16).padStart(4,'0'))
+                append(ch.code.toString(16).padStart(4, '0'))
             } else append(ch)
         }
         append('"')
     }
 }
-
 private class Parser(private val tokens: List<Token>) {
     private var at = 0
     fun parse(): List<Stmt> {
@@ -552,8 +709,14 @@ private class Semantic {
     }
 }
 
-data class CompileResult(val javascript: String?, val diagnostics: List<Diagnostic>, val ir: HuaIrModule? = null) {
+data class CompileResult(
+    val javascript: String?,
+    val diagnostics: List<Diagnostic>,
+    val ir: HuaIrModule? = null,
+    val sourceMap: SourceMapV3? = null
+) {
     val success get() = javascript != null && diagnostics.isEmpty()
+    val sourceMapJson: String? get() = sourceMap?.toJson()
 }
 object HuaCompiler {
     const val VERSION = "0.2.0"
@@ -569,7 +732,10 @@ object HuaCompiler {
                 val ir = HuaIrLowering().lower(ast)
                 val validation = HuaIrValidator.validate(ir)
                 if (!validation.valid) CompileResult(null, validation.diagnostics.map { Diagnostic(it.code, it.message, SourceSpan(0, 0, 1, 1, snapshot?.file?.id, 0, 0)) }, ir)
-                else CompileResult(JsIrBackend(ir).generate(), emptyList(), ir)
+                else {
+                    val generated = JsIrBackend(ir, snapshot).generate()
+                    CompileResult(generated.code, emptyList(), ir, generated.sourceMap)
+                }
             }
         } catch (e: ParseFailure) { CompileResult(null, listOf(e.diagnostic)) }
         catch (e: IllegalStateException) { CompileResult(null, listOf(Diagnostic("HUA-I001", "编译器内部 IR 错误：" + (e.message ?: "未知错误"), SourceSpan(0, 0, 1, 1, snapshot?.file?.id, 0, 0)))) }
