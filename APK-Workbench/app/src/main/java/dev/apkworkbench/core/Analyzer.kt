@@ -52,11 +52,11 @@ class Analyzer(private val knowledge: Knowledge) {
         "libbaiduprotect" to "百度加固", "libapkprotect" to "APKProtect", "libDexHelper" to "梆梆企业版"
     )
     private val urlRegex = Regex("(?i)\\b(?:https?|wss?|ftp)://[a-z0-9._-]+(?::\\d{1,5})?(?:/[^\\s\"'<>\\\\\\x00-\\x1f\\x7f-\\uffff]*)?")
-    private val secretRules = listOf(
-        "Google API Key" to Regex("AIza[0-9A-Za-z_-]{35}"),
-        "AWS Access Key" to Regex("AKIA[0-9A-Z]{16}"),
-        "内嵌私钥" to Regex("-----BEGIN (?:RSA |EC )?PRIVATE KEY-----")
-    )
+    /** SDK package prefix (with trailing dot) to network ids, so each class needs only one pass. */
+    private val sdkPrefixes: Map<String, List<String>> = knowledge.networks
+        .flatMap { n -> n.strs("sdkPackages").map { it.replace('/', '.').trimEnd('.') + "." to n.str("id") } }
+        .groupBy({ it.first }, { it.second })
+    private val sdkAssetNames = knowledge.networks.flatMap { n -> n.strs("assets").map { it.lowercase() to n.str("id") } }
     private val ignoredHosts = setOf("schemas.android.com", "www.w3.org", "ns.adobe.com", "xmlpull.org", "java.sun.com", "localhost")
 
     private class Collect {
@@ -113,6 +113,7 @@ class Analyzer(private val knowledge: Knowledge) {
         var scannedBytes = 0L
 
         for (part in result.parts) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
             progress("分析 ${part.label}")
             if (result.format == PackageFormat.DEX) {
                 require(part.file.length() <= MAX_DEX) { "DEX 超过大小上限" }
@@ -279,20 +280,30 @@ class Analyzer(private val knowledge: Knowledge) {
 
     private fun scanDex(bytes: ByteArray, label: String, c: Collect, warnings: MutableList<String>): Int {
         val dex = Dex(bytes)
-        for (n in knowledge.networks) {
-            val prefixes = n.strs("sdkPackages").map { it.replace('/', '.').trimEnd('.') + "." }
-            val hits = dex.classNames.asSequence().filter { cls -> prefixes.any { cls.startsWith(it) } }.take(3).toList()
-            if (hits.isNotEmpty()) c.sdk.getOrPut(n.str("id")) { LinkedHashSet() }.addAll(hits)
+        val sdkHits = HashMap<String, Int>()
+        for (cls in dex.classNames) {
+            var dot = cls.indexOf('.')
+            var counted: MutableSet<String>? = null
+            while (dot >= 0) {
+                sdkPrefixes[cls.substring(0, dot + 1)]?.forEach { id ->
+                    // Up to three example classes per network and DEX.
+                    if ((counted ?: HashSet<String>().also { counted = it }).add(id) && (sdkHits[id] ?: 0) < 3) {
+                        sdkHits.merge(id, 1, Int::plus)
+                        c.sdk.getOrPut(id) { LinkedHashSet() }.add(cls)
+                    }
+                }
+                dot = cls.indexOf('.', dot + 1)
+            }
         }
         val interesting = HashMap<String, List<Pair<String, String>>>()
         for (s in dex.strings) {
             if (s.length !in 8..4000) continue
-            val urls = urlRegex.findAll(s).mapNotNull { m -> host(m.value)?.let { it to m.value.take(300) } }.toList()
+            val urls = if ("://" !in s) emptyList() else urlRegex.findAll(s).mapNotNull { m -> host(m.value)?.let { it to m.value.take(300) } }.toList()
             if (urls.isNotEmpty()) {
                 interesting[s] = urls
                 urls.forEach { (h, u) -> addUrl(c, h, u, label) }
             }
-            for ((kind, re) in secretRules) if (re.containsMatchIn(s)) c.secrets.getOrPut(kind) { LinkedHashSet() }.add(label)
+            Secrets.find(s) { c.secrets.getOrPut(it) { LinkedHashSet() }.add(label) }
         }
         for (cls in dex.classNames) {
             val parts = cls.split('.')
@@ -350,14 +361,29 @@ class Analyzer(private val knowledge: Knowledge) {
             out.add(Insight("混淆程度", listOf("类名长度不超过 2 的占 ${c.shortNames * 100 / classes}%（${c.shortNames} / $classes）")))
             out.add(Insight("代码包分布（前 60）", c.packages.entries.sortedByDescending { it.value }.take(60).map { "${it.key}  ${it.value} 个类" }))
         }
+        val plain = c.urls.values.flatten().filter { it.startsWith("http://", true) }
+        if (plain.isNotEmpty()) out.add(Insight("明文 HTTP 地址（传输不加密）", plain.take(200)))
         if (c.sizes.isNotEmpty()) out.add(Insight("解压后体积构成", c.sizes.entries.sortedByDescending { it.value }.map { "${it.key}  ${it.value / 1024} KB" }))
         if (natives.isNotEmpty()) out.add(Insight("本地库架构", natives.groupBy { it.split('/').getOrElse(1) { "?" } }.map { (abi, libs) -> "$abi：${libs.joinToString { it.substringAfterLast('/') }}" }))
         return out
     }
 
     private fun scanText(text: String, label: String, c: Collect) {
-        urlRegex.findAll(text).take(5000).forEach { m -> host(m.value)?.let { addUrl(c, it, m.value.take(300), label) } }
-        for ((kind, re) in secretRules) if (re.containsMatchIn(text)) c.secrets.getOrPut(kind) { LinkedHashSet() }.add(label)
+        // Only try the regex where "://" appears; most of a binary file never does.
+        var at = text.indexOf("://")
+        var end = 0
+        var seen = 0
+        while (at >= 0 && seen < 5000) {
+            var start = at
+            while (start > end && text[start - 1].let { it in 'a'..'z' || it in 'A'..'Z' }) start--
+            urlRegex.matchAt(text, start)?.let { m ->
+                seen++
+                end = m.range.last + 1
+                host(m.value)?.let { addUrl(c, it, m.value.take(300), label) }
+            }
+            at = text.indexOf("://", maxOf(at + 3, end))
+        }
+        Secrets.find(text) { c.secrets.getOrPut(it) { LinkedHashSet() }.add(label) }
     }
 
     private fun addUrl(c: Collect, host: String, url: String, source: String) {
@@ -372,8 +398,7 @@ class Analyzer(private val knowledge: Knowledge) {
     }
 
     private fun sdkAssets(low: String, name: String, c: Collect) {
-        for (n in knowledge.networks) if (n.strs("assets").any { low.contains(it.lowercase()) })
-            c.sdk.getOrPut(n.str("id")) { LinkedHashSet() }.add(name)
+        for ((asset, id) in sdkAssetNames) if (low.contains(asset)) c.sdk.getOrPut(id) { LinkedHashSet() }.add(name)
     }
 
     private fun read(zip: ZipFile, e: ZipEntry, limit: Long): ByteArray {

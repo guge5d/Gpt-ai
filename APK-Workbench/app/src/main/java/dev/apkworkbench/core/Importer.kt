@@ -200,6 +200,7 @@ object Importer {
         val buffer = ByteArray(64 * 1024)
         var total = 0L
         while (true) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
             val n = input.read(buffer)
             if (n < 0) return total
             total += n

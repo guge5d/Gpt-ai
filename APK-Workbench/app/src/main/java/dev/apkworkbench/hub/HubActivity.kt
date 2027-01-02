@@ -1,5 +1,9 @@
 package dev.apkworkbench.hub
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import dev.apkworkbench.diag.CrashActivity
 import dev.apkworkbench.diag.Diag
 import android.content.Intent
@@ -117,7 +121,11 @@ class HubActivity : ComponentActivity() {
         importFiles(uris.filter { it.scheme == "content" })
     }
 
-    private class Job(label: String) { var label by mutableStateOf(label) }
+    private class Job(label: String) {
+        var label by mutableStateOf(label)
+        /** Set for imports, which can take long enough to be worth cancelling. */
+        var cancel by mutableStateOf<(() -> Unit)?>(null)
+    }
     private val jobs = mutableStateListOf<Job>()
     /** Imports are memory-hungry and queue up behind each other; everything else runs alongside them. */
     private val heavyLane = Mutex()
@@ -134,13 +142,22 @@ class HubActivity : ComponentActivity() {
         jobs.add(job)
         Diag.log("任务开始：$label")
         val started = System.currentTimeMillis()
-        lifecycleScope.launch {
+        val handle = lifecycleScope.launch(start = CoroutineStart.LAZY) {
             suspend fun run() = withContext(Dispatchers.IO) {
-                try { Result.success(work()) }
+                try { Result.success(if (heavy) runInterruptible { work() } else work()) }
+                catch (e: CancellationException) { throw e }
                 catch (e: Exception) { Result.failure(e) }
                 catch (e: OutOfMemoryError) { Result.failure(Exception("内存不足，文件过大", e)) }
             }
-            val result = if (heavy) heavyLane.withLock { heavyJob = job; job.label = label; run() } else run()
+            val result = try {
+                if (heavy) heavyLane.withLock { heavyJob = job; job.label = label; run() } else run()
+            } catch (e: CancellationException) {
+                jobs.remove(job)
+                Diag.set("任务步骤", null)
+                Diag.log("任务已取消：$label")
+                message = "已取消 $label"
+                throw e
+            }
             jobs.remove(job)
             Diag.set("任务步骤", null)
             result.onSuccess { Diag.log("任务完成：$label（${System.currentTimeMillis() - started} 毫秒）"); done(it) }.onFailure {
@@ -150,6 +167,8 @@ class HubActivity : ComponentActivity() {
                 message = "$label 失败：${it.message ?: it.javaClass.simpleName}"
             }
         }
+        if (heavy) job.cancel = { handle.cancel() }
+        handle.start()
     }
 
     internal fun refresh() {
@@ -319,7 +338,12 @@ class HubActivity : ComponentActivity() {
                 Column(Modifier.fillMaxWidth().animateContentSize(tween(Motion.ms(200)))) {
                     busy?.let {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                        jobs.forEach { job ->
+                            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(job.label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                job.cancel?.let { cancel -> TextButton(onClick = cancel) { Text("取消") } }
+                            }
+                        }
                     }
                     if (message.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(message, Modifier.weight(1f).clickable { message = "" }.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodySmall)
@@ -393,6 +417,19 @@ class HubActivity : ComponentActivity() {
 
     @Composable
     private fun Home(onImport: () -> Unit) {
+        var query by rememberSaveable { mutableStateOf("") }
+        /** Project id to the reasons it matched; null while not searching. */
+        var matches by remember { mutableStateOf<Map<String, List<String>>?>(null) }
+        LaunchedEffect(query, projects) {
+            if (query.trim().length < 2) { matches = null; return@LaunchedEffect }
+            delay(300)
+            matches = withContext(Dispatchers.IO) {
+                projects.mapNotNull { p ->
+                    val found = runCatching { Library.match(data.store.load(p.id), query) }.getOrDefault(emptyList())
+                    if (found.isEmpty()) null else p.id to found
+                }.toMap()
+            }
+        }
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (projects.isEmpty()) item {
                 Card(Modifier.fillMaxWidth()) {
@@ -403,12 +440,18 @@ class HubActivity : ComponentActivity() {
                     }
                 }
             }
-            items(projects, key = { it.id }) { p ->
+            if (projects.size >= 2) item {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("在所有项目里查：域名、权限、SDK、能力") })
+            }
+            if (matches?.isEmpty() == true) item { Text("没有项目包含“${query.trim()}”。") }
+            items(projects.filter { p -> matches?.containsKey(p.id) ?: true }, key = { it.id }) { p ->
                 Card(Modifier.fillMaxWidth().clickable { open(p.id) }) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(p.title, style = MaterialTheme.typography.titleMedium)
                             Text("${p.packageName} ${p.versionName}", style = MaterialTheme.typography.bodySmall)
+                            matches?.get(p.id)?.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary) }
                         }
                         Text("证据 ${p.evidenceCount}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }

@@ -1,5 +1,6 @@
 package dev.apkworkbench.hub
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontFamily
@@ -136,6 +138,7 @@ private fun Overview(host: HubActivity, p: Loaded, onTab: (Int) -> Unit) {
     val others = host.projects.filter { it.id != p.id }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Verdict(a, onTab) }
+        item { AbilityCard(a) }
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -225,6 +228,29 @@ private fun Verdict(a: Analysis, onTab: (Int) -> Unit) {
                 TextButton(onClick = { onTab(3) }) { Text("联网地址 ${a.endpoints.size} ›") }
                 TextButton(onClick = { onTab(8) }) { Text("导出报告 ›") }
             }
+        }
+    }
+}
+
+@Composable
+private fun AbilityCard(a: Analysis) {
+    val context = LocalContext.current
+    val list = remember(a) { Abilities.of(a) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("它能做什么", style = MaterialTheme.typography.titleMedium)
+            if (list.isEmpty()) Text("没有识别到需要特别说明的能力。", style = MaterialTheme.typography.bodySmall)
+            list.forEach { ability ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(ability.title, Modifier.weight(1f))
+                    Text(ability.status.label, style = MaterialTheme.typography.labelSmall,
+                        color = if (ability.status == Ability.Status.DECLARED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary)
+                }
+            }
+            TextButton(onClick = {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Abilities.summary(a))
+                context.startActivity(Intent.createChooser(send, "分享结论"))
+            }) { Text("分享结论") }
         }
     }
 }

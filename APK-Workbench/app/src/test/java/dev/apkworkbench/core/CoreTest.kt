@@ -94,4 +94,11 @@ class CoreTest {
         journal.log("打开 https://example.com/a?token=secret")
         assertTrue(!journal.tail().contains("secret"))
     }
+
+    @Test fun secretsNeedAWordBoundaryAndAFullKey() {
+        fun kinds(s: String) = ArrayList<String>().also { out -> Secrets.find(s) { out.add(it) } }
+        assertEquals(listOf("AWS Access Key"), kinds("key=AKIAABCDEFGHIJKLMNOP;"))
+        assertTrue(kinds("xxAKIAABCDEFGHIJKLMNOP").isEmpty())
+        assertTrue(kinds("AKIA AKIAshort").isEmpty())
+    }
 }

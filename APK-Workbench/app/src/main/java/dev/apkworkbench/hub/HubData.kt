@@ -113,6 +113,7 @@ internal class HubData(private val context: Context) {
         progress("识别格式…")
         val opened = Importer.open(file, name, File(work, "parts"))
         val analysis = analyzer.analyze(opened, file, name, progress)
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
         val id = store.save(analysis)
         val source = sourceFile(id)
         source.parentFile!!.mkdirs()

@@ -313,6 +313,25 @@ def main():
     time.sleep(2)
 
     # Transitions off and back on, then the fault monitor: trigger a crash on purpose.
+    # Feature check: the ability list and a search across both saved projects.
+    nav("项目")
+    tap("返回", required=False)
+    time.sleep(1.5)
+    if tap("在所有项目里查", exact=False, required=False):
+        adb("shell", "input", "text", "github")
+        time.sleep(3)
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1)
+        show("library search")
+        if not wait("联网 github.com", 10):
+            failures.append("search across projects found nothing")
+    else:
+        failures.append("search across projects missing")
+    tap("APK Workbench", exact=False)
+    time.sleep(2)
+    show("abilities")
+    if not wait("它能做什么", 15):
+        failures.append("ability list missing")
     nav("项目")
     tap("更多")
     tap("动画：快", exact=False)
