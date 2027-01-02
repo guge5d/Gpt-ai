@@ -76,7 +76,12 @@ class SourceSnapshot internal constructor(val file: SourceFile) {
             val width = Character.charCount(cp)
             offsets[index] = bytes
             if (width == 2) offsets[index + 1] = bytes
-            bytes += String(Character.toChars(cp)).toByteArray(StandardCharsets.UTF_8).size
+            bytes += when {
+                cp <= 0x7F -> 1
+                cp <= 0x7FF -> 2
+                cp <= 0xFFFF -> 3
+                else -> 4
+            }
             index += width
             offsets[index] = bytes
         }
