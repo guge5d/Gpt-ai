@@ -536,6 +536,7 @@ object HuaCompiler {
                 else CompileResult(JsIrBackend(ir).generate(), emptyList(), ir)
             }
         } catch (e: ParseFailure) { CompileResult(null, listOf(e.diagnostic)) }
+        catch (e: IllegalStateException) { CompileResult(null, listOf(Diagnostic("HUA-I001", "编译器内部 IR 错误：" + (e.message ?: "未知错误"), SourceSpan(0, 0, 1, 1)))) }
     }
 }
 fun main(args: Array<String>) {
