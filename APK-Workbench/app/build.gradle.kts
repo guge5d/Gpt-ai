@@ -47,7 +47,7 @@ dependencies {
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("org.smali:baksmali:2.5.2")
     implementation("org.smali:dexlib2:2.5.2")
-    implementation("org.json:json:20240303")
+    testImplementation("org.json:json:20240303") // Android ships org.json; bundling a second copy breaks under R8
     implementation("net.dongliu:apk-parser:2.6.10")
     implementation("com.android.tools.build:apksig:8.7.3")
     testImplementation("junit:junit:4.13.2")
