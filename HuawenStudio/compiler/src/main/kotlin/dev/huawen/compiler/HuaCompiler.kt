@@ -472,7 +472,7 @@ private class JsIrBackend(
         out.appendLine("const __huaAdd = (a, b) => (typeof a === 'string' && typeof b === 'string') ? a + b : __huaFinite(a + b);")
         out.appendLine("const __huaDiv = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return __huaFinite(a / b); };")
         out.appendLine("const __huaMod = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return __huaFinite(a % b); };")
-        out.appendLine("const __huaCompare = (a, b, op) => { let c; if (typeof a === 'string' && typeof b === 'string') { const x = Array.from(a, v => v.codePointAt(0)); const y = Array.from(b, v => v.codePointAt(0)); c = 0; for (let i = 0; i < Math.min(x.length, y.length); i++) { if (x[i] !== y[i]) { c = x[i] - y[i]; break; } } if (c === 0) c = x.length - y.length; } else { c = a < b ? -1 : a > b ? 1 : 0; } return op === 'lt' ? c < 0 : op === 'lte' ? c <= 0 : op === 'gt' ? c > 0 : c >= 0; };")
+        out.appendLine("const __huaCompare = (a, b, op) => { let c; if (typeof a === 'string' && typeof b === 'string') { let i = 0, j = 0; c = 0; while (i < a.length && j < b.length) { const x = a.codePointAt(i), y = b.codePointAt(j); if (x !== y) { c = x < y ? -1 : 1; break; } i += x > 0xFFFF ? 2 : 1; j += y > 0xFFFF ? 2 : 1; } if (c === 0) c = i < a.length ? 1 : j < b.length ? -1 : 0; } else { c = a < b ? -1 : a > b ? 1 : 0; } return op === 'lt' ? c < 0 : op === 'lte' ? c <= 0 : op === 'gt' ? c > 0 : c >= 0; };")
         if (module.declarations.isNotEmpty()) out.appendLine()
         module.declarations.forEach { emit(it, out, 0) }
         return out.build()
