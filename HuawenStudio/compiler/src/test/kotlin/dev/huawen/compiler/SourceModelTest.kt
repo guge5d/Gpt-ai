@@ -1,0 +1,50 @@
+package dev.huawen.compiler
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+
+class SourceModelTest {
+    @Test
+    fun mapsUtf16OffsetsToUtf8BytesAndCodePointColumns() {
+        val snapshot = SourceManager().register("src/main.hua", "A中😀\r\nB")
+
+        val afterSupplementaryCharacter = snapshot.positionAt(4)
+        assertEquals(8, afterSupplementaryCharacter.utf8ByteOffset)
+        assertEquals(1, afterSupplementaryCharacter.line)
+        assertEquals(4, afterSupplementaryCharacter.column)
+        assertEquals(5, afterSupplementaryCharacter.utf16Column)
+
+        val secondLine = snapshot.positionAt(6)
+        assertEquals(10, secondLine.utf8ByteOffset)
+        assertEquals(2, secondLine.line)
+        assertEquals(1, secondLine.column)
+    }
+
+    @Test
+    fun rangeRetainsFileIdentityAndBothOffsetUnits() {
+        val snapshot = SourceManager().register("src/main.hua", "变量 = 1")
+        val range = snapshot.range(0, 2)
+
+        assertEquals(snapshot.file.id, range.fileId)
+        assertEquals(0, range.start.utf8ByteOffset)
+        assertEquals(6, range.end.utf8ByteOffset)
+        assertEquals(3, range.end.column)
+    }
+
+    @Test
+    fun snapshotsRemainImmutableWhenAFileIsReRegistered() {
+        val manager = SourceManager()
+        val first = manager.register("src/main.hua", "显示(1)")
+        val second = manager.register("src\\main.hua", "显示(2)")
+
+        assertEquals(first.file.id, second.file.id)
+        assertEquals(1L, first.file.version)
+        assertEquals(2L, second.file.version)
+        assertEquals("显示(1)", first.text)
+        assertEquals("显示(2)", second.text)
+        assertNotEquals(first.file.contentHash, second.file.contentHash)
+        assertEquals("显示(2)", assertNotNull(manager.latest("src/main.hua")).text)
+    }
+}
