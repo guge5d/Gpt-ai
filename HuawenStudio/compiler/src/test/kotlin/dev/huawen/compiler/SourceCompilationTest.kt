@@ -20,6 +20,8 @@ class SourceCompilationTest {
         assertEquals(snapshot.file.id, missing.range.fileId)
         assertEquals(16, missing.range.start.utf8ByteOffset)
         assertEquals(10, missing.range.start.column)
+        assertEquals(snapshot.file.id, missing.diagnostic.span.fileId)
+        assertEquals(16, missing.diagnostic.span.startUtf8ByteOffset)
     }
 
     @Test
@@ -35,7 +37,21 @@ class SourceCompilationTest {
         assertTrue(compiled.irSourceRanges.isNotEmpty())
         assertTrue(compiled.astSourceRanges.isNotEmpty())
         assertTrue(compiled.result.ir!!.declarations.all { it.originNodeIds.isNotEmpty() })
+        assertTrue(compiled.result.ir!!.declarations.all { it.source.fileId == snapshot.file.id })
+        assertTrue(compiled.result.ir!!.declarations.all { it.source.startUtf8ByteOffset != null })
+        assertTrue(compiled.result.ir!!.declarations.all { it.originNodeIds.all { id -> id.startsWith("ast:${snapshot.file.id}:") } })
         assertEquals(1, compiled.symbolDeclarationRanges.size)
         assertTrue(compiled.irSourceRanges.values.all { it.fileId == snapshot.file.id })
     }
+    @Test
+    fun lexerDiagnosticsCarrySnapshotIdentityAndUtf8Offsets() {
+        val snapshot = SourceManager().register("src/tab.hua", "如果 真：\n\t显示(「不合法」)")
+        val compiled = HuaSourceCompiler.compile(snapshot)
+
+        val tab = compiled.diagnostics.single { it.diagnostic.code == "HUA-L001" }
+        assertEquals(snapshot.file.id, tab.diagnostic.span.fileId)
+        assertEquals(12, tab.diagnostic.span.startUtf8ByteOffset)
+        assertEquals(12, tab.range.start.utf8ByteOffset)
+    }
+
 }
