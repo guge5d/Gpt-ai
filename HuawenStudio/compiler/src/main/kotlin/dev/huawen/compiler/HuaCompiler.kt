@@ -23,7 +23,7 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
         val safeStart = start.coerceIn(0, source.length)
         val safeEnd = end.coerceIn(safeStart, source.length)
         val mapped = snapshot?.range(safeStart, safeEnd)
-        return sourceSpan(
+        return SourceSpan(
             safeStart, safeEnd, line, column,
             mapped?.fileId,
             mapped?.start?.utf8ByteOffset,
