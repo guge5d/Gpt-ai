@@ -98,6 +98,29 @@ class HuaCompilerTest {
         assertTrue(result.javascript!!.contains("\"A\\u0001B\\u2028C\\u2029D\""))
     }
 
+    @Test fun compilesThroughTypedIrAndPreservesSymbolIdentity() {
+        val result = HuaCompiler.compile("定义 年龄 为 数字 = 18\n显示(年龄)")
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        val ir = assertNotNull(result.ir)
+        assertEquals("hua-ir-1", ir.irVersion)
+        assertEquals(1, ir.symbols.size)
+        assertEquals("年龄", ir.symbols.single().nameOriginal)
+        assertEquals("年龄", ir.symbols.single().nameNormalized)
+        assertTrue(HuaIrValidator.validate(ir).valid)
+        assertTrue(result.javascript!!.contains("let 年龄 = 18;"))
+        assertTrue(result.javascript!!.contains("console.log(年龄)"))
+    }
+
+    @Test fun irValidatorRejectsDanglingSymbolReferences() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val dangling = HuaIrIdentifier("n1", span, HuaIrType.NUMBER, "missing-symbol")
+        val statement = HuaIrExpressionStatement("n2", span, HuaIrType.VOID, dangling)
+        val module = HuaIrModule("hua-ir-1", "test", null, listOf(statement), emptyList(), emptyList())
+        val validation = HuaIrValidator.validate(module)
+        assertFalse(validation.valid)
+        assertEquals("HUA-IR002", validation.diagnostics.first().code)
+    }
+
     @Test fun countsColumnsByUnicodeCodePoint() {
         val result = HuaCompiler.compile("显示(𐐀变量 + 缺失)")
         assertFalse(result.success)
