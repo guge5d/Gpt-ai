@@ -74,28 +74,44 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
     private val indents = mutableListOf(0)
 
     fun scan(): Pair<List<Token>, List<Diagnostic>> {
-        var offset = 0
-        val lineCount = source.count { it == '\n' } + 1
-        if (lineCount > HuaCompilerLimits.MAX_LINES) {
-            errors += Diagnostic(
-                "HUA-L004",
-                "源文件行数超过编译上限 ${HuaCompilerLimits.MAX_LINES}。",
-                sourceSpan(0, 0, 1, 1)
-            )
-            return out to errors
+        val lines = mutableListOf<Triple<Int, Int, Int>>()
+        var lineStart = 0
+        var cursor = 0
+        while (cursor < source.length) {
+            if (source[cursor] == '\r' || source[cursor] == '\n') {
+                val lineEnd = cursor
+                if (source[cursor] == '\r' && cursor + 1 < source.length && source[cursor + 1] == '\n') {
+                    cursor++
+                }
+                val nextStart = cursor + 1
+                lines += Triple(lineStart, lineEnd, nextStart)
+                if (lines.size + 1 > HuaCompilerLimits.MAX_LINES) {
+                    errors += Diagnostic(
+                        "HUA-L004",
+                        "源文件行数超过编译上限 ${HuaCompilerLimits.MAX_LINES}。",
+                        sourceSpan(lineStart, lineStart, lines.size + 1, 1)
+                    )
+                    return out to errors
+                }
+                lineStart = nextStart
+            }
+            cursor++
         }
-        val lines = source.split('\n')
-        for ((lineNo, raw) in lines.withIndex()) {
+        lines += Triple(lineStart, source.length, source.length)
+        for ((lineIndex, bounds) in lines.withIndex()) {
+            val lineNo = lineIndex + 1
+            val offset = bounds.first
+            val lineEnd = bounds.second
+            val nextStart = bounds.third
+            val line = source.substring(offset, lineEnd)
             if (out.size >= HuaCompilerLimits.MAX_TOKENS) {
-                errors += Diagnostic("HUA-L004", "词元数量超过编译上限 ${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset, offset, lineNo + 1, 1))
+                errors += Diagnostic("HUA-L004", "词元数量超过编译上限 ${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset, offset, lineNo, 1))
                 return out to errors
             }
-            val line = raw.removeSuffix("\r")
             var i = 0
             while (i < line.length && line[i] == ' ') i++
             if (i < line.length && line[i] == '\t') {
                 errors += Diagnostic("HUA-L001", "缩进不能使用 TAB，请使用四个空格。", sourceSpan(offset + i, offset + i + 1, lineNo + 1, i + 1))
-                offset += raw.length + 1
                 continue
             }
             if (line.substring(i).isBlank() || line.substring(i).startsWith("#")) {
@@ -207,10 +223,7 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                     }
                 }
             }
-            val lineEnd = offset + line.length
-            val lineEndingLength = (raw.length - line.length) + if (lineNo < lines.lastIndex) 1 else 0
-            out += Token(K.NL, "", sourceSpan(lineEnd, lineEnd + lineEndingLength, lineNo + 1, line.length + 1))
-            offset += raw.length + 1
+            out += Token(K.NL, "", sourceSpan(lineEnd, nextStart, lineNo, line.codePointCount(0, line.length) + 1))
         }
         while (indents.size > 1) {
             indents.removeAt(indents.lastIndex)
