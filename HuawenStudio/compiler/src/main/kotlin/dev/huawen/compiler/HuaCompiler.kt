@@ -161,7 +161,7 @@ private data class Unary(val op: String, val value: Expr, override val span: Sou
 private data class Binary(val left: Expr, val op: String, val right: Expr, override val span: SourceSpan) : Expr
 private data class Call(val callee: Expr, val args: List<Expr>, override val span: SourceSpan) : Expr
 
-private sealed interface Stmt { val span: SourceSpan; val nodeId: String get() = "ast:" + javaClass.simpleName + ":" + span.start + ":" + span.end }
+private sealed interface Stmt { val span: SourceSpan; val nodeId: String get() = "ast:" + (span.fileId ?: "unbound") + ":" + javaClass.simpleName + ":" + span.start + ":" + span.end }
 private data class Decl(val name: String, val normalizedName: String, val typeName: String?, val value: Expr, val constant: Boolean, override val span: SourceSpan) : Stmt
 private data class Conditional(val condition: Expr, val yes: List<Stmt>, val no: List<Stmt>, override val span: SourceSpan) : Stmt
 private data class Invoke(val call: Call, override val span: SourceSpan) : Stmt
@@ -443,7 +443,7 @@ private class Parser(private val tokens: List<Token>) {
             val args = mutableListOf<Expr>()
             if (!check(K.RP)) do { args += expression() } while (match(K.COMMA))
             val end = take(K.RP, "函数调用缺少右括号")
-            e = Call(e, args, SourceSpan(e.span.start, end.span.end, e.span.line, e.span.column))
+            e = Call(e, args, SourceSpan(e.span.start, end.span.end, e.span.line, e.span.column, e.span.fileId, e.span.startUtf8ByteOffset, end.span.endUtf8ByteOffset))
         }
         return e
     }
@@ -553,11 +553,11 @@ object HuaCompiler {
             else {
                 val ir = HuaIrLowering().lower(ast)
                 val validation = HuaIrValidator.validate(ir)
-                if (!validation.valid) CompileResult(null, validation.diagnostics.map { Diagnostic(it.code, it.message, SourceSpan(0, 0, 1, 1)) }, ir)
+                if (!validation.valid) CompileResult(null, validation.diagnostics.map { Diagnostic(it.code, it.message, SourceSpan(0, 0, 1, 1, snapshot?.file?.id, 0, 0)) }, ir)
                 else CompileResult(JsIrBackend(ir).generate(), emptyList(), ir)
             }
         } catch (e: ParseFailure) { CompileResult(null, listOf(e.diagnostic)) }
-        catch (e: IllegalStateException) { CompileResult(null, listOf(Diagnostic("HUA-I001", "编译器内部 IR 错误：" + (e.message ?: "未知错误"), SourceSpan(0, 0, 1, 1)))) }
+        catch (e: IllegalStateException) { CompileResult(null, listOf(Diagnostic("HUA-I001", "编译器内部 IR 错误：" + (e.message ?: "未知错误"), SourceSpan(0, 0, 1, 1, snapshot?.file?.id, 0, 0)))) }
     }
 }
 fun main(args: Array<String>) {
