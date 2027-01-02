@@ -323,3 +323,11 @@ CI、APK 构建与真机验证状态分别报告。
 - 两项洪泛测试必须断言结果诊断数量等于上限 10,000，而不是 10,001。
 - 达到预算时不得先累计 10,000 条普通诊断再追加第 10,001 条上限诊断。
 - 本项测试代码已更新，仍待 Gradle/JUnit 实际执行。
+
+
+## 追加：Lexer 结构 Token 预算边界（2027-01-02）
+
+- Token 总预算必须包含普通 Token、NL、INDENT、DEDENT 和 EOF，不得只限制普通词法单元。
+- 在普通 Token 恰好填满预算、但仍需追加行尾或 EOF 的输入上，必须返回 HUA-L004，不能让最终 Token 列表超过 200,000。
+- 新增一项回归测试：通过 39,999 条五 Token 声明行填充预算，再以含非法字符的末行触发 EOF 边界，断言出现 HUA-L004。
+- 当前五个 JUnit 测试文件静态计数为 **73 项**：HuaCompilerTest 37、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。测试尚未实际运行。
