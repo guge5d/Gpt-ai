@@ -7,7 +7,7 @@ import kotlin.system.exitProcess
 data class SourceSpan(val start: Int, val end: Int, val line: Int, val column: Int)
 data class Diagnostic(val code: String, val message: String, val span: SourceSpan)
 private enum class K { ID, NUMBER, STRING, OP, COLON, COMMA, LP, RP, NL, INDENT, DEDENT, EOF }
-private data class Token(val kind: K, val text: String, val span: SourceSpan)
+private data class Token(val kind: K, val text: String, val span: SourceSpan, val normalizedText: String = text)
 private class ParseFailure(val diagnostic: Diagnostic) : RuntimeException()
 
 private class Lexer(private val source: String) {
@@ -90,7 +90,7 @@ private class Lexer(private val source: String) {
                         if (number == null || !number.isFinite()) errors += Diagnostic("HUA-L002", "数字字面量无效或超出有限数值范围。", span())
                         out += Token(K.NUMBER, rawNumber, span())
                     }
-                    Character.isUnicodeIdentifierStart(line.codePointAt(i)) || line.codePointAt(i) == '_'.code -> {
+                    Character.isLetter(line.codePointAt(i)) || line.codePointAt(i) == '_'.code -> {
                         i += Character.charCount(line.codePointAt(i))
                         while (i < line.length) {
                             val codePoint = line.codePointAt(i)
@@ -99,7 +99,7 @@ private class Lexer(private val source: String) {
                         }
                         val rawIdentifier = line.substring(start, i)
                         val normalizedIdentifier = Normalizer.normalize(rawIdentifier, Normalizer.Form.NFC)
-                        out += Token(K.ID, normalizedIdentifier, span())
+                        out += Token(K.ID, rawIdentifier, span(), normalizedIdentifier)
                     }
                     ch == ':' || ch == '：' -> { i++; out += Token(K.COLON, ":", span()) }
                     ch == ',' -> { i++; out += Token(K.COMMA, ",", span()) }
@@ -136,13 +136,13 @@ private data class Num(val value: Double, override val span: SourceSpan) : Expr
 private data class Str(val value: String, override val span: SourceSpan) : Expr
 private data class Bool(val value: Boolean, override val span: SourceSpan) : Expr
 private data class Nil(override val span: SourceSpan) : Expr
-private data class Name(val value: String, override val span: SourceSpan) : Expr
+private data class Name(val value: String, val normalizedValue: String, override val span: SourceSpan) : Expr
 private data class Unary(val op: String, val value: Expr, override val span: SourceSpan) : Expr
 private data class Binary(val left: Expr, val op: String, val right: Expr, override val span: SourceSpan) : Expr
 private data class Call(val callee: Expr, val args: List<Expr>, override val span: SourceSpan) : Expr
 
 private sealed interface Stmt { val span: SourceSpan }
-private data class Decl(val name: String, val typeName: String?, val value: Expr, val constant: Boolean, override val span: SourceSpan) : Stmt
+private data class Decl(val name: String, val normalizedName: String, val typeName: String?, val value: Expr, val constant: Boolean, override val span: SourceSpan) : Stmt
 private data class Conditional(val condition: Expr, val yes: List<Stmt>, val no: List<Stmt>, override val span: SourceSpan) : Stmt
 private data class Invoke(val call: Call, override val span: SourceSpan) : Stmt
 
@@ -162,7 +162,7 @@ private class Parser(private val tokens: List<Token>) {
             takeOp("=", "变量声明需要 =")
             val value = expression()
             take(K.NL, "语句必须在行尾结束")
-            return Decl(name.text, type, value, constant, name.span)
+            return Decl(name.text, name.normalizedText, type, value, constant, name.span)
         }
         if (word("如果")) {
             val start = previous().span
@@ -244,7 +244,7 @@ private class Parser(private val tokens: List<Token>) {
         if (word("真")) return Bool(true, previous().span)
         if (word("假")) return Bool(false, previous().span)
         if (word("空")) return Nil(previous().span)
-        if (match(K.ID)) return Name(previous().text, previous().span)
+        if (match(K.ID)) return Name(previous().text, previous().normalizedText, previous().span)
         if (match(K.LP)) { val e = expression(); take(K.RP, "表达式缺少右括号"); return e }
         fail("HUA-P001", "需要表达式。", peek().span)
     }
@@ -271,11 +271,11 @@ private class Semantic {
     private fun visit(stmts: List<Stmt>) {
         for (s in stmts) when (s) {
             is Decl -> {
-                if (names.containsKey(s.name)) { errors += Diagnostic("HUA-S001", "名称“${s.name}”重复定义。", s.span); continue }
+                if (names.containsKey(s.normalizedName)) { errors += Diagnostic("HUA-S001", "名称“${s.name}”重复定义。", s.span); continue }
                 val actual = type(s.value)
                 val declared = s.typeName?.let { typeName(it, s.span) } ?: actual
                 if (declared != T.ANY && actual != T.ANY && declared != actual) errors += Diagnostic("HUA-S003", "变量声明类型与初始值不兼容。", s.span)
-                names[s.name] = declared
+                names[s.normalizedName] = declared
             }
             is Conditional -> {
                 val conditionType = type(s.condition)
@@ -299,7 +299,7 @@ private class Semantic {
     }
     private fun type(e: Expr): T = when (e) {
         is Num -> T.NUMBER; is Str -> T.TEXT; is Bool -> T.BOOLEAN; is Nil -> T.NULL
-        is Name -> names[e.value] ?: run { errors += Diagnostic("HUA-S002", "名称“${e.value}”未定义。", e.span); T.ANY }
+        is Name -> names[e.normalizedValue] ?: run { errors += Diagnostic("HUA-S002", "名称“${e.value}”未定义。", e.span); T.ANY }
         is Call -> {
             val n = (e.callee as? Name)?.value
             if (n != "显示") errors += Diagnostic("HUA-S002", "未知函数：${n ?: "表达式"}", e.span)
@@ -341,7 +341,7 @@ private class JsBackend {
     private fun emit(s: Stmt, out: StringBuilder, depth: Int) {
         val pad = "    ".repeat(depth)
         when (s) {
-            is Decl -> out.append(pad).append(if (s.constant) "const " else "let ").append(s.name).append(" = ").append(expr(s.value)).appendLine(";")
+            is Decl -> out.append(pad).append(if (s.constant) "const " else "let ").append(s.normalizedName).append(" = ").append(expr(s.value)).appendLine(";")
             is Invoke -> out.append(pad).append(expr(s.call)).appendLine(";")
             is Conditional -> {
                 out.append(pad).append("if (").append(expr(s.condition)).appendLine(") {")
@@ -355,7 +355,7 @@ private class JsBackend {
     private fun expr(e: Expr): String = when (e) {
         is Num -> e.value.toString().removeSuffix(".0")
         is Str -> quote(e.value)
-        is Bool -> e.value.toString(); is Nil -> "null"; is Name -> e.value
+        is Bool -> e.value.toString(); is Nil -> "null"; is Name -> e.normalizedValue
         is Unary -> if (e.op == "非") "(!${expr(e.value)})" else "(${e.op}${expr(e.value)})"
         is Call -> {
             val name = (e.callee as? Name)?.value
