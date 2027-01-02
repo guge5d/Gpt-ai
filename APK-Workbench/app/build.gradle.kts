@@ -10,8 +10,17 @@ android {
         applicationId = "dev.apkworkbench"
         minSdk = 28
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.8.0-unified"
+        versionCode = 8
+        versionName = "0.9.0-unified"
+    }
+    // The distributed APK is the "debug" variant (signed with the debug key), but it is built
+    // without the debuggable flag and with R8: debuggable Compose apps are very slow.
+    buildTypes {
+        getByName("debug") {
+            isDebuggable = false
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
     }
     buildFeatures { compose = true }
     packaging { resources { excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") } }
@@ -42,5 +51,4 @@ dependencies {
     implementation("net.dongliu:apk-parser:2.6.10")
     implementation("com.android.tools.build:apksig:8.7.3")
     testImplementation("junit:junit:4.13.2")
-    debugImplementation("androidx.compose.ui:ui-tooling")
 }

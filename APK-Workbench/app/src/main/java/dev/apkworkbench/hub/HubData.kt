@@ -11,6 +11,8 @@ import java.util.zip.ZipFile
 
 /** Bridges the pure core to Android storage and to the data the three tools already keep. */
 internal class HubData(private val context: Context) {
+    private companion object { val writeLock = Any() }
+
     val store = ProjectStore(File(context.filesDir, "hub/projects"))
     private val analyzer by lazy {
         fun asset(n: String) = context.assets.open("knowledge/$n").bufferedReader().use { it.readText() }
@@ -50,15 +52,37 @@ internal class HubData(private val context: Context) {
         if (isBundle(file)) store.import(file).also { republish(it) } else ingest(file, name, work, progress)
     }
 
-    /** Base + split APKs picked together become one project. */
-    fun importMany(uris: List<Uri>, progress: (String) -> Unit): String {
-        if (uris.size == 1) return import(uris[0], progress)
+    data class Batch(val ids: List<String>, val errors: List<String>)
+
+    /** Splits of one app become one project; unrelated files picked together each get their own. */
+    fun importMany(uris: List<Uri>, progress: (String) -> Unit): Batch {
+        if (uris.size == 1) return Batch(listOf(import(uris[0], progress)), emptyList())
         return withWork { work ->
+            progress("读取 ${uris.size} 个文件…")
             val files = uris.mapIndexed { i, uri -> displayName(uri) to copyIn(uri, File(work, "in-$i")) }
-            val packed = File(work, "input")
-            progress("合并 ${files.size} 个文件…")
-            Importer.pack(files, packed)
-            ingest(packed, "${files.first().first} 等 ${files.size} 个文件.apks", work, progress)
+            val groups = Importer.groupSplits(files)
+            val ids = ArrayList<String>()
+            val errors = ArrayList<String>()
+            groups.forEachIndexed { i, group ->
+                val label = group.first().first
+                val step = { s: String -> progress(if (groups.size > 1) "第 ${i + 1}/${groups.size} 个 · $s" else s) }
+                try {
+                    val sub = File(work, "g$i").apply { mkdirs() }
+                    ids += if (group.size == 1) {
+                        val file = group.first().second
+                        if (isBundle(file)) store.import(file).also { republish(it) } else ingest(file, label, sub, step)
+                    } else {
+                        val packed = File(sub, "input")
+                        step("合并 ${group.size} 个分包…")
+                        Importer.pack(group, packed)
+                        ingest(packed, "$label 等 ${group.size} 个分包.apks", sub, step)
+                    }
+                } catch (e: Exception) {
+                    errors += "$label：${e.message}"
+                }
+            }
+            if (ids.isEmpty()) throw ImportException(errors.joinToString("；"))
+            Batch(ids, errors)
         }
     }
 
@@ -108,7 +132,8 @@ internal class HubData(private val context: Context) {
     private fun republish(id: String) = publishSnapshot(store.load(id), store.evidence(id), store.notes(id))
 
     fun addEvidence(id: String, items: List<Evidence>): Int {
-        val added = store.addEvidence(id, items)
+        // Jobs run side by side now; evidence files are read-modify-write.
+        val added = synchronized(writeLock) { store.addEvidence(id, items) }
         if (added > 0) republish(id)
         return added
     }

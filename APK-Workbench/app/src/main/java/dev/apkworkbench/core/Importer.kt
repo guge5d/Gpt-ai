@@ -111,6 +111,24 @@ object Importer {
         }
     }
 
+    /**
+     * Files picked together: split APKs of one app build belong to one project, everything
+     * else (different apps, other containers) is analysed separately.
+     */
+    fun groupSplits(files: List<Pair<String, File>>): List<List<Pair<String, File>>> {
+        var other = 0
+        return files.groupBy { (_, file) ->
+            runCatching {
+                ZipFile(file).use { zip ->
+                    val manifest = zip.getEntry("AndroidManifest.xml")!!
+                    require(manifest.size <= 8L * 1024 * 1024)
+                    val attrs = BinaryXml.parse(zip.getInputStream(manifest).use { it.readBytes() }).attrs
+                    "${attrs.getValue("package")}\u0000${attrs["versionCode"]}"
+                }
+            }.getOrElse { "file-${other++}" }
+        }.values.toList()
+    }
+
     /** Packs several files (base + split APKs picked together) into one deterministic container. */
     fun pack(files: List<Pair<String, File>>, out: File) {
         require(files.size in 1..MAX_PARTS) { "一次最多选择 $MAX_PARTS 个文件" }

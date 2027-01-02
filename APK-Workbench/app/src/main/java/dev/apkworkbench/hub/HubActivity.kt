@@ -37,6 +37,8 @@ import dev.webforge.studio.WebForgeController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal data class Loaded(
@@ -57,7 +59,6 @@ class HubActivity : ComponentActivity() {
 
     internal var projects by mutableStateOf<List<ProjectInfo>>(emptyList())
     internal var current by mutableStateOf<Loaded?>(null)
-    internal var busy by mutableStateOf<String?>(null)
     internal var message by mutableStateOf("")
     internal var preview by mutableStateOf<Reports.Format?>(null)
     private var section by mutableStateOf(Section.PROJECT)
@@ -104,17 +105,29 @@ class HubActivity : ComponentActivity() {
         importFiles(uris.filter { it.scheme == "content" })
     }
 
-    /** Runs one background job at a time and reports failures instead of crashing. */
-    internal fun <T> job(label: String, work: () -> T, done: (T) -> Unit) {
-        if (busy != null) { message = "请等待当前任务完成"; return }
-        busy = label
+    private class Job(label: String) { var label by mutableStateOf(label) }
+    private val jobs = mutableStateListOf<Job>()
+    /** Imports are memory-hungry and queue up behind each other; everything else runs alongside them. */
+    private val heavyLane = Mutex()
+    private var heavyJob: Job? = null
+
+    internal val busy: String? get() = if (jobs.isEmpty()) null else jobs.joinToString("\n") { it.label }
+
+    /** Runs a background job and reports failures instead of crashing. */
+    internal fun <T> job(label: String, work: () -> T, done: (T) -> Unit) = launchJob(label, false, work, done)
+
+    private fun <T> launchJob(label: String, heavy: Boolean, work: () -> T, done: (T) -> Unit) {
+        if (!heavy && jobs.any { it.label == label }) { message = "$label 正在进行中"; return }
+        val job = Job(if (heavy && heavyLane.isLocked) "$label（排队中）" else label)
+        jobs.add(job)
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
+            suspend fun run() = withContext(Dispatchers.IO) {
                 try { Result.success(work()) }
                 catch (e: Exception) { Result.failure(e) }
                 catch (e: OutOfMemoryError) { Result.failure(Exception("内存不足，文件过大")) }
             }
-            busy = null
+            val result = if (heavy) heavyLane.withLock { heavyJob = job; job.label = label; run() } else run()
+            jobs.remove(job)
             result.onSuccess(done).onFailure { message = "$label 失败：${it.message ?: it.javaClass.simpleName}" }
         }
     }
@@ -135,7 +148,7 @@ class HubActivity : ComponentActivity() {
         load(id) to note
     }) { (loaded, note) -> current = loaded; preview = null; message = note; if (!stay) section = Section.PROJECT }
 
-    private fun progress(step: String) = runOnUiThread { if (busy != null) busy = step }
+    private fun progress(step: String) = runOnUiThread { heavyJob?.label = step }
 
     private fun imported(loaded: Loaded, stay: Boolean = false) {
         current = loaded; preview = null
@@ -144,7 +157,15 @@ class HubActivity : ComponentActivity() {
     }
 
     private fun importFiles(uris: List<Uri>, stay: Boolean = false) {
-        if (uris.isNotEmpty()) job("导入", { load(data.importMany(uris, ::progress)) }) { imported(it, stay) }
+        if (uris.isEmpty()) return
+        launchJob("导入", true, {
+            val batch = data.importMany(uris, ::progress)
+            load(batch.ids.last()) to batch
+        }) { (loaded, batch) ->
+            imported(loaded, stay)
+            if (batch.ids.size > 1) message = "已导入 ${batch.ids.size} 个项目"
+            if (batch.errors.isNotEmpty()) message = "部分文件失败：${batch.errors.joinToString("；")}"
+        }
     }
 
     /** One tap: pull what every tool recorded, including what the browser has seen but not archived. */
@@ -162,9 +183,8 @@ class HubActivity : ComponentActivity() {
     /** Runtime data recorded elsewhere flows back without being asked for. */
     private suspend fun syncQuietly() {
         val id = current?.id ?: return
-        if (busy != null) return
         val loaded = withContext(Dispatchers.IO) { runCatching { data.sync(id); load(id) }.getOrNull() } ?: return
-        if (current?.id == id && loaded.evidence.size != current?.evidence?.size) current = loaded
+        if (current?.id == id && loaded.evidence.size > (current?.evidence?.size ?: 0)) current = loaded
     }
 
     internal fun openInWeb(host: String) {
@@ -208,7 +228,7 @@ class HubActivity : ComponentActivity() {
                     actions = {
                         TextButton(onClick = { dataSheet = true }, enabled = loaded != null) { Text("数据") }
                         Box {
-                            TextButton(onClick = { menu = true }, enabled = busy == null) { Text("导入") }
+                            TextButton(onClick = { menu = true }) { Text("导入") }
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem(text = { Text("选择文件（可多选分包）") }, onClick = { menu = false; picker.launch(arrayOf("*/*")) })
                                 DropdownMenuItem(text = { Text("从已安装的应用") }, onClick = {
@@ -249,7 +269,7 @@ class HubActivity : ComponentActivity() {
                     Kept(section == Section.PROJECT) { ProjectArea(onImport = { picker.launch(arrayOf("*/*")) }) }
                     Kept(section == Section.TRACE) {
                         val report = remember(loaded?.id) { loaded?.let { Reports.liveTrace(it.analysis) } }
-                        LiveTraceApp(loaded?.analysis?.packageName, report)
+                        LiveTraceApp(loaded?.analysis?.packageName, report, section == Section.TRACE)
                     }
                     Kept(section == Section.WEB) { web.Content(section == Section.WEB) }
                     Kept(section == Section.TOOLS) { toolbox.WorkbenchScreen(loaded?.id) }
@@ -328,7 +348,7 @@ class HubActivity : ComponentActivity() {
                         items(apps.filter { it.label.contains(query, true) || it.packageName.contains(query, true) }, key = { it.packageName }) { app ->
                             Column(Modifier.fillMaxWidth().clickable {
                                 installed = null
-                                job("导入 ${app.label}", { load(data.importInstalled(app, ::progress)) }) { imported(it, section != Section.PROJECT) }
+                                launchJob("导入 ${app.label}", true, { load(data.importInstalled(app, ::progress)) }) { imported(it, section != Section.PROJECT) }
                             }.padding(vertical = 8.dp)) {
                                 Text(app.label)
                                 Text(app.packageName, style = MaterialTheme.typography.bodySmall)

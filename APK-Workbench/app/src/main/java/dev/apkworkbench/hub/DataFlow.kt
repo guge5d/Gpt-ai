@@ -91,7 +91,7 @@ internal fun DataSheet(host: HubActivity, p: Loaded, close: () -> Unit) {
             item {
                 Text("当前项目的数据", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { host.collect() }, enabled = host.busy == null) { Text("拉取各工具最新数据") }
+                    Button(onClick = { host.collect() }) { Text("拉取各工具最新数据") }
                     CopyReportButton(host, p)
                 }
                 if (host.message.isNotEmpty()) Text(host.message, style = MaterialTheme.typography.bodySmall)
@@ -116,10 +116,10 @@ internal fun ContextBar(host: HubActivity, section: Int, onImport: () -> Unit, o
             if (p == null) {
                 Text("缺少目标数据", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 host.projects.firstOrNull()?.let { latest ->
-                    TextButton(onClick = { host.open(latest.id, stay = true) }, enabled = host.busy == null) { Text("用最近项目") }
+                    TextButton(onClick = { host.open(latest.id, stay = true) }) { Text("用最近项目") }
                 }
-                TextButton(onClick = onImport, enabled = host.busy == null) { Text("选文件") }
-                TextButton(onClick = onInstalled, enabled = host.busy == null) { Text("已安装") }
+                TextButton(onClick = onImport) { Text("选文件") }
+                TextButton(onClick = onInstalled) { Text("已安装") }
             } else {
                 Text("引用：${p.analysis.packageName.ifEmpty { p.analysis.name }} · 证据 ${p.evidence.size}",
                     Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
@@ -131,7 +131,7 @@ internal fun ContextBar(host: HubActivity, section: Int, onImport: () -> Unit, o
                         }
                     }
                 }
-                TextButton(onClick = { host.collect() }, enabled = host.busy == null) { Text("收进项目") }
+                TextButton(onClick = { host.collect() }) { Text("收进项目") }
             }
         }
     }

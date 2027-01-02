@@ -88,6 +88,8 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
     @Composable fun Content(visible: Boolean) {
         LaunchedEffect(visible) {
             browser.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+            // A hidden page should not keep animating and using the CPU (unless it is being archived).
+            if (visible) browser.onResume() else if (!archiveTaskRunning) browser.onPause()
             if (visible && !firstLoadDone) { firstLoadDone = true; browser.loadUrl(pageUrl) }
         }
         WebForgeApp()

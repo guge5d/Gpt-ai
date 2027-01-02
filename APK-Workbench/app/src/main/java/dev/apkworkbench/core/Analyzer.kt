@@ -71,9 +71,35 @@ class Analyzer(private val knowledge: Knowledge) {
         var shortNames = 0
         val deepLinks = LinkedHashSet<String>()
         val sdk = LinkedHashMap<String, LinkedHashSet<String>>()
+
+        /** Folds a worker's result in; merging in submission order keeps output deterministic. */
+        fun add(o: Collect) {
+            o.urls.forEach { (h, set) ->
+                if (urls.size < MAX_HOSTS || h in urls) urls.getOrPut(h) { LinkedHashSet() }.let { t -> set.forEach { if (t.size < 20) t.add(it) } }
+            }
+            o.sources.forEach { (k, v) -> sources.getOrPut(k) { LinkedHashSet() }.addAll(v) }
+            o.calls.forEach { (k, v) -> calls.getOrPut(k) { LinkedHashSet() }.addAll(v) }
+            o.callCount.forEach { (k, v) -> callCount.merge(k, v, Int::plus) }
+            o.secrets.forEach { (k, v) -> secrets.getOrPut(k) { LinkedHashSet() }.addAll(v) }
+            o.ips.forEach { (k, v) -> ips.getOrPut(k) { LinkedHashSet() }.addAll(v) }
+            o.packages.forEach { (k, v) -> packages.merge(k, v, Int::plus) }
+            shortNames += o.shortNames
+            o.sdk.forEach { (k, v) -> sdk.getOrPut(k) { LinkedHashSet() }.addAll(v) }
+        }
     }
 
+    private class Scanned(val found: Collect, val classes: Int, val dex: Boolean, val warnings: List<String>)
+
     fun analyze(result: ImportResult, source: File, displayName: String, progress: (String) -> Unit = {}): Analysis {
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+        try {
+            return analyze(pool, result, source, displayName, progress)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    private fun analyze(pool: java.util.concurrent.ExecutorService, result: ImportResult, source: File, displayName: String, progress: (String) -> Unit): Analysis {
         val c = Collect()
         val warnings = ArrayList(result.warnings)
         val entries = LinkedHashSet<String>()
@@ -116,6 +142,7 @@ class Analyzer(private val knowledge: Knowledge) {
                         deepLinks(root, c)
                     }
                 }
+                val tasks = ArrayList<Pair<String, java.util.concurrent.Callable<Scanned>>>()
                 for (e in zip.entries()) {
                     if (e.isDirectory) continue
                     val name = e.name
@@ -131,17 +158,40 @@ class Analyzer(private val knowledge: Knowledge) {
                     val isDex = low.endsWith(".dex") && (name.matches(Regex("classes\\d*\\.dex")) || (isAab && "/dex/" in name))
                     if (isDex) {
                         if (e.size > MAX_DEX) { warnings.add("$name 超过 DEX 大小上限，已跳过"); continue }
-                        progress("解析 ${part.label} $name")
-                        runCatching { classCount += scanDex(read(zip, e, MAX_DEX), name, c, warnings); dexCount++ }
-                            .onFailure { warnings.add("$name 解析失败：${it.message}") }
+                        tasks.add("${part.label} $name" to java.util.concurrent.Callable {
+                            val found = Collect()
+                            val notes = ArrayList<String>()
+                            var classes = 0
+                            var ok = false
+                            try { classes = scanDex(read(zip, e, MAX_DEX), name, found, notes); ok = true }
+                            catch (x: Exception) { notes.add("$name 解析失败：${x.message}") }
+                            Scanned(found, classes, ok, notes)
+                        })
                     } else if (TEXT.any { low.endsWith(it) } || low.endsWith(".so") || low.endsWith("resources.arsc") || low.endsWith(".class")) {
                         if (e.size > MAX_SCAN_ENTRY || scannedBytes > MAX_SCAN_TOTAL) { warnings.add("$name 过大，未做网址扫描"); continue }
-                        runCatching {
-                            val bytes = read(zip, e, MAX_SCAN_ENTRY)
-                            scannedBytes += bytes.size
-                            scanText(String(bytes, Charsets.ISO_8859_1), name, c)
-                        }
+                        scannedBytes += maxOf(e.size, 0L)
+                        tasks.add(name to java.util.concurrent.Callable {
+                            val found = Collect()
+                            runCatching { scanText(String(read(zip, e, MAX_SCAN_ENTRY), Charsets.ISO_8859_1), name, found) }
+                            Scanned(found, 0, false, emptyList())
+                        })
                     }
+                }
+                val running = tasks.map { (label, task) -> Triple(label, task, pool.submit(task)) }
+                running.forEachIndexed { i, (label, task, future) ->
+                    if (i % 16 == 0 || label.endsWith(".dex")) progress("解析中 ${i + 1}/${running.size}（$threads 线程）")
+                    val scanned = try {
+                        future.get()
+                    } catch (x: java.util.concurrent.ExecutionException) {
+                        // Too many large files at once: wait for the others, then redo this one alone.
+                        if (x.cause !is OutOfMemoryError) throw x.cause ?: x
+                        running.drop(i + 1).forEach { it.third.get() }
+                        task.call()
+                    }
+                    c.add(scanned.found)
+                    classCount += scanned.classes
+                    if (scanned.dex) dexCount++
+                    warnings.addAll(scanned.warnings)
                 }
                 if (!isAab) signers.addAll(runCatching { signers(part.file, zip) }.getOrElse { warnings.add("签名信息读取失败：${it.message}"); emptyList() })
             }
@@ -381,6 +431,8 @@ class Analyzer(private val knowledge: Knowledge) {
         }
         return out
     }
+
+    private val threads = Workers.count()
 
     private companion object {
         const val MAX_XML = 8L * 1024 * 1024

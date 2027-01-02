@@ -92,6 +92,68 @@ def tab(name):
     failures.append(f"tab not found: {name}")
     return False
 
+def scroll_to(text, swipes=14):
+    for _ in range(swipes):
+        hit = find(text)
+        if hit and hit[1] < 2150:
+            return hit
+        adb("shell", "input", "swipe", "540", "1800", "540", "900", "250")
+        time.sleep(0.8)
+    return None
+
+def use_other_tools():
+    """The tools must actually do their job, not just open."""
+    adb("shell", "appops", "set", PKG, "GET_USAGE_STATS", "allow")
+    nav("取证")
+    hit = scroll_to("开始采集")
+    if not hit:
+        failures.append("capture button unreachable")
+    else:
+        adb("shell", "input", "tap", str(hit[0]), str(hit[1]))
+        time.sleep(4)
+        check("start capture")
+        for _ in range(2):
+            adb("shell", "am", "start", "-a", "android.settings.SETTINGS")
+            time.sleep(4)
+            adb("shell", "am", "start", "-n", f"{PKG}/dev.apkworkbench.hub.HubActivity")
+            time.sleep(5)
+        check("capturing")
+        show("capture running")
+        tap("收进项目")
+        time.sleep(4)
+        show("capture collected")
+        if find("证据 0", False):
+            failures.append("capture recorded no events")
+        stop = scroll_to("停止采集")
+        if stop:
+            adb("shell", "input", "tap", str(stop[0]), str(stop[1]))
+            time.sleep(2)
+        else:
+            failures.append("stop capture unreachable")
+        check("stop capture")
+
+    nav("工具")
+    hit = scroll_to("执行本地操作")
+    if not hit:
+        failures.append("toolbox operations unreachable by scrolling")
+    else:
+        adb("shell", "input", "tap", str(hit[0]), str(hit[1]))
+        time.sleep(8)
+        check("toolbox operation")
+        # A result file opens the system save dialog.
+        if find("SAVE") or find("Save"):
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            time.sleep(2)
+        adb("shell", "input", "swipe", "540", "1800", "540", "900", "250")
+        time.sleep(1)
+        show("toolbox result")
+        if find("操作失败", False):
+            failures.append("toolbox operation failed")
+    if not scroll_to("翻译"):
+        failures.append("dictionary unreachable by scrolling")
+    show("toolbox bottom")
+    nav("项目")
+
 def finish():
     print("FAILURES:", failures if failures else "none")
     sys.exit(1 if failures else 0)
@@ -145,10 +207,13 @@ def main():
     tap("导入")
     tap("从已安装的应用")
     tap("APK Workbench", seconds=30)
+    started = time.time()
     if not wait("已保存到项目", 240):
         failures.append("import did not finish")
+    print(f"--- import took about {time.time() - started:.0f}s on {adb('shell', 'nproc').strip()} cores", flush=True)
     check("import")
     show("overview")
+    use_other_tools()
 
     tap("复制全部报告")
     hit = wait("Markdown", 20, True)

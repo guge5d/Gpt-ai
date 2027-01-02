@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <application android:theme="@style/Shell" android:label="APK Workbench" android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false">
+    <application android:largeHeap="true" android:theme="@style/Shell" android:label="APK Workbench" android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false">
         <activity android:name=".hub.HubActivity" android:exported="true" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize">

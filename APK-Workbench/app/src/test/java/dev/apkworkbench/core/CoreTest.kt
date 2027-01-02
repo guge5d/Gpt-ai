@@ -70,4 +70,10 @@ class CoreTest {
         assertEquals(text, parts.joinToString(""))
         assertTrue(parts.all { it.length in 1..16 && !it.last().isHighSurrogate() })
     }
+
+    @Test fun unrelatedFilesAreNotMergedAsSplits() {
+        val dir = temp()
+        val files = listOf("a.apks", "b.zip").map { n -> n to File(dir, n).apply { writeText("not a manifest") } }
+        assertEquals(2, Importer.groupSplits(files).size)
+    }
 }

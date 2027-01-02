@@ -1,6 +1,8 @@
 package dev.apkworkbench
 
 import android.content.ContextWrapper
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -354,8 +356,12 @@ class ToolboxController(
                 Tab(selected = selectedPage == "report_mcp", onClick = { selectedPage = "report_mcp" }, text = { Text("AI 工具 / MCP") })
             }
         }) { padding ->
+            // The AI page scrolls itself; the analysis page is a long stack of cards and must scroll here.
+            val analysisScroll = rememberScrollState()
             Column(
-                Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                Modifier.fillMaxSize().padding(padding)
+                    .then(if (selectedPage == "analysis") Modifier.verticalScroll(analysisScroll) else Modifier)
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (selectedPage == "report_mcp") {
@@ -962,7 +968,7 @@ class ToolboxController(
                     }
                 }
                 LazyColumn(
-                    Modifier.fillMaxWidth().weight(1f),
+                    Modifier.fillMaxWidth().height(320.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (endpoints.isNotEmpty()) {

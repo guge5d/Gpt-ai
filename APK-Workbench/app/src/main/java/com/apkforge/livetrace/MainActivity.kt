@@ -95,7 +95,7 @@ private data class LogcatImportResult(
     val correlation: StaticReportAnalyzer.Correlation?
 )
 
-@Composable fun LiveTraceApp(hubPackage: String? = null, hubReport: String? = null) {
+@Composable fun LiveTraceApp(hubPackage: String? = null, hubReport: String? = null, visible: Boolean = true) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val monitor = remember { UsageAccessMonitor(context) }
@@ -136,13 +136,21 @@ private data class LogcatImportResult(
     val selectedEvent = remember(selectedEventId, events) { events.firstOrNull { it.id == selectedEventId } }
     val excludedReviewCount = remember(events, annotations) { EvidenceReviewFilter.excludedCount(events, annotations) }
     val analysisEvents = remember(events, annotations) { EvidenceReviewFilter.analysisEvents(events, annotations) }
-    val activeCorrelation = remember(correlation, analysisEvents) {
-        correlation?.let { StaticReportAnalyzer.correlate(it.report, analysisEvents) }
+    // Derived analyses walk up to 2000 events, so they run off the UI thread.
+    val activeCorrelation by produceState<StaticReportAnalyzer.Correlation?>(null, correlation, analysisEvents) {
+        value = withContext(Dispatchers.Default) { correlation?.let { StaticReportAnalyzer.correlate(it.report, analysisEvents) } }
     }
-    val processTimeline = remember(analysisEvents) { ProcessTimelineAnalyzer.analyze(analysisEvents) }
-    val processIdentity = remember(analysisEvents) { ProcessIdentityAnalyzer.analyze(analysisEvents) }
-    val evidenceAssessment = remember(activeCorrelation, analysisEvents, processIdentity, processTimeline) {
-        EvidenceAssessmentAnalyzer.assess(activeCorrelation, analysisEvents, processIdentity, processTimeline)
+    val processTimeline by produceState(remember { ProcessTimelineAnalyzer.analyze(emptyList()) }, analysisEvents) {
+        value = withContext(Dispatchers.Default) { ProcessTimelineAnalyzer.analyze(analysisEvents) }
+    }
+    val processIdentity by produceState(remember { ProcessIdentityAnalyzer.analyze(emptyList()) }, analysisEvents) {
+        value = withContext(Dispatchers.Default) { ProcessIdentityAnalyzer.analyze(analysisEvents) }
+    }
+    val evidenceAssessment by produceState(
+        remember { EvidenceAssessmentAnalyzer.assess(null, emptyList(), ProcessIdentityAnalyzer.analyze(emptyList()), ProcessTimelineAnalyzer.analyze(emptyList())) },
+        activeCorrelation, analysisEvents, processIdentity, processTimeline
+    ) {
+        value = withContext(Dispatchers.Default) { EvidenceAssessmentAnalyzer.assess(activeCorrelation, analysisEvents, processIdentity, processTimeline) }
     }
     val reverseTrace = remember(traceQuery, activeCorrelation, analysisEvents) { ReverseEvidenceTrace.trace(analysisEvents, traceQuery, activeCorrelation) }
     val parsedProjectTargets by produceState(
@@ -417,11 +425,13 @@ private data class LogcatImportResult(
         }
     }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted || Build.VERSION.SDK_INT < 33) startCapture(context)
+        // Capture works without the notification; a refusal only hides the status notice.
+        startCapture(context)
     }
 
-    LaunchedEffect(activeProjectId, store, annotationStore) {
-        events = store.readAll()
+    LaunchedEffect(activeProjectId, store, annotationStore, visible) {
+        if (!visible) return@LaunchedEffect
+        events = withContext(Dispatchers.IO) { store.readAll() }
         annotations = annotationStore.readAll().associateBy { it.eventId }
         projectTargets = projectRepository.listTargets(activeProjectId)
         projectSessions = projectRepository.listSessions(activeProjectId)
@@ -442,13 +452,14 @@ private data class LogcatImportResult(
             originalStaticReport = null; importedPackage = null; correlation = null
             importedReport = "当前项目尚未导入 APKForge 静态报告"
         }
+        // Polls only while this section is on screen, and reads files off the UI thread.
         while (true) {
             access = monitor.hasAccess()
             running = CaptureServiceState.isRunning(context)
-            events = store.readAll()
-            annotations = annotationStore.readAll().associateBy { it.eventId }
-            projectSessions = projectRepository.listSessions(activeProjectId)
-            projects = projectRepository.listProjects()
+            events = withContext(Dispatchers.IO) { store.readAll() }
+            annotations = withContext(Dispatchers.IO) { annotationStore.readAll().associateBy { it.eventId } }
+            projectSessions = withContext(Dispatchers.IO) { projectRepository.listSessions(activeProjectId) }
+            projects = withContext(Dispatchers.IO) { projectRepository.listProjects() }
             delay(1500)
         }
     }
@@ -485,10 +496,19 @@ private data class LogcatImportResult(
                 MetricCard("采集状态", if (running) "运行中" else "已停止", Modifier.weight(1f))
             }
             Spacer(Modifier.height(14.dp))
-            Box(Modifier.weight(1f)) {
+            val targetMissing = remember(selectedPackage, visible) {
+                selectedPackage != "*" && runCatching { context.packageManager.getApplicationInfo(selectedPackage, 0) }.isFailure
+            }
+            if (targetMissing) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("目标应用没有装在本机，采集不到它的事件。请先安装它，或监控全部应用。", Modifier.weight(1f), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                TextButton(onClick = { selectedPackage = "*"; selectedLabel = "全部可见应用"; persistTarget(prefs, "*", "全部可见应用") }) { Text("监控全部") }
+            }
+            // Event and record lists scroll themselves; the other tabs are plain columns.
+            val pageScroll = key(tab) { rememberScrollState() }
+            Box(Modifier.weight(1f).then(if (tab == 0 || tab == 2 || tab == 4) Modifier.verticalScroll(pageScroll) else Modifier)) {
             when (tab) {
                 0 -> OverviewScreen(selectedLabel, selectedPackage, running, access,
-                    onChooseTarget = { apps = appRepo.listVisibleApps(); showTargets = true },
+                    onChooseTarget = { showTargets = true; coroutineScope.launch { apps = withContext(Dispatchers.IO) { appRepo.listVisibleApps() } } },
                     onStart = { if (!access) monitor.openSettings() else if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else startCapture(context) },
                     onStop = { stopCapture(context) }, onExport = { exportLauncher.launch("livetrace-events.jsonl") })
                 1 -> EventsScreen(events, annotations, query, { query = it }, onSelectEvent = { selectedEventId = it })
