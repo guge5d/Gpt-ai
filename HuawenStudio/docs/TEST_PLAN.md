@@ -170,7 +170,7 @@ CI、APK 构建与真机验证状态分别报告。
 - IR nodeId 在单个模块内唯一。
 - IR 验证器必须拒绝悬空 symbolId。
 - JavaScript 后端必须消费 IR，而不是 AST。
-- 当前 IR 只覆盖变量/常量、基础表达式、调用和 if/else；完整 IR 规范、多文件 Source Manager 生命周期和 Source Map 仍待实现。
+- 当前 IR 只覆盖变量/常量、基础表达式、调用和 if/else；多文件 Source Manager 生命周期和多文件 Source Map 仍待实现。单源文件 Source Map v3 已在 compiler 0.3.0 接入。
 - 新增 IR 测试代码已提交；Gradle/JUnit 尚未执行。
 
 ## 追加：Source Manager 基础模型
@@ -203,3 +203,14 @@ CI、APK 构建与真机验证状态分别报告。
 - CLI 必须同时写出 JavaScript 和同目录 .js.map，且 JavaScript 末尾 sourceMappingURL 与 map 文件名一致。
 - 测试覆盖 VLQ 增量编码、空映射/多行、中文与补充平面字符列、确定性输出、无 SourceSnapshot 时不伪造映射。
 - 新增 SourceMapTest 8 项；全部 34 项测试代码尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
+
+
+## 追加：compiler 0.3.1 稳定性回归
+
+- 声明位置拒绝 LANGUAGE_SPEC.md 定义的保留字和字面量名；布尔/空值字面量仍可正常出现在表达式中。
+- CLI 严格拒绝非法 UTF-8 输入并返回明确 HUA-L004，不允许解码器静默替换字节。
+- CLI 拒绝 JavaScript 输出或 .js.map 输出与源文件规范化后相同的路径；覆盖检查包括已存在的符号链接/硬链接目标。
+- Source Map sources 使用 map 文件目录到源文件的相对路径；跨目录输出必须有回归测试。
+- SourceSpan 范围拒绝负数、超出文件长度、start 大于 end、拆分 UTF-16 代理对的偏移。
+- UTF-8 偏移映射覆盖 1/2/3/4 字节码点，并避免逐码点临时 String/ByteArray 分配。
+- 本轮增加以上回归测试代码；Gradle/JUnit、Node.js 运行时和 CI 尚未执行，不计为通过。
