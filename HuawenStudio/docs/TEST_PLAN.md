@@ -170,7 +170,7 @@ CI、APK 构建与真机验证状态分别报告。
 - IR nodeId 在单个模块内唯一。
 - IR 验证器必须拒绝悬空 symbolId。
 - JavaScript 后端必须消费 IR，而不是 AST。
-- 当前 IR 只覆盖变量/常量、基础表达式、调用和 if/else；完整 IR 规范、UTF-8 byte offset、AST nodeId、真实 Source Manager 和 Source Map 仍待实现。
+- 当前 IR 只覆盖变量/常量、基础表达式、调用和 if/else；完整 IR 规范、多文件 Source Manager 生命周期和 Source Map 仍待实现。
 - 新增 IR 测试代码已提交；Gradle/JUnit 尚未执行。
 
 ## 追加：Source Manager 基础模型
@@ -180,3 +180,14 @@ CI、APK 构建与真机验证状态分别报告。
 - 文件重新注册后版本递增，旧快照内容不得被修改。
 - 内容哈希必须随源文本变化。
 - 已新增 SourceModelTest 与 SourceCompilationTest，覆盖文件快照、UTF-8/UTF-16 映射、诊断范围映射、IR 节点与符号来源范围，以及 AST nodeId 经 Lowering 写入 IR originNodeIds；测试尚未执行。HuaSourceCompiler 已提供边界适配，但 Lexer/Parser 内部尚未完全迁移到 SourceSnapshot。
+
+
+## 追加：SourceSnapshot 贯穿 Lexer 的位置回归
+
+- HuaSourceCompiler 必须把不可变 SourceSnapshot 传入 HuaCompiler/Lexer。
+- Lexer 产生的 Token/Diagnostic SourceSpan 必须携带 fileId，并保留 UTF-16 start/end 与 UTF-8 字节 start/end。
+- AST 表达式与语句 nodeId 必须包含源文件身份，避免不同文件相同偏移产生相同 ID。
+- Parser 合成复合调用范围时必须保留首 Token 的文件身份/起始字节偏移和末 Token 的结束字节偏移。
+- 词法错误、语义错误和 IR 节点必须能从 SourceSpan 映射回同一 SourceSnapshot。
+- 测试覆盖中文和补充平面字符前置、TAB 词法错误、CRLF、调用表达式和跨文件 nodeId 身份。
+- 本轮测试代码已补充；Gradle/JUnit 尚未实际执行，不代表通过。
