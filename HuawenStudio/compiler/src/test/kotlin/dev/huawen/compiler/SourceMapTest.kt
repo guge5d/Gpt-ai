@@ -23,6 +23,8 @@ class SourceMapTest {
         assertTrue(map.mappings.isNotBlank())
         assertTrue(map.entries.isNotEmpty())
         assertTrue(map.entries.all { it.sourceIndex == 0 })
+        assertEquals(6, map.entries.first().generatedLine)
+        assertEquals(0, map.entries.first().generatedColumn)
         assertTrue(map.toJson().contains("\"version\":3"))
         assertTrue(map.toJson().contains("\"sourcesContent\""))
         assertFalse(map.toJson().contains("\n"))
