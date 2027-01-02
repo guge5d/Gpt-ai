@@ -470,6 +470,36 @@ class HuaCompilerTest {
     }
 
     @Test
+    fun irValidatorRejectsUnimplementedAndHostGlobalCallTargets() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val blockedNames = listOf("Function", "fetch", "require", "setTimeout", "globalThis")
+        blockedNames.forEachIndexed { index, name ->
+            val call = HuaIrCall(
+                "blocked-call-$index",
+                span,
+                HuaIrType.NULL,
+                name,
+                emptyList()
+            )
+            val module = HuaIrModule(
+                "hua-ir-1",
+                "test",
+                null,
+                listOf(HuaIrExpressionStatement("statement-$index", span, HuaIrType.VOID, call)),
+                emptyList(),
+                emptyList()
+            )
+
+            val validation = HuaIrValidator.validate(module)
+
+            assertFalse(validation.valid, "call target $name must not pass the current IR allowlist")
+            assertTrue(validation.diagnostics.any {
+                it.code == "HUA-IR005" && it.nodeId == "blocked-call-$index"
+            })
+        }
+    }
+
+    @Test
     fun includesLineAndEofTokensInTheLexerBudget() {
         val prefix = "定义 甲 = 1\n".repeat(39_999)
         val source = prefix + "显示(1) @"
