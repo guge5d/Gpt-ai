@@ -928,6 +928,51 @@ private fun validateAstComplexity(statements: List<Stmt>): Diagnostic? {
     return null
 }
 
+private fun invalidUtf16Diagnostic(source: String, snapshot: SourceSnapshot?): Diagnostic? {
+    var index = 0
+    var line = 1
+    var column = 1
+    while (index < source.length) {
+        val ch = source[index]
+        when {
+            Character.isHighSurrogate(ch) -> {
+                if (index + 1 >= source.length || !Character.isLowSurrogate(source[index + 1])) {
+                    return Diagnostic(
+                        "HUA-L002",
+                        "源文本包含不成对的 UTF-16 代理项。",
+                        SourceSpan(index, index + 1, line, column, snapshot?.file?.id)
+                    )
+                }
+                index += 2
+                column++
+            }
+            Character.isLowSurrogate(ch) -> {
+                return Diagnostic(
+                    "HUA-L002",
+                    "源文本包含不成对的 UTF-16 代理项。",
+                    SourceSpan(index, index + 1, line, column, snapshot?.file?.id)
+                )
+            }
+            ch == '\r' -> {
+                index++
+                if (index < source.length && source[index] == '\n') index++
+                line++
+                column = 1
+            }
+            ch == '\n' -> {
+                index++
+                line++
+                column = 1
+            }
+            else -> {
+                index++
+                column++
+            }
+        }
+    }
+    return null
+}
+
 data class CompileResult(
     val javascript: String?,
     val diagnostics: List<Diagnostic>,
@@ -951,6 +996,9 @@ object HuaCompiler {
                 "源文本超过 ${HuaCompilerLimits.MAX_SOURCE_CHARS} 个 UTF-16 单元的编译上限。",
                 SourceSpan(0, 0, 1, 1, snapshot?.file?.id, 0, 0)
             )))
+        }
+        invalidUtf16Diagnostic(source, snapshot)?.let {
+            return CompileResult(null, listOf(it))
         }
         val (tokens, lexErrors) = Lexer(source, snapshot).scan()
         if (lexErrors.isNotEmpty()) return CompileResult(null, lexErrors)
