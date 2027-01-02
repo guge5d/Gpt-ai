@@ -246,6 +246,26 @@ class HuaCompilerTest {
         assertEquals("HUA-L004", tooManyTokens.diagnostics.first().code)
     }
 
+    @Test
+    fun capsDiagnosticsForDenseInvalidCharacterFlood() {
+        val source = "§".repeat(HuaCompilerLimits.MAX_DIAGNOSTICS + 500)
+        val result = HuaCompiler.compile(source)
+
+        assertFalse(result.success)
+        assertEquals(HuaCompilerLimits.MAX_DIAGNOSTICS + 1, result.diagnostics.size)
+        assertEquals("HUA-L004", result.diagnostics.last().code)
+    }
+
+    @Test
+    fun capsDiagnosticsForRepeatedInvalidStringEscapes() {
+        val source = "显示(\"" + "\\q".repeat(HuaCompilerLimits.MAX_DIAGNOSTICS + 500) + "\")"
+        val result = HuaCompiler.compile(source)
+
+        assertFalse(result.success)
+        assertEquals(HuaCompilerLimits.MAX_DIAGNOSTICS + 1, result.diagnostics.size)
+        assertEquals("HUA-L004", result.diagnostics.last().code)
+    }
+
     @Test fun countsColumnsByUnicodeCodePoint() {
         val result = HuaCompiler.compile("显示(𐐀变量 + 缺失)")
         assertFalse(result.success)
