@@ -49,7 +49,7 @@ class HuaCompilerTest {
     @Test fun preservesTextAddition() {
         val result = HuaCompiler.compile("定义 名称 为 文本 = 「华文」 + 「工坊」")
         assertTrue(result.success, result.diagnostics.joinToString { it.message })
-        assertTrue(result.javascript!!.contains("__huaAdd(\"华文\", \"工坊\")"))
+        assertTrue(result.javascript!!.contains("__hua_runtime_add(\"华文\", \"工坊\")"))
     }
 
     @Test fun rejectsIncompatibleAddition() {
@@ -107,8 +107,8 @@ class HuaCompilerTest {
 
     @Test fun protectsHostGlobalsFromUserVariableShadowing() {
         val result = HuaCompiler.compile(
-            "定义 Number = 1\n定义 Error = 2\\n定义 Array = 3\\n定义 Math = 4\\n" +
-                "定义 console = 5\\n定义 结果 = 8 / 2\\n显示(结果)"
+            "定义 Number = 1\n定义 Error = 2\n定义 Array = 3\n定义 Math = 4\n" +
+                "定义 console = 5\n定义 结果 = 8 / 2\n显示(结果)"
         )
         assertTrue(result.success, result.diagnostics.joinToString { it.message })
         val javascript = result.javascript!!
@@ -212,7 +212,7 @@ class HuaCompilerTest {
     }
 
     @Test fun mapsJavaScriptReservedIdentifiersToSafeTargetNames() {
-        val result = HuaCompiler.compile("定义 class = 1\\n显示(class)")
+        val result = HuaCompiler.compile("定义 class = 1\n显示(class)")
         assertTrue(result.success, result.diagnostics.joinToString { it.message })
         val js = result.javascript!!
         assertFalse(js.contains("let class ="))
@@ -240,7 +240,7 @@ class HuaCompilerTest {
         assertFalse(tooLong.success)
         assertEquals("HUA-L004", tooLong.diagnostics.first().code)
 
-        val tokenFlood = "1\\n".repeat(HuaCompilerLimits.MAX_TOKENS / 2 + 2)
+        val tokenFlood = "1\n".repeat(HuaCompilerLimits.MAX_TOKENS / 2 + 2)
         val tooManyTokens = HuaCompiler.compile(tokenFlood)
         assertFalse(tooManyTokens.success)
         assertEquals("HUA-L004", tooManyTokens.diagnostics.first().code)
