@@ -18,7 +18,7 @@
 - IR Validator 使用显式栈遍历；在构建符号索引和入队前检查根节点/符号数量，并在每次入队前执行节点预算检查，避免外部 IR 的超大参数/分支列表先造成队列膨胀；Parser 对递归语法入口设置深度上限，AST 复杂度在语义分析前迭代检查。
 - CLI 默认不把原始 Hua 源码嵌入 Source Map；需要显式传入 `--include-sources-content` 才会写入 `sourcesContent`。编译器 API 为兼容性默认仍允许嵌入，调用者可传 `includeSourcesContent = false`。
 - Source Map 的 sources 使用相对于 map 文件目录的路径；SourceSpan 映射严格检查范围；UTF-8 字节偏移表按码点宽度计算。
-- SourceManager 提供 `unregister(path)` 与 `clear()`，宿主关闭项目时必须释放管理器持有的引用。
+- SourceManager 对相对项目路径统一分隔符、折叠重复分隔符和 `.`/`..` 段，并拒绝绝对路径、越出项目根目录的路径及控制字符；register/latest/unregister 使用同一规范化规则，保留路径大小写。SourceManager 提供 `unregister(path)` 与 `clear()`，宿主关闭项目时必须释放管理器持有的引用。
 - JS/Source Map 双产物写入失败时分别尝试回滚；临时文件清理逐项执行，单项失败不阻断其他清理，清理异常不会遮蔽原始写入异常。相关回滚和清理失败路径已加入可注入故障测试。
 - 数字有限性、除零错误和 Unicode 码点文本比较的运行时辅助函数。
 - JavaScript 运行时 helper 使用与用户符号隔离的动态名称；Number、Error、Array、Math、console 等宿主全局名被保护，避免用户变量遮蔽生成代码依赖。
