@@ -673,6 +673,66 @@ class HuaCompilerTest {
     }
 
     @Test
+    fun irValidatorRejectsOperandConditionAndInitializerTypeMismatches() {
+        val span = SourceSpan(0, 1, 1, 1)
+        fun symbol(id: String, declared: HuaIrType, inferred: HuaIrType) = HuaIrSymbol(
+            id, "变量$id", "变量$id", "variable", declared, inferred,
+            "scope:module", true, span
+        )
+
+        val badUnary = HuaIrUnary(
+            "bad-unary-operand", span, HuaIrType.NUMBER, "-",
+            HuaIrLiteral("unary-text", span, HuaIrType.TEXT, "不是数字")
+        )
+        val badSubtraction = HuaIrBinary(
+            "bad-subtraction-operands", span, HuaIrType.NUMBER, "-",
+            HuaIrLiteral("subtract-left", span, HuaIrType.TEXT, "甲"),
+            HuaIrLiteral("subtract-right", span, HuaIrType.TEXT, "乙")
+        )
+        val badLogical = HuaIrBinary(
+            "bad-logical-operands", span, HuaIrType.BOOLEAN, "且",
+            HuaIrLiteral("logical-left", span, HuaIrType.NUMBER, 1.0),
+            HuaIrLiteral("logical-right", span, HuaIrType.NUMBER, 0.0)
+        )
+        val badCondition = HuaIrIf(
+            "bad-if-condition", span, HuaIrType.VOID,
+            HuaIrLiteral("numeric-condition", span, HuaIrType.NUMBER, 1.0),
+            emptyList(), emptyList()
+        )
+        val badInitializer = HuaIrVariableDeclaration(
+            "bad-initializer-type", span, HuaIrType.VOID, "number-symbol",
+            HuaIrLiteral("text-initializer", span, HuaIrType.TEXT, "错误类型")
+        )
+        val module = HuaIrModule(
+            "hua-ir-1", "test", null,
+            listOf(
+                HuaIrExpressionStatement("unary-statement", span, HuaIrType.VOID, badUnary),
+                HuaIrExpressionStatement("subtract-statement", span, HuaIrType.VOID, badSubtraction),
+                HuaIrExpressionStatement("logical-statement", span, HuaIrType.VOID, badLogical),
+                badCondition,
+                badInitializer
+            ),
+            listOf(symbol("number-symbol", HuaIrType.NUMBER, HuaIrType.NUMBER)),
+            emptyList()
+        )
+
+        val validation = HuaIrValidator.validate(module)
+
+        assertFalse(validation.valid)
+        assertEquals(
+            setOf(
+                "bad-unary-operand",
+                "bad-subtraction-operands",
+                "bad-logical-operands",
+                "bad-if-condition",
+                "bad-initializer-type"
+            ),
+            validation.diagnostics.filter { it.code == "HUA-IR010" }
+                .mapNotNull { it.nodeId }.toSet()
+        )
+    }
+
+    @Test
     fun irValidatorRejectsUnsupportedBinaryOperators() {
         val span = SourceSpan(0, 1, 1, 1)
         val binary = HuaIrBinary(
