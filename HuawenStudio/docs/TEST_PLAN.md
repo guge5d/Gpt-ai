@@ -261,3 +261,11 @@ CI、APK 构建与真机验证状态分别报告。
 - 必须覆盖超大根声明列表、超大符号列表和单节点超大参数扇出。
 - 超限返回 HUA-IR004；测试只验证拒绝路径，不把未执行的测试源码计为通过。
 - 新增 2 项 JUnit 回归测试；当前五个测试文件共 63 项源码测试，仍待本地 Gradle/JUnit 执行。
+
+
+## 追加：Lexer 密集长行列号复杂度回归（2027-01-02）
+
+- Lexer 在扫描单行多个 Token 时，应维护增量 Unicode 码点列号；不得对每个 Token 重复扫描从行首到 Token 起点的前缀。
+- 长行中包含补充平面 Unicode 标识符时，后续诊断列号仍按 Unicode 码点计数。
+- 新增密集长行回归用例，覆盖 5,000 个算术 Token 前缀后的非法字符列号。
+- 当前五个测试文件静态计数为 62 项：HuaCompilerTest 30、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 8、SourceModelTest 7。所有测试仍待实际运行。
