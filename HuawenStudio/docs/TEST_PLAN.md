@@ -331,3 +331,11 @@ CI、APK 构建与真机验证状态分别报告。
 - 在普通 Token 恰好填满预算、但仍需追加行尾或 EOF 的输入上，必须返回 HUA-L004，不能让最终 Token 列表超过 200,000。
 - 新增一项回归测试：通过 39,999 条五 Token 声明行填充预算，再以含非法字符的末行触发 EOF 边界，断言出现 HUA-L004。
 - 当前五个 JUnit 测试文件静态计数为 **73 项**：HuaCompilerTest 37、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。测试尚未实际运行。
+
+
+## 追加：外部 IR 调用目标名称安全性（2027-01-02）
+
+- HuaIrCall.functionName 是外部 IR 可控字符串，后端会将其作为 JavaScript 调用目标直接输出。
+- Validator 必须限制调用目标为当前语言支持的安全标识符；拒绝空名称、过长名称、标点/空白/语句分隔符、JavaScript 保留字及宿主运行时保留名称。当前仅内置函数“显示”作为显式特例。
+- 新增恶意调用名称回归测试，尝试注入分号和 globalThis 赋值，必须返回 HUA-IR005，且保留调用节点 nodeId。
+- 当前五个 JUnit 测试文件静态计数为 **74 项**：HuaCompilerTest 38、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。测试尚未实际运行。
