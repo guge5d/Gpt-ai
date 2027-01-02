@@ -238,28 +238,56 @@ data class HuaIrDiagnostic(val code:String,val message:String,val nodeId:String?
 data class HuaIrValidationResult(val valid:Boolean,val diagnostics:List<HuaIrDiagnostic>)
 
 object HuaIrValidator {
-    fun validate(module:HuaIrModule):HuaIrValidationResult {
-        val errors=mutableListOf<HuaIrDiagnostic>()
-        if(module.irVersion!="hua-ir-1") errors+=HuaIrDiagnostic("HUA-IR000","不支持的 IR 版本："+module.irVersion,null)
-        val nodeIds=mutableSetOf<String>()
-        val symbols=module.symbols.associateBy { it.symbolId }
-        if(symbols.size!=module.symbols.size) errors+=HuaIrDiagnostic("HUA-IR001","IR symbolId 重复。",null)
-        fun visit(node:HuaIrNode) {
-            if(!nodeIds.add(node.nodeId)) errors+=HuaIrDiagnostic("HUA-IR001","IR nodeId 重复："+node.nodeId,node.nodeId)
-            when(node) {
-                is HuaIrIdentifier -> if(node.symbolId !in symbols) errors+=HuaIrDiagnostic("HUA-IR002","标识符引用指向不存在的 symbolId："+node.symbolId,node.nodeId)
-                is HuaIrUnary -> visit(node.operand)
-                is HuaIrBinary -> { visit(node.left); visit(node.right) }
-                is HuaIrCall -> node.arguments.forEach(::visit)
-                is HuaIrVariableDeclaration -> visit(node.initializer)
-                is HuaIrExpressionStatement -> visit(node.expression)
-                is HuaIrIf -> { visit(node.condition); node.thenBranch.forEach(::visit); node.elseBranch.forEach(::visit) }
+    fun validate(module: HuaIrModule): HuaIrValidationResult {
+        val errors = mutableListOf<HuaIrDiagnostic>()
+        if (module.irVersion != "hua-ir-1") {
+            errors += HuaIrDiagnostic("HUA-IR000", "不支持的 IR 版本：" + module.irVersion, null)
+        }
+        val nodeIds = mutableSetOf<String>()
+        val symbols = module.symbols.associateBy { it.symbolId }
+        if (symbols.size != module.symbols.size) {
+            errors += HuaIrDiagnostic("HUA-IR001", "IR symbolId 重复。", null)
+        }
+
+        val pending = java.util.ArrayDeque<HuaIrNode>()
+        module.declarations.asReversed().forEach(pending::addLast)
+        var visited = 0
+        while (pending.isNotEmpty()) {
+            val node = pending.removeLast()
+            visited++
+            if (visited > HuaCompilerLimits.MAX_AST_NODES) {
+                errors += HuaIrDiagnostic(
+                    "HUA-IR004",
+                    "IR 节点数量超过验证上限 " + HuaCompilerLimits.MAX_AST_NODES + "。",
+                    node.nodeId
+                )
+                break
+            }
+            if (!nodeIds.add(node.nodeId)) {
+                errors += HuaIrDiagnostic("HUA-IR001", "IR nodeId 重复：" + node.nodeId, node.nodeId)
+            }
+            when (node) {
+                is HuaIrIdentifier -> if (node.symbolId !in symbols) {
+                    errors += HuaIrDiagnostic("HUA-IR002", "标识符引用指向不存在的 symbolId：" + node.symbolId, node.nodeId)
+                }
+                is HuaIrUnary -> pending.addLast(node.operand)
+                is HuaIrBinary -> {
+                    pending.addLast(node.right)
+                    pending.addLast(node.left)
+                }
+                is HuaIrCall -> node.arguments.asReversed().forEach(pending::addLast)
+                is HuaIrVariableDeclaration -> pending.addLast(node.initializer)
+                is HuaIrExpressionStatement -> pending.addLast(node.expression)
+                is HuaIrIf -> {
+                    node.elseBranch.asReversed().forEach(pending::addLast)
+                    node.thenBranch.asReversed().forEach(pending::addLast)
+                    pending.addLast(node.condition)
+                }
                 is HuaIrLiteral -> Unit
-                else -> errors+=HuaIrDiagnostic("HUA-IR003","未知 IR 节点类型。",node.nodeId)
+                else -> errors += HuaIrDiagnostic("HUA-IR003", "未知 IR 节点类型。", node.nodeId)
             }
         }
-        module.declarations.forEach(::visit)
-        return HuaIrValidationResult(errors.isEmpty(),errors)
+        return HuaIrValidationResult(errors.isEmpty(), errors)
     }
 }
 
