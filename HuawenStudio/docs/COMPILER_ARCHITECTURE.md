@@ -53,6 +53,8 @@
 
 同一编译任务必须使用同一快照，避免编译时文件被修改造成结果混杂。
 
+**0.2.0 后续实现记录：** 新增 `SourceModel.kt`，提供 `SourceManager`、`SourceFile`、`SourceSnapshot`、`SourcePosition` 和 `SourceRange`。快照保留路径、文件 ID、版本、SHA-256 和不可变文本；位置映射明确区分 UTF-16 offset、UTF-8 byte offset、Unicode 码点 column 和 UTF-16 column，并识别 LF/CRLF。该模型目前由独立测试覆盖，尚未接入 Lexer、Parser、Diagnostic 和 IR 的完整编译链；不能据此声称全链路 Source Manager 已完成。
+
 ### 2.3 Lexer
 
 输入 Source Snapshot，输出 Token Stream 与词法诊断。Token 包含 kind、原始 lexeme、规范化值、起止偏移和行列位置。Lexer 不做名称解析和类型检查。
@@ -178,9 +180,11 @@ Runtime Adapter 负责启动、停止、取消、日志和异常回传。运行�
 
 不得用单一总耗时掩盖某阶段的性能退化。
 
+不得用单一总耗时掩盖某阶段的性能退化。
+
 ## 0. 当前实现状态
 
-仓库中的 `compiler/` 是阶段 1 的实验性 Kotlin/JVM 实现切片，当前覆盖变量/常量、基础表达式、调用语句、如果/否则和 JavaScript 生成；当前编译管线已加入实验性 Typed IR lowering、IR 验证器和 IR→JavaScript 后端。它尚未实现完整 1.0 语法、Source Map、循环/函数声明、模块或运行器。实现状态以编译器模块 README 和测试结果为准，不以本架构目标清单推断完成度。
+仓库中的 `compiler/` 是阶段 1 的实验性 Kotlin/JVM 实现切片，当前覆盖变量/常量、基础表达式、调用语句、if/else 和 JavaScript 生成；当前编译管线已加入实验性 Typed IR lowering、IR 验证器和 IR→JavaScript 后端。它尚未实现完整 1.0 语法、Source Map、循环/函数声明、模块或运行器。实现状态以编译器模块 README 和测试结果为准，不以本架构目标清单推断完成度。
 
 ## 12. 实施顺序
 
