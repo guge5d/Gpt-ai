@@ -173,6 +173,16 @@ class HuaCompilerTest {
         val tooDeep = HuaCompiler.compile(deepExpression)
         assertFalse(tooDeep.success)
         assertEquals("HUA-P004", tooDeep.diagnostics.first().code)
+
+        val hugeLiteral = "显示(\"" + "x".repeat(HuaCompilerLimits.MAX_STRING_LITERAL_CHARS + 1) + "\")"
+        val tooLong = HuaCompiler.compile(hugeLiteral)
+        assertFalse(tooLong.success)
+        assertEquals("HUA-L004", tooLong.diagnostics.first().code)
+
+        val tokenFlood = "1\\n".repeat(HuaCompilerLimits.MAX_TOKENS / 2 + 2)
+        val tooManyTokens = HuaCompiler.compile(tokenFlood)
+        assertFalse(tooManyTokens.success)
+        assertEquals("HUA-L004", tooManyTokens.diagnostics.first().code)
     }
 
     @Test fun countsColumnsByUnicodeCodePoint() {
