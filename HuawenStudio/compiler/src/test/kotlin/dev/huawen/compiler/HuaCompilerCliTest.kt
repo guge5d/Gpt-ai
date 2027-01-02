@@ -1,6 +1,7 @@
 package dev.huawen.compiler
 
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.PrintStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -100,6 +101,32 @@ class HuaCompilerCliTest {
         assertEquals(1, exitCode)
         assertFalse(Files.exists(output))
         assertTrue(errors.toString(StandardCharsets.UTF_8).contains("HUA-L002"))
+    }
+
+    @Test
+    fun rollsBackBothArtifactsWhenSecondAtomicMoveFails() {
+        val map = tempDir.resolve("bundle.js.map")
+        val javascript = tempDir.resolve("bundle.js")
+        Files.writeString(map, "old-map", StandardCharsets.UTF_8)
+        Files.writeString(javascript, "old-js", StandardCharsets.UTF_8)
+        var moves = 0
+
+        val failure = runCatching {
+            HuaCompilerCli.writeArtifactsAtomically(
+                map,
+                "new-map".toByteArray(StandardCharsets.UTF_8),
+                javascript,
+                "new-js".toByteArray(StandardCharsets.UTF_8)
+            ) { source, target ->
+                moves++
+                if (moves == 2) throw IOException("injected second move failure")
+                Files.move(source, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            }
+        }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        assertEquals("old-map", Files.readString(map, StandardCharsets.UTF_8))
+        assertEquals("old-js", Files.readString(javascript, StandardCharsets.UTF_8))
     }
 
     @Test
