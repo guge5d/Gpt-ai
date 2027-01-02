@@ -49,6 +49,16 @@ class SourceModelTest {
         assertEquals("显示(2)", assertNotNull(manager.latest("src/main.hua")).text)
     }
     @Test
+    fun calculatesUtf8WidthsWithoutPerCodePointEncodingAllocations() {
+        val snapshot = SourceManager().register("src/widths.hua", "Aé中😀")
+        assertEquals(1, snapshot.positionAt(1).utf8ByteOffset)
+        assertEquals(3, snapshot.positionAt(2).utf8ByteOffset)
+        assertEquals(6, snapshot.positionAt(3).utf8ByteOffset)
+        assertEquals(10, snapshot.positionAt(5).utf8ByteOffset)
+        assertEquals(5, snapshot.positionAt(5).column)
+    }
+
+    @Test
     fun rejectsOffsetsInsideSurrogatePairsAndMalformedSourceText() {
         val snapshot = SourceManager().register("src/unicode.hua", "A😀B")
         assertFailsWith<IllegalArgumentException> { snapshot.positionAt(2) }
