@@ -4,13 +4,33 @@ import java.io.File
 import java.text.Normalizer
 import kotlin.system.exitProcess
 
-data class SourceSpan(val start: Int, val end: Int, val line: Int, val column: Int)
+data class SourceSpan(
+    val start: Int,
+    val end: Int,
+    val line: Int,
+    val column: Int,
+    val fileId: String? = null,
+    val startUtf8ByteOffset: Int? = null,
+    val endUtf8ByteOffset: Int? = null
+)
 data class Diagnostic(val code: String, val message: String, val span: SourceSpan)
 private enum class K { ID, NUMBER, STRING, OP, COLON, COMMA, LP, RP, NL, INDENT, DEDENT, EOF }
 private data class Token(val kind: K, val text: String, val span: SourceSpan, val normalizedText: String = text)
 private class ParseFailure(val diagnostic: Diagnostic) : RuntimeException()
 
-private class Lexer(private val source: String) {
+private class Lexer(private val source: String, private val snapshot: SourceSnapshot? = null) {
+    private fun sourceSpan(start: Int, end: Int, line: Int, column: Int): SourceSpan {
+        val safeStart = start.coerceIn(0, source.length)
+        val safeEnd = end.coerceIn(safeStart, source.length)
+        val mapped = snapshot?.range(safeStart, safeEnd)
+        return sourceSpan(
+            safeStart, safeEnd, line, column,
+            mapped?.fileId,
+            mapped?.start?.utf8ByteOffset,
+            mapped?.end?.utf8ByteOffset
+        )
+    }
+
     private val out = mutableListOf<Token>()
     private val errors = mutableListOf<Diagnostic>()
     private val indents = mutableListOf(0)
@@ -23,7 +43,7 @@ private class Lexer(private val source: String) {
             var i = 0
             while (i < line.length && line[i] == ' ') i++
             if (i < line.length && line[i] == '\t') {
-                errors += Diagnostic("HUA-L001", "缩进不能使用 TAB，请使用四个空格。", SourceSpan(offset + i, offset + i + 1, lineNo + 1, i + 1))
+                errors += Diagnostic("HUA-L001", "缩进不能使用 TAB，请使用四个空格。", sourceSpan(offset + i, offset + i + 1, lineNo + 1, i + 1))
                 offset += raw.length + 1
                 continue
             }
@@ -33,22 +53,22 @@ private class Lexer(private val source: String) {
             }
             val indent = i
             if (indent > indents.last()) {
-                if (indent != indents.last() + 4) errors += Diagnostic("HUA-P002", "每级代码块必须恰好缩进四个空格。", SourceSpan(offset, offset + i, lineNo + 1, 1))
+                if (indent != indents.last() + 4) errors += Diagnostic("HUA-P002", "每级代码块必须恰好缩进四个空格。", sourceSpan(offset, offset + i, lineNo + 1, 1))
                 indents += indent
-                out += Token(K.INDENT, "", SourceSpan(offset, offset + i, lineNo + 1, 1))
+                out += Token(K.INDENT, "", sourceSpan(offset, offset + i, lineNo + 1, 1))
             } else if (indent < indents.last()) {
                 while (indents.size > 1 && indent < indents.last()) {
                     indents.removeAt(indents.lastIndex)
-                    out += Token(K.DEDENT, "", SourceSpan(offset, offset + i, lineNo + 1, i + 1))
+                    out += Token(K.DEDENT, "", sourceSpan(offset, offset + i, lineNo + 1, i + 1))
                 }
-                if (indents.last() != indent) errors += Diagnostic("HUA-P002", "缩进没有回到先前的代码块层级。", SourceSpan(offset, offset + i, lineNo + 1, 1))
+                if (indents.last() != indent) errors += Diagnostic("HUA-P002", "缩进没有回到先前的代码块层级。", sourceSpan(offset, offset + i, lineNo + 1, 1))
             }
             while (i < line.length) {
                 val start = i
                 val ch = line[i]
                 if (ch == ' ' || ch == '\r') { i++; continue }
                 if (ch == '#') break
-                fun span() = SourceSpan(offset + start, offset + i, lineNo + 1, line.codePointCount(0, start) + 1)
+                fun span() = sourceSpan(offset + start, offset + i, lineNo + 1, line.codePointCount(0, start) + 1)
                 when {
                     ch == '"' || ch == '\'' || ch == '「' -> {
                         val close = if (ch == '「') '」' else ch
@@ -119,19 +139,19 @@ private class Lexer(private val source: String) {
                     }
                 }
             }
-            out += Token(K.NL, "", SourceSpan(offset + line.length, offset + line.length + 1, lineNo + 1, line.length + 1))
+            out += Token(K.NL, "", sourceSpan(offset + line.length, offset + line.length + 1, lineNo + 1, line.length + 1))
             offset += raw.length + 1
         }
         while (indents.size > 1) {
             indents.removeAt(indents.lastIndex)
-            out += Token(K.DEDENT, "", SourceSpan(source.length, source.length, lines.size, 1))
+            out += Token(K.DEDENT, "", sourceSpan(source.length, source.length, lines.size, 1))
         }
-        out += Token(K.EOF, "", SourceSpan(source.length, source.length, lines.size, 1))
+        out += Token(K.EOF, "", sourceSpan(source.length, source.length, lines.size, 1))
         return out to errors
     }
 }
 
-private sealed interface Expr { val span: SourceSpan; val nodeId: String get() = "ast:" + javaClass.simpleName + ":" + span.start + ":" + span.end }
+private sealed interface Expr { val span: SourceSpan; val nodeId: String get() = "ast:" + (span.fileId ?: "unbound") + ":" + javaClass.simpleName + ":" + span.start + ":" + span.end }
 private data class Num(val value: Double, override val span: SourceSpan) : Expr
 private data class Str(val value: String, override val span: SourceSpan) : Expr
 private data class Bool(val value: Boolean, override val span: SourceSpan) : Expr
@@ -522,8 +542,9 @@ data class CompileResult(val javascript: String?, val diagnostics: List<Diagnost
 }
 object HuaCompiler {
     const val VERSION = "0.2.0"
-    fun compile(source: String): CompileResult {
-        val (tokens, lexErrors) = Lexer(source).scan()
+    fun compile(source: String, snapshot: SourceSnapshot? = null): CompileResult {
+        require(snapshot == null || snapshot.text == source) { "Source snapshot text must match the compilation input." }
+        val (tokens, lexErrors) = Lexer(source, snapshot).scan()
         if (lexErrors.isNotEmpty()) return CompileResult(null, lexErrors)
         return try {
             val ast = Parser(tokens).parse()
