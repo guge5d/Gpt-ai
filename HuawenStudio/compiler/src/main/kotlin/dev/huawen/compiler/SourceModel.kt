@@ -42,15 +42,17 @@ class SourceSnapshot internal constructor(val file: SourceFile) {
         val lineIndex = lineStarts.binarySearch(utf16Offset).let { if (it >= 0) it else -it - 2 }
             .coerceAtLeast(0)
         val lineStart = lineStarts[lineIndex]
-        val safeOffset = if (utf16Offset > 0 && utf16Offset < text.length &&
+        require(!(utf16Offset > 0 && utf16Offset < text.length &&
             Character.isLowSurrogate(text[utf16Offset]) &&
-            Character.isHighSurrogate(text[utf16Offset - 1])) utf16Offset - 1 else utf16Offset
+            Character.isHighSurrogate(text[utf16Offset - 1]))) {
+            "Source offset must not split a Unicode surrogate pair."
+        }
         return SourcePosition(
             utf16Offset = utf16Offset,
-            utf8ByteOffset = utf8Offsets[safeOffset],
+            utf8ByteOffset = utf8Offsets[utf16Offset],
             line = lineIndex + 1,
-            column = text.codePointCount(lineStart, safeOffset) + 1,
-            utf16Column = safeOffset - lineStart + 1
+            column = text.codePointCount(lineStart, utf16Offset) + 1,
+            utf16Column = utf16Offset - lineStart + 1
         )
     }
 
@@ -64,6 +66,12 @@ class SourceSnapshot internal constructor(val file: SourceFile) {
         var index = 0
         var bytes = 0
         while (index < value.length) {
+            val current = value[index]
+            require(!Character.isLowSurrogate(current)) { "Source text contains an unpaired low surrogate." }
+            require(!Character.isHighSurrogate(current) ||
+                (index + 1 < value.length && Character.isLowSurrogate(value[index + 1]))) {
+                "Source text contains an unpaired high surrogate."
+            }
             val cp = value.codePointAt(index)
             val width = Character.charCount(cp)
             offsets[index] = bytes
