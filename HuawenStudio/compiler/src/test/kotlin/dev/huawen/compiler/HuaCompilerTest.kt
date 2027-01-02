@@ -93,9 +93,9 @@ class HuaCompilerTest {
     }
 
     @Test fun escapesControlCharactersInJavaScriptStrings() {
-        val result = HuaCompiler.compile("显示(\"A\u0001B\")")
+        val result = HuaCompiler.compile("显示(\"A\u0001B\u2028C\u2029D\")")
         assertTrue(result.success, result.diagnostics.joinToString { it.message })
-        assertTrue(result.javascript!!.contains("\"A\\u0001B\""))
+        assertTrue(result.javascript!!.contains("\"A\\u0001B\\u2028C\\u2029D\""))
     }
 
 }
