@@ -314,3 +314,110 @@ Hua 代码可以通过受控标准库 API 引用页面元素和样式，但 API 
 - 解析器不得通过启发式猜测自动切换语法版本。
 - 测试样例按语言版本分组，旧版本回归测试不得随意删除。
 - 本草案在冻结前允许调整；冻结后变更应通过 ADR 和版本策略管理。
+
+
+## 20. 核心语法 EBNF
+
+本节给出 1.0 核心语法的规范化语法骨架。词法阶段先将冒号统一为 COLON；中文逗号不是参数分隔符，参数和数组元素统一使用 ASCII 逗号。NEWLINE、INDENT、DEDENT 由缩进扫描器生成。空行和注释行不产生语句节点。
+
+    Program         ::= { NEWLINE | Statement }
+    Statement       ::= VariableDecl NEWLINE
+                      | ConstantDecl NEWLINE
+                      | Assignment NEWLINE
+                      | IfStatement
+                      | WhileStatement
+                      | RepeatStatement
+                      | ForEachStatement
+                      | FunctionDecl
+                      | ReturnStatement NEWLINE
+                      | BreakStatement NEWLINE
+                      | ContinueStatement NEWLINE
+                      | ThrowStatement NEWLINE
+                      | TryStatement
+                      | ImportStatement NEWLINE
+                      | ExportStatement NEWLINE
+                      | CallStatement NEWLINE
+
+    Block           ::= NEWLINE INDENT Statement { Statement } DEDENT
+
+    VariableDecl    ::= "定义" Identifier [ "为" Type ] "=" Expression
+    ConstantDecl    ::= "常量" Identifier [ "为" Type ] "=" Expression
+    Assignment      ::= Assignable "=" Expression
+    Assignable      ::= Identifier
+                      | PostfixExpression "." Identifier
+                      | PostfixExpression "[" Expression "]"
+
+    IfStatement     ::= "如果" Expression COLON Block
+                        { "否则如果" Expression COLON Block }
+                        [ "否则" COLON Block ]
+    WhileStatement  ::= "当" Expression COLON Block
+    RepeatStatement ::= "重复" Expression "次" COLON Block
+    ForEachStatement ::= "遍历" Identifier "在" Expression COLON Block
+
+    FunctionDecl    ::= [ "异步" ] "函数" Identifier
+                        "(" [ ParameterList ] ")"
+                        [ "返回" Type ] COLON Block
+    ParameterList   ::= Parameter { "," Parameter }
+    Parameter       ::= Identifier ":" Type
+
+    ReturnStatement ::= "返回" [ Expression ]
+    BreakStatement  ::= "跳出"
+    ContinueStatement ::= "继续"
+    ThrowStatement  ::= "抛出" Expression
+    TryStatement    ::= "尝试" COLON Block
+                        [ "捕获" Identifier COLON Block ]
+                        [ "最终" COLON Block ]
+    ImportStatement ::= "导入" Identifier "从" TextLiteral
+    ExportStatement ::= "导出" Identifier
+    CallStatement   ::= CallExpression
+
+    Type            ::= "数字" | "文本" | "布尔" | "空值"
+                      | "数组" [ "<" Type ">" ]
+                      | "对象" | "任意"
+
+    Expression      ::= OrExpression
+    OrExpression    ::= AndExpression { ("或" | "||") AndExpression }
+    AndExpression   ::= EqualityExpression { ("且" | "&&") EqualityExpression }
+    EqualityExpression ::= RelationalExpression
+                           [ ("等于" | "不等于" | "==" | "!=")
+                             RelationalExpression ]
+    RelationalExpression ::= AdditiveExpression
+                             [ ("小于" | "小于等于" | "大于" | "大于等于"
+                               | "<" | "<=" | ">" | ">=")
+                               AdditiveExpression ]
+    AdditiveExpression ::= MultiplicativeExpression
+                           { ("+" | "-") MultiplicativeExpression }
+    MultiplicativeExpression ::= UnaryExpression
+                                 { ("*" | "/" | "%") UnaryExpression }
+    UnaryExpression ::= [ "+" | "-" | "非" | "!" ] UnaryExpression
+                      | PostfixExpression
+    PostfixExpression ::= PrimaryExpression
+                         { "(" [ ArgumentList ] ")"
+                         | "." Identifier
+                         | "[" Expression "]" }
+    ArgumentList    ::= Expression { "," Expression }
+
+    PrimaryExpression ::= NumberLiteral
+                        | TextLiteral
+                        | "真" | "假" | "空"
+                        | Identifier
+                        | ArrayLiteral
+                        | ObjectLiteral
+                        | "(" Expression ")"
+    ArrayLiteral    ::= "[" [ Expression { "," Expression } ] "]"
+    ObjectLiteral   ::= "{"
+                        [ Property { "," Property } ]
+                        "}"
+    Property        ::= ( Identifier | TextLiteral ) COLON Expression
+
+补充约束：
+
+1. 关系比较和相等比较各最多出现一次，禁止 a < b < c 形式；需要组合时必须使用 且/或。
+2. 赋值不是表达式，不能嵌入条件、函数实参或其他表达式。
+3. CallStatement 只接受函数调用；普通无副作用表达式语句产生 HUA-S006。
+4. TryStatement 至少包含捕获或最终中的一个；两者顺序固定为捕获后最终。
+5. FunctionDecl 的参数在 1.0 中必须显式标注类型；返回类型可以省略。
+6. ObjectLiteral 的属性按源码顺序求值；对象遍历顺序按第 10.4 节定义。
+7. 字符串词元由词法器切分为文本片段和插值片段；插值片段中的花括号内容递归使用 Expression 语法。
+8. COLON 接受 ASCII 冒号或全角冒号；两者在 AST 中归一化为同一种标点。
+9. 关键字按最长完整词元识别；例如 否则如果 是一个关键字，不拆成两个独立关键字。
