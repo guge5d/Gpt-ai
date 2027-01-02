@@ -967,7 +967,7 @@ HuawenStudio/
 
 **本 README 是完整产品规划和实施基准文档，不是实现完成声明。**
 
-阶段 0 的规范文档已完成第一轮草案，但尚未冻结或验收。阶段 1 已开始：仓库新增 Kotlin/JVM 编译器 0.2.0 实验切片，包含词法分析、基础语法分析、基础静态类型检查、Typed structured IR、IR 验证器及 IR→JavaScript 后端、命令行入口、测试代码和示例程序；当前 IR 仅覆盖现有语法子集，完整 1.0 IR 节点、UTF-8 字节偏移、AST nodeId 和 Source Map 尚未实现。当前只覆盖变量/常量、表达式、函数调用语句、如果/否则；标识符按 Unicode 码点扫描，原始拼写保留，符号解析使用 NFC 规范化名称并检测重复；循环、函数声明、模块、异常、字符串插值、数组/对象、Source Map 和真实运行器尚未实现。**代码已写入 GitHub，但本轮尚未执行 Gradle/JUnit 测试，也没有真实 JS Runtime 验证；不得把阶段 1 标记为完成。**
+阶段 0 的规范文档已完成第一轮草案，但尚未冻结或验收。阶段 1 已开始：仓库新增 Kotlin/JVM 编译器 0.2.0 实验切片，包含词法分析、基础语法分析、基础静态类型检查、Typed structured IR、IR 验证器及 IR→JavaScript 后端、命令行入口、测试代码和示例程序；当前 IR 仅覆盖现有语法子集，完整 1.0 IR 节点和 Source Map 尚未实现；UTF-8 字节偏移与 AST nodeId 已在 Source Manager/IR 边界建立基础支持，但尚未贯穿 Lexer/Parser 全链路。当前只覆盖变量/常量、表达式、函数调用语句、如果/否则；标识符按 Unicode 码点扫描，原始拼写保留，符号解析使用 NFC 规范化名称并检测重复；循环、函数声明、模块、异常、字符串插值、数组/对象、Source Map 和真实运行器尚未实现。**代码已写入 GitHub，但本轮尚未执行 Gradle/JUnit 测试，也没有真实 JS Runtime 验证；不得把阶段 1 标记为完成。**
 
 
 ## Source Manager 实施进度补充
