@@ -77,7 +77,7 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
         val lines = source.split('\n')
         for ((lineNo, raw) in lines.withIndex()) {
             if (out.size >= HuaCompilerLimits.MAX_TOKENS) {
-                errors += Diagnostic("HUA-L004", "词元数量超过编译上限 \${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset, offset, lineNo + 1, 1))
+                errors += Diagnostic("HUA-L004", "词元数量超过编译上限 ${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset, offset, lineNo + 1, 1))
                 return out to errors
             }
             val line = raw.removeSuffix("\\r")
@@ -106,7 +106,7 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
             }
             while (i < line.length) {
                 if (out.size >= HuaCompilerLimits.MAX_TOKENS) {
-                    errors += Diagnostic("HUA-L004", "词元数量超过编译上限 \${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset + i, offset + i, lineNo + 1, line.codePointCount(0, i) + 1))
+                    errors += Diagnostic("HUA-L004", "词元数量超过编译上限 ${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset + i, offset + i, lineNo + 1, line.codePointCount(0, i) + 1))
                     return out to errors
                 }
                 val start = i
@@ -629,7 +629,7 @@ private class Parser(private val tokens: List<Token>) {
 
     private fun <T> nested(span: SourceSpan, action: () -> T): T {
         if (nestingDepth >= HuaCompilerLimits.MAX_NESTING_DEPTH) {
-            fail("HUA-P004", "语法嵌套深度超过编译上限 \${HuaCompilerLimits.MAX_NESTING_DEPTH}。", span)
+            fail("HUA-P004", "语法嵌套深度超过编译上限 ${HuaCompilerLimits.MAX_NESTING_DEPTH}。", span)
         }
         nestingDepth++
         return try { action() } finally { nestingDepth-- }
@@ -851,10 +851,10 @@ private fun validateAstComplexity(statements: List<Stmt>): Diagnostic? {
             else -> continue
         }
         if (depth > HuaCompilerLimits.MAX_AST_DEPTH) {
-            return Diagnostic("HUA-P004", "语法树深度超过编译上限 \${HuaCompilerLimits.MAX_AST_DEPTH}。", span)
+            return Diagnostic("HUA-P004", "语法树深度超过编译上限 ${HuaCompilerLimits.MAX_AST_DEPTH}。", span)
         }
         if (visited > HuaCompilerLimits.MAX_AST_NODES) {
-            return Diagnostic("HUA-L004", "语法节点数量超过编译上限 \${HuaCompilerLimits.MAX_AST_NODES}。", span)
+            return Diagnostic("HUA-L004", "语法节点数量超过编译上限 ${HuaCompilerLimits.MAX_AST_NODES}。", span)
         }
         val nextDepth = depth + 1
         when (node) {
