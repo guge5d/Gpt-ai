@@ -443,6 +443,33 @@ class HuaCompilerTest {
     }
 
     @Test
+    fun irValidatorRejectsUnsafeCallTargetCodeInjection() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val call = HuaIrCall(
+            "unsafe-call",
+            span,
+            HuaIrType.NULL,
+            "external; globalThis.compromised = true //",
+            emptyList()
+        )
+        val module = HuaIrModule(
+            "hua-ir-1",
+            "test",
+            null,
+            listOf(HuaIrExpressionStatement("call-statement", span, HuaIrType.VOID, call)),
+            emptyList(),
+            emptyList()
+        )
+
+        val validation = HuaIrValidator.validate(module)
+
+        assertFalse(validation.valid)
+        assertTrue(validation.diagnostics.any {
+            it.code == "HUA-IR005" && it.nodeId == "unsafe-call"
+        })
+    }
+
+    @Test
     fun includesLineAndEofTokensInTheLexerBudget() {
         val prefix = "定义 甲 = 1\n".repeat(39_999)
         val source = prefix + "显示(1) @"
