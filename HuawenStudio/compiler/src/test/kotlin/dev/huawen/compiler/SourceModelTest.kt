@@ -59,6 +59,28 @@ class SourceModelTest {
     }
 
     @Test
+    fun unregisterReleasesManagerReferenceWithoutInvalidatingExistingSnapshot() {
+        val manager = SourceManager()
+        val snapshot = manager.register("src/temporary.hua", "显示(1)")
+        assertEquals(true, manager.unregister("src/temporary.hua"))
+        assertEquals(false, manager.unregister("src/temporary.hua"))
+        assertEquals(null, manager.latest("src/temporary.hua"))
+        assertEquals("显示(1)", snapshot.text)
+        assertEquals(0, manager.files().size)
+    }
+
+    @Test
+    fun clearReleasesAllRegisteredProjectSources() {
+        val manager = SourceManager()
+        manager.register("a/main.hua", "显示(1)")
+        manager.register("b/main.hua", "显示(2)")
+        manager.clear()
+        assertEquals(0, manager.files().size)
+        assertEquals(null, manager.latest("a/main.hua"))
+        assertEquals(null, manager.latest("b/main.hua"))
+    }
+
+    @Test
     fun rejectsOffsetsInsideSurrogatePairsAndMalformedSourceText() {
         val snapshot = SourceManager().register("src/unicode.hua", "A😀B")
         assertFailsWith<IllegalArgumentException> { snapshot.positionAt(2) }
