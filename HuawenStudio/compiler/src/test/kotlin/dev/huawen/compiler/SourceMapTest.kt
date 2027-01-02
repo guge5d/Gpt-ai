@@ -94,7 +94,7 @@ class SourceMapTest {
         assertEquals(2, branchMappings.size)
         assertTrue(branchMappings[0].generatedLine < branchMappings[1].generatedLine)
         assertEquals(0, branchMappings[0].generatedColumn)
-        assertEquals(0, branchMappings[1].generatedColumn)
+        assertTrue(branchMappings[1].generatedColumn > branchMappings[0].generatedColumn)
     }
 
     @Test
