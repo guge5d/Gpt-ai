@@ -246,3 +246,8 @@ CI、APK 构建与真机验证状态分别报告。
 - 用户声明 Number、Error、Array、Math、console 时，生成代码中的内建 helper 与 显示 仍必须绑定宿主全局对象。
 - Node.js 集成回归应真实编译并执行同时包含上述冲突名称的 Hua 程序，断言 stdout 与退出码；仅检查生成文本不计为运行时通过。
 - 新增 2 项 JUnit 结构回归测试和 smoke-test.sh Node 执行场景；本地尚未运行，不计为通过。
+
+
+## 当前测试计数校正（2027-01-02）
+
+五个 JUnit 测试文件当前静态计数为 59 项：HuaCompilerTest 27、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 8、SourceModelTest 7。历史追加记录中的 51/54 项是对应旧提交时的快照，不代表当前总数。59 项均尚未在本轮实际运行。
