@@ -762,7 +762,7 @@ fun main(args: Array<String>) {
     val mapOutput = File(output.path + ".map")
     val sourceMap = result.sourceMap?.copy(file = output.name)
         ?: error("Source-aware compilation did not produce a Source Map.")
-    val mapUrl = URI(null, null, mapOutput.name, null).rawPath
+    val mapUrl = URI(null, null, mapOutput.name, null, null).rawPath
     mapOutput.writeText(sourceMap.toJson(), Charsets.UTF_8)
     output.writeText(
         result.javascript!! + "\n//# sourceMappingURL=$mapUrl\n",
