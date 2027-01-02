@@ -272,6 +272,19 @@ object HuaIrValidator {
         if (module.irVersion != "hua-ir-1") {
             errors += HuaIrDiagnostic("HUA-IR000", "不支持的 IR 版本：" + module.irVersion, null)
         }
+
+        // Check caller-controlled collection sizes before copying them into maps or queues.
+        if (module.symbols.size > HuaCompilerLimits.MAX_AST_NODES) {
+            return HuaIrValidationResult(false, listOf(
+                HuaIrDiagnostic("HUA-IR004", "IR 符号数量超过验证上限 " + HuaCompilerLimits.MAX_AST_NODES + "。", null)
+            ))
+        }
+        if (module.declarations.size > HuaCompilerLimits.MAX_AST_NODES) {
+            return HuaIrValidationResult(false, listOf(
+                HuaIrDiagnostic("HUA-IR004", "IR 根节点数量超过验证上限 " + HuaCompilerLimits.MAX_AST_NODES + "。", null)
+            ))
+        }
+
         val nodeIds = mutableSetOf<String>()
         val symbols = module.symbols.associateBy { it.symbolId }
         if (symbols.size != module.symbols.size) {
@@ -280,18 +293,21 @@ object HuaIrValidator {
 
         val pending = java.util.ArrayDeque<HuaIrNode>()
         module.declarations.asReversed().forEach(pending::addLast)
-        var visited = 0
+        var scheduled = module.declarations.size
+        var overflow = false
+
+        fun enqueue(node: HuaIrNode): Boolean {
+            if (scheduled >= HuaCompilerLimits.MAX_AST_NODES) {
+                overflow = true
+                return false
+            }
+            pending.addLast(node)
+            scheduled++
+            return true
+        }
+
         while (pending.isNotEmpty()) {
             val node = pending.removeLast()
-            visited++
-            if (visited > HuaCompilerLimits.MAX_AST_NODES) {
-                errors += HuaIrDiagnostic(
-                    "HUA-IR004",
-                    "IR 节点数量超过验证上限 " + HuaCompilerLimits.MAX_AST_NODES + "。",
-                    node.nodeId
-                )
-                break
-            }
             if (!nodeIds.add(node.nodeId)) {
                 errors += HuaIrDiagnostic("HUA-IR001", "IR nodeId 重复：" + node.nodeId, node.nodeId)
             }
@@ -299,21 +315,39 @@ object HuaIrValidator {
                 is HuaIrIdentifier -> if (node.symbolId !in symbols) {
                     errors += HuaIrDiagnostic("HUA-IR002", "标识符引用指向不存在的 symbolId：" + node.symbolId, node.nodeId)
                 }
-                is HuaIrUnary -> pending.addLast(node.operand)
+                is HuaIrUnary -> enqueue(node.operand)
                 is HuaIrBinary -> {
-                    pending.addLast(node.right)
-                    pending.addLast(node.left)
+                    enqueue(node.right)
+                    if (!overflow) enqueue(node.left)
                 }
-                is HuaIrCall -> node.arguments.asReversed().forEach(pending::addLast)
-                is HuaIrVariableDeclaration -> pending.addLast(node.initializer)
-                is HuaIrExpressionStatement -> pending.addLast(node.expression)
+                is HuaIrCall -> {
+                    for (index in node.arguments.indices.reversed()) {
+                        if (!enqueue(node.arguments[index])) break
+                    }
+                }
+                is HuaIrVariableDeclaration -> enqueue(node.initializer)
+                is HuaIrExpressionStatement -> enqueue(node.expression)
                 is HuaIrIf -> {
-                    node.elseBranch.asReversed().forEach(pending::addLast)
-                    node.thenBranch.asReversed().forEach(pending::addLast)
-                    pending.addLast(node.condition)
+                    for (index in node.elseBranch.indices.reversed()) {
+                        if (!enqueue(node.elseBranch[index])) break
+                    }
+                    if (!overflow) {
+                        for (index in node.thenBranch.indices.reversed()) {
+                            if (!enqueue(node.thenBranch[index])) break
+                        }
+                    }
+                    if (!overflow) enqueue(node.condition)
                 }
                 is HuaIrLiteral -> Unit
                 else -> errors += HuaIrDiagnostic("HUA-IR003", "未知 IR 节点类型。", node.nodeId)
+            }
+            if (overflow) {
+                errors += HuaIrDiagnostic(
+                    "HUA-IR004",
+                    "IR 节点数量超过验证上限 " + HuaCompilerLimits.MAX_AST_NODES + "。",
+                    node.nodeId
+                )
+                break
             }
         }
         return HuaIrValidationResult(errors.isEmpty(), errors)
