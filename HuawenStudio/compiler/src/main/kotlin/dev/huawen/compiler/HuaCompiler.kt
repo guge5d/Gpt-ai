@@ -47,11 +47,11 @@ private class ParseFailure(val diagnostic: Diagnostic) : RuntimeException()
 
 private class Lexer(private val source: String, private val snapshot: SourceSnapshot? = null) {
     private fun sourceSpan(start: Int, end: Int, line: Int, column: Int): SourceSpan {
-        val safeStart = start.coerceIn(0, source.length)
-        val safeEnd = end.coerceIn(safeStart, source.length)
-        val mapped = snapshot?.range(safeStart, safeEnd)
+        require(start in 0..source.length) { "Lexer span start is outside the source text." }
+        require(end in start..source.length) { "Lexer span end is outside the source text." }
+        val mapped = snapshot?.range(start, end)
         return SourceSpan(
-            safeStart, safeEnd, line, column,
+            start, end,
             mapped?.fileId,
             mapped?.start?.utf8ByteOffset,
             mapped?.end?.utf8ByteOffset
@@ -166,7 +166,9 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                     }
                 }
             }
-            out += Token(K.NL, "", sourceSpan(offset + line.length, offset + line.length + 1, lineNo + 1, line.length + 1))
+            val lineEnd = offset + line.length
+            val lineEndingLength = (raw.length - line.length) + if (lineNo < lines.lastIndex) 1 else 0
+            out += Token(K.NL, "", sourceSpan(lineEnd, lineEnd + lineEndingLength, lineNo + 1, line.length + 1))
             offset += raw.length + 1
         }
         while (indents.size > 1) {
