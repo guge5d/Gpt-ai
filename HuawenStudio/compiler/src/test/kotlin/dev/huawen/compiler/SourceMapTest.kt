@@ -115,6 +115,25 @@ class SourceMapTest {
 
 
     @Test
+    fun sourceMapJsonEscapesUnpairedSurrogatesAndPreservesValidPairs() {
+        val malformed = "\uD800"
+        val map = SourceMapV3(
+            sources = listOf("src/$malformed.hua"),
+            mappings = malformed,
+            sourcesContent = listOf(malformed),
+            entries = emptyList(),
+            file = malformed,
+            names = listOf(malformed, "valid-😀")
+        )
+
+        val json = map.toJson()
+
+        assertFalse(json.contains(malformed))
+        assertTrue(json.contains("\\\\ud800"))
+        assertTrue(json.contains("valid-😀"))
+    }
+
+    @Test
     fun sourceMapEncodingResetsGeneratedColumnOnNewLines() {
         val entries = listOf(
             SourceMapEntry(0, 4, 0, 0, 0, "n1", listOf("ast:first")),
