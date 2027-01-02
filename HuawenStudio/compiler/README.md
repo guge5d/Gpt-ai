@@ -1,6 +1,6 @@
 # Hua 编译器（实验性 0.1.0）
 
-这是阶段 1 的第一个可运行实现切片，使用 Kotlin/JVM 编写，编译核心不依赖 Android UI。
+这是阶段 1 的第一个编译器实现切片，使用 Kotlin/JVM 编写，编译核心不依赖 Android UI。
 
 ## 当前实现范围
 
@@ -18,17 +18,24 @@
 
 ## 构建与使用
 
-需要 JDK 21 和 Gradle。编译器使用 JDK 21 工具链，但生成 JVM 17 字节码，便于后续接入 Android 宿主：
+需要 JDK 21 和 Gradle。编译器使用 JDK 21 工具链，但生成 JVM 17 字节码，便于后续接入 Android 宿主。
+
+运行单元测试：
 
 ```bash
 gradle test
-gradle run --args="samples/hello.hua"
+```
 
-运行完整的生成代码 Node.js 冒烟测试：
+编译示例：
+
+```bash
+gradle run --args="samples/hello.hua"
+```
+
+运行生成代码的 Node.js 冒烟测试：
 
 ```bash
 bash scripts/smoke-test.sh
-```
 ```
 
 也可以指定输出路径：
