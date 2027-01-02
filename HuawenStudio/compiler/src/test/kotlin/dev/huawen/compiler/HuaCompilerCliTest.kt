@@ -104,6 +104,27 @@ class HuaCompilerCliTest {
     }
 
     @Test
+    fun cleansFirstTempWhenSecondTempCreationFails() {
+        var creations = 0
+        val failure = runCatching {
+            HuaCompilerCli.writeArtifactsWithRollback(
+                tempDir.resolve("bundle.js.map"),
+                "new-map".toByteArray(StandardCharsets.UTF_8),
+                tempDir.resolve("bundle.js"),
+                "new-js".toByteArray(StandardCharsets.UTF_8),
+                createTemp = { directory, prefix, suffix ->
+                    creations++
+                    if (creations == 2) throw IOException("injected second temp creation failure")
+                    Files.createTempFile(directory, prefix, suffix)
+                }
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        assertEquals(0L, Files.list(tempDir).use { it.count() })
+    }
+
+    @Test
     fun rollsBackBothArtifactsWhenSecondAtomicMoveFails() {
         val map = tempDir.resolve("bundle.js.map")
         val javascript = tempDir.resolve("bundle.js")
