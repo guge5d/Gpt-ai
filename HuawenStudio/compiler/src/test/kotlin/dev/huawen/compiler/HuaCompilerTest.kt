@@ -542,6 +542,49 @@ class HuaCompilerTest {
     }
 
     @Test
+    fun irValidatorRejectsMalformedLiteralPayloadsBeforeCodeGeneration() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val maliciousBoolean = HuaIrLiteral(
+            "malicious-boolean",
+            span,
+            HuaIrType.BOOLEAN,
+            "true); globalThis.compromised = true; ("
+        )
+        val nonFiniteNumber = HuaIrLiteral(
+            "non-finite-number",
+            span,
+            HuaIrType.NUMBER,
+            Double.NaN
+        )
+        val unsupportedAny = HuaIrLiteral(
+            "unsupported-any",
+            span,
+            HuaIrType.ANY,
+            "globalThis.compromised = true"
+        )
+        val module = HuaIrModule(
+            "hua-ir-1",
+            "test",
+            null,
+            listOf(
+                HuaIrExpressionStatement("boolean-statement", span, HuaIrType.VOID, maliciousBoolean),
+                HuaIrExpressionStatement("number-statement", span, HuaIrType.VOID, nonFiniteNumber),
+                HuaIrExpressionStatement("any-statement", span, HuaIrType.VOID, unsupportedAny)
+            ),
+            emptyList(),
+            emptyList()
+        )
+
+        val validation = HuaIrValidator.validate(module)
+
+        assertFalse(validation.valid)
+        assertEquals(
+            setOf("malicious-boolean", "non-finite-number", "unsupported-any"),
+            validation.diagnostics.filter { it.code == "HUA-IR009" }.mapNotNull { it.nodeId }.toSet()
+        )
+    }
+
+    @Test
     fun irValidatorRejectsUnsupportedBinaryOperators() {
         val span = SourceSpan(0, 1, 1, 1)
         val binary = HuaIrBinary(
