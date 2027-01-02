@@ -163,3 +163,15 @@ CI、APK 构建与真机验证状态分别报告。
 - 源列号按 Unicode 码点计数；start/end 偏移明确为 JVM UTF-16 索引，并用补充平面字符前置的诊断位置验证。
 - JavaScript 字符串中的 C0 控制字符、U+2028 和 U+2029 必须安全转义。
 - 以上测试代码已补充；尚待 Gradle/JUnit 实际执行。
+
+
+## 追加：compiler 0.2.0 Typed IR
+
+- 编译成功结果必须携带 hua-ir-1 模块。
+- 声明符号必须包含原始名称、NFC 名称、类型、可变性、作用域 ID 和声明源位置。
+- 标识符引用必须绑定到已存在 symbolId。
+- IR nodeId 在单个模块内唯一。
+- IR 验证器必须拒绝悬空 symbolId。
+- JavaScript 后端必须消费 IR，而不是 AST。
+- 当前 IR 只覆盖变量/常量、基础表达式、调用和 if/else；完整 IR 规范、UTF-8 byte offset、AST nodeId、真实 Source Manager 和 Source Map 仍待实现。
+- 新增 IR 测试代码已提交；Gradle/JUnit 尚未执行。
