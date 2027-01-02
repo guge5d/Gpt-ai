@@ -132,10 +132,10 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                                 if (i >= line.length) break
                                 val e = line[i++]
                                 when (e) {
-                                    '\\' -> value.append('\\')
-                                    'n' -> value.append('\n')
-                                    'r' -> value.append('\r')
-                                    't' -> value.append('\t')
+                                    '\\' -> appendValue('\\')
+                                    'n' -> appendValue('\n')
+                                    'r' -> appendValue('\r')
+                                    't' -> appendValue('\t')
                                     '"' -> appendValue('"')
                                     '\'' -> appendValue('\'')
                                     '{' -> appendValue('{')
