@@ -67,6 +67,18 @@ gradle run --args="samples/hello.hua build/hello.js"
 
 ## 当前测试与验证状态
 
-当前五个 JUnit 测试文件共 **80 项 `@Test` 方法**：`HuaCompilerTest.kt` 44 项、`HuaCompilerCliTest.kt` 12 项、`SourceCompilationTest.kt` 5 项、`SourceMapTest.kt` 9 项、`SourceModelTest.kt` 10 项。该数字仅为源码静态计数；Gradle/JUnit 尚未实际执行，不代表通过。Node.js 冒烟测试、压力测试、CI 和 Android 真机验证也尚未执行。
+当前五个 JUnit 测试文件共 **81 项 `@Test` 方法**：`HuaCompilerTest.kt` 45 项、`HuaCompilerCliTest.kt` 12 项、`SourceCompilationTest.kt` 5 项、`SourceMapTest.kt` 9 项、`SourceModelTest.kt` 10 项。该数字仅为源码静态计数；Gradle/JUnit 尚未实际执行，不代表通过。Node.js 冒烟测试、压力测试、CI 和 Android 真机验证也尚未执行。
 
 词法诊断总数上限为 10,000 条，包含最终 HUA-L004 上限诊断；达到上限后立即停止扫描。Lexer 的普通 Token 扫描循环和字符串字面量内部扫描循环均检查 `limitReached`，字符串中的非法转义达到上限后不会继续遍历剩余字符。结构 Token（换行、缩进、反缩进和 EOF）也计入同一 Token 预算，不允许通过文件尾部标记突破上限。
+
+
+## BUG-29：外部 IR 操作数、条件与变量初始化类型校验
+
+- 一元逻辑非只接受 BOOLEAN/ANY；一元正负只接受 NUMBER/ANY。
+- 数值运算只接受 NUMBER/ANY；文本加法只接受 TEXT/TEXT；逻辑运算只接受 BOOLEAN/ANY。
+- 相等比较要求类型相同或至少一侧为 ANY；关系比较只接受 NUMBER/TEXT/ANY 且已知类型必须兼容。
+- if 条件只接受 BOOLEAN/ANY，拒绝依赖 JavaScript truthy 规则的非布尔条件。
+- 变量声明必须满足 initializer.type 与 symbol.inferredType 一致，并检查 declaredType 与 inferredType/initializer 的赋值兼容性。
+- 类型违规统一返回 HUA-IR010 并保留对应 nodeId。
+- 新增 irValidatorRejectsOperandConditionAndInitializerTypeMismatches，覆盖一元错误操作数、文本减法、数字逻辑运算、非布尔 if 条件和变量初始化类型不兼容。
+- 当前五个 JUnit 测试文件共 81 项源码测试；尚未执行 Gradle/JUnit、Node.js、CI 或 Android 真机验证。
