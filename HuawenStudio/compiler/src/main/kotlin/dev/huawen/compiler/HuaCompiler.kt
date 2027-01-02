@@ -301,10 +301,10 @@ private class JsIrBackend(private val module:HuaIrModule) {
                 "或"->"("+a+" || "+b+")"
                 "等于"->"("+a+" === "+b+")"
                 "不等于"->"("+a+" !== "+b+")"
-                "<","小于"->"__huaCompare("+a+", "+b+", \\"lt\\")"
-                "<=","小于等于"->"__huaCompare("+a+", "+b+", \\"lte\\")"
-                ">","大于"->"__huaCompare("+a+", "+b+", \\"gt\\")"
-                ">=","大于等于"->"__huaCompare("+a+", "+b+", \\"gte\\")"
+                "<","小于"->"__huaCompare("+a+", "+b+", \"lt\")"
+                "<=","小于等于"->"__huaCompare("+a+", "+b+", \"lte\")"
+                ">","大于"->"__huaCompare("+a+", "+b+", \"gt\")"
+                ">=","大于等于"->"__huaCompare("+a+", "+b+", \"gte\")"
                 else->error("Unsupported IR operator: "+e.operator)
             }
         }
@@ -312,12 +312,20 @@ private class JsIrBackend(private val module:HuaIrModule) {
     private fun quote(value:String)=buildString {
         append('"')
         for(ch in value) when(ch) {
-            '\\\\'->append("\\\\\\\\");'"'->append("\\\\\\"");'\\n'->append("\\\\n");'\\r'->append("\\\\r");'\\t'->append("\\\\t");'\\b'->append("\\\\b");'\\u000C'->append("\\\\f")
-            else->if(ch.code<0x20||ch=='\\u2028'||ch=='\\u2029'){append("\\\\u");append(ch.code.toString(16).padStart(4,'0'))}else append(ch)
+            '\\' -> append("\\\\")
+            '"' -> append("\\\"")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            '\b' -> append("\\b")
+            '\u000C' -> append("\\f")
+            else -> if(ch.code<0x20||ch=='\u2028'||ch=='\u2029') {
+                append("\\u")
+                append(ch.code.toString(16).padStart(4,'0'))
+            } else append(ch)
         }
         append('"')
-    }
-}
+    }}
 
 private class Parser(private val tokens: List<Token>) {
     private var at = 0
