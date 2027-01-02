@@ -14,7 +14,7 @@
 - JavaScript 代码生成，字符串字面量会转义控制字符及 U+2028/U+2029。
 - JavaScript Source Map v3：后端按 IR 节点记录映射片段，使用 Base64 VLQ 编码，保存 `sourcesContent`，JavaScript 源列按 UTF-16 code units 计算。
 - CLI 使用有界流读取，源文件最大 4 MiB；严格按 UTF-8 解码，拒绝非法字节序列；检测 JavaScript/Source Map 输出与源文件的规范化路径冲突。
-- 编译器资源预算：源文本最多 4 Mi UTF-16 单元、词元最多 200,000、单个字符串字面量最多 1 Mi 字符、语法递归嵌套最多 128 层、AST 深度最多 256、AST/IR 节点最多 100,000；超限返回 HUA-L004/HUA-P004，而不是继续无限分配或递归。
+- 编译器资源预算：源文本最多 4 Mi UTF-16 单元、词元最多 200,000、词法诊断最多 10,000 条（超限停止扫描并返回 HUA-L004）、单个字符串字面量最多 1 Mi 字符、语法递归嵌套最多 128 层、AST 深度最多 256、AST/IR 节点最多 100,000；超限返回 HUA-L004/HUA-P004，而不是继续无限分配或递归。
 - IR Validator 使用显式栈遍历；在构建符号索引和入队前检查根节点/符号数量，并在每次入队前执行节点预算检查，避免外部 IR 的超大参数/分支列表先造成队列膨胀；同时按对象身份检测重复展开，拒绝通过调用参数/条件分支可变列表构造的循环 IR 对象图，避免重复遍历直至耗尽节点预算；Parser 对递归语法入口设置深度上限，AST 复杂度在语义分析前迭代检查。 验证器同时检查变量声明节点和标识符引用的 symbolId，拒绝悬空声明符号引用。
 - CLI 默认不把原始 Hua 源码嵌入 Source Map；需要显式传入 `--include-sources-content` 才会写入 `sourcesContent`。编译器 API 为兼容性默认仍允许嵌入，调用者可传 `includeSourcesContent = false`。
 - Source Map 的 sources 使用相对于 map 文件目录的路径；SourceSpan 映射严格检查范围；UTF-8 字节偏移表按码点宽度计算。
