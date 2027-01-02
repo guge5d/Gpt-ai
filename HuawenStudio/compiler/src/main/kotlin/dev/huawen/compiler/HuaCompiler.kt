@@ -76,10 +76,10 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
 
         operator fun plusAssign(diagnostic: Diagnostic) {
             if (limitReached) return
-            if (size >= HuaCompilerLimits.MAX_DIAGNOSTICS) {
+            if (size >= HuaCompilerLimits.MAX_DIAGNOSTICS - 1) {
                 add(Diagnostic(
                     "HUA-L004",
-                    "词法诊断数量超过编译上限 ${HuaCompilerLimits.MAX_DIAGNOSTICS}。",
+                    "词法诊断数量达到编译上限 ${HuaCompilerLimits.MAX_DIAGNOSTICS}。",
                     diagnostic.span
                 ))
                 limitReached = true
