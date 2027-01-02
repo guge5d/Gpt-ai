@@ -262,12 +262,14 @@ class HuaCompilerTest {
         assertEquals("HUA-L004", result.diagnostics.first().code)
     }
 
-    @Test fun reportsCorrectLineAfterCrLfBoundary() {
-        val result = HuaCompiler.compile("定义 名称 = 1\r\n显示(缺失)")
-        assertFalse(result.success)
-        val diagnostic = result.diagnostics.single { it.code == "HUA-S002" }
-        assertEquals(2, diagnostic.span.line)
-        assertEquals(4, diagnostic.span.column)
+    @Test fun reportsCorrectLineAfterCrLfAndCrBoundaries() {
+        for (source in listOf("定义 名称 = 1\r\n显示(缺失)", "定义 名称 = 1\r显示(缺失)")) {
+            val result = HuaCompiler.compile(source)
+            assertFalse(result.success)
+            val diagnostic = result.diagnostics.single { it.code == "HUA-S002" }
+            assertEquals(2, diagnostic.span.line)
+            assertEquals(4, diagnostic.span.column)
+        }
     }
 
 
