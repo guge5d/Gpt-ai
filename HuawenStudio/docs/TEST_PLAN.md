@@ -303,3 +303,15 @@ CI、APK 构建与真机验证状态分别报告。
 - 词法诊断最多保留 10,000 条；达到上限后应立即停止扫描并追加一条 HUA-L004 上限诊断。
 - 测试断言诊断列表不超过 10,001 条，且最后一条明确表示资源预算超限。
 - 测试代码已提交，尚未执行 Gradle/JUnit。
+
+
+## 当前测试源码计数校正（2027-01-02）
+
+当前五个 JUnit 测试文件静态计数为 **72 项**：
+- `HuaCompilerTest.kt`：36
+- `HuaCompilerCliTest.kt`：12
+- `SourceCompilationTest.kt`：5
+- `SourceMapTest.kt`：9
+- `SourceModelTest.kt`：10
+
+该数字是源码中 `@Test` 方法数量，不代表测试通过。当前尚未执行 Gradle/JUnit、Node.js 冒烟测试、压力测试、CI 或 Android 真机验证。历史追加记录中的 69/70 项均为对应旧提交时的快照。
