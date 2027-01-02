@@ -326,6 +326,7 @@ private class JsBackend {
         appendLine("const __huaAdd = (a, b) => (typeof a === 'string' && typeof b === 'string') ? a + b : __huaFinite(a + b);")
         appendLine("const __huaDiv = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return __huaFinite(a / b); };")
         appendLine("const __huaMod = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return __huaFinite(a % b); };")
+        appendLine("const __huaCompare = (a, b, op) => { let c; if (typeof a === 'string' && typeof b === 'string') { const x = Array.from(a, v => v.codePointAt(0)); const y = Array.from(b, v => v.codePointAt(0)); c = 0; for (let i = 0; i < Math.min(x.length, y.length); i++) { if (x[i] !== y[i]) { c = x[i] - y[i]; break; } } if (c === 0) c = x.length - y.length; } else { c = a < b ? -1 : a > b ? 1 : 0; } return op === 'lt' ? c < 0 : op === 'lte' ? c <= 0 : op === 'gt' ? c > 0 : c >= 0; };")
         if (stmts.isNotEmpty()) appendLine()
         stmts.forEach { emit(it, this, 0) }
     }
@@ -362,8 +363,10 @@ private class JsBackend {
                 "%" -> "__huaMod($a, $b)"
                 "且" -> "($a && $b)"; "或" -> "($a || $b)"
                 "等于" -> "($a === $b)"; "不等于" -> "($a !== $b)"
-                "小于" -> "($a < $b)"; "小于等于" -> "($a <= $b)"
-                "大于" -> "($a > $b)"; "大于等于" -> "($a >= $b)"
+                "<", "小于" -> "__huaCompare($a, $b, \"lt\")"
+                "<=", "小于等于" -> "__huaCompare($a, $b, \"lte\")"
+                ">", "大于" -> "__huaCompare($a, $b, \"gt\")"
+                ">=", "大于等于" -> "__huaCompare($a, $b, \"gte\")"
                 else -> "($a \${e.op} $b)"
             }
         }
