@@ -10,8 +10,8 @@ android {
         applicationId = "dev.apkworkbench"
         minSdk = 28
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.9.0-unified"
+        versionCode = 9
+        versionName = "0.10.0-unified"
     }
     // The distributed APK is the "debug" variant (signed with the debug key), but it is built
     // without the debuggable flag and with R8: debuggable Compose apps are very slow.

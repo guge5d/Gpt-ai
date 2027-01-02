@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <application android:largeHeap="true" android:theme="@style/Shell" android:label="APK Workbench" android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false">
+    <application android:name=".diag.App" android:largeHeap="true" android:theme="@style/Shell" android:label="APK Workbench" android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false">
         <activity android:name=".hub.HubActivity" android:exported="true" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize">
@@ -28,6 +28,8 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <activity android:name=".diag.CrashActivity" android:exported="false" android:process=":report"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight" android:label="运行日志与故障" />
         <service android:name="com.apkforge.livetrace.monitor.CaptureService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="用户主动启动的本地应用活动证据采集" />
         </service>

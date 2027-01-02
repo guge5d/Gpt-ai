@@ -1,5 +1,6 @@
 package dev.apkworkbench.hub
 
+import dev.apkworkbench.diag.Diag
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -107,6 +108,8 @@ internal class HubData(private val context: Context) {
     }
 
     private fun ingest(file: File, name: String, work: File, progress: (String) -> Unit): String {
+        Diag.set("正在处理的文件", "$name（${file.length()} 字节）")
+        Diag.log("开始解析 $name，${file.length()} 字节")
         progress("识别格式…")
         val opened = Importer.open(file, name, File(work, "parts"))
         val analysis = analyzer.analyze(opened, file, name, progress)
@@ -115,6 +118,8 @@ internal class HubData(private val context: Context) {
         source.parentFile!!.mkdirs()
         if (!file.renameTo(source)) file.copyTo(source, overwrite = true)
         publishSnapshot(analysis)
+        Diag.log("解析完成 ${analysis.packageName.ifEmpty { name }}：${analysis.format}，DEX ${analysis.dexCount}，类 ${analysis.classCount}，警告 ${analysis.warnings.size}")
+        Diag.set("正在处理的文件", null)
         return id
     }
 

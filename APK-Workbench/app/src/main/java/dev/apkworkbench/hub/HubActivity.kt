@@ -1,5 +1,7 @@
 package dev.apkworkbench.hub
 
+import dev.apkworkbench.diag.CrashActivity
+import dev.apkworkbench.diag.Diag
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -10,7 +12,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -69,6 +73,7 @@ class HubActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Motion.load(this)
         web = WebForgeController(this).also { it.create() }
         toolbox = ToolboxController(this) { importFiles(listOf(it), stay = true) }
         setContent { AppTheme { Surface(Modifier.fillMaxSize()) { Shell() } } }
@@ -87,7 +92,13 @@ class HubActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Diag.visible = true
         refresh()
+    }
+
+    override fun onPause() {
+        Diag.visible = false
+        super.onPause()
     }
 
     @Suppress("DEPRECATION")
@@ -120,15 +131,23 @@ class HubActivity : ComponentActivity() {
         if (!heavy && jobs.any { it.label == label }) { message = "$label 正在进行中"; return }
         val job = Job(if (heavy && heavyLane.isLocked) "$label（排队中）" else label)
         jobs.add(job)
+        Diag.log("任务开始：$label")
+        val started = System.currentTimeMillis()
         lifecycleScope.launch {
             suspend fun run() = withContext(Dispatchers.IO) {
                 try { Result.success(work()) }
                 catch (e: Exception) { Result.failure(e) }
-                catch (e: OutOfMemoryError) { Result.failure(Exception("内存不足，文件过大")) }
+                catch (e: OutOfMemoryError) { Result.failure(Exception("内存不足，文件过大", e)) }
             }
             val result = if (heavy) heavyLane.withLock { heavyJob = job; job.label = label; run() } else run()
             jobs.remove(job)
-            result.onSuccess(done).onFailure { message = "$label 失败：${it.message ?: it.javaClass.simpleName}" }
+            Diag.set("任务步骤", null)
+            result.onSuccess { Diag.log("任务完成：$label（${System.currentTimeMillis() - started} 毫秒）"); done(it) }.onFailure {
+                Diag.set("失败的任务", label)
+                failure = Diag.report("任务失败：$label", it, job.label)
+                Diag.set("失败的任务", null)
+                message = "$label 失败：${it.message ?: it.javaClass.simpleName}"
+            }
         }
     }
 
@@ -148,7 +167,16 @@ class HubActivity : ComponentActivity() {
         load(id) to note
     }) { (loaded, note) -> current = loaded; preview = null; message = note; if (!stay) section = Section.PROJECT }
 
-    private fun progress(step: String) = runOnUiThread { heavyJob?.label = step }
+    private fun progress(step: String) {
+        Diag.set("任务步骤", step)
+        runOnUiThread { heavyJob?.label = step }
+    }
+
+    /** Report of the most recent failed job, offered next to its message. */
+    private var failure by mutableStateOf<String?>(null)
+
+    private fun showReports(name: String? = null) =
+        startActivity(Intent(this, CrashActivity::class.java).putExtra(CrashActivity.REPORT, name))
 
     private fun imported(loaded: Loaded, stay: Boolean = false) {
         current = loaded; preview = null
@@ -204,6 +232,15 @@ class HubActivity : ComponentActivity() {
         // Status lines clear themselves; failures stay until tapped.
         LaunchedEffect(message) { if (message.isNotEmpty() && "失败" !in message) { delay(4000); message = "" } }
         var dataSheet by remember { mutableStateOf(false) }
+        var more by remember { mutableStateOf(false) }
+        var unseen by remember { mutableStateOf<String?>(null) }
+        // Exit reasons are collected on a background thread right after start.
+        LaunchedEffect(Unit) { delay(1200); unseen = Diag.pending() }
+        LaunchedEffect(section, loaded?.id) {
+            Diag.set("当前页面", section.label)
+            Diag.set("当前项目", loaded?.let { "${it.analysis.name} ${it.analysis.packageName} ${it.analysis.versionName} sha256=${it.analysis.sha256}" })
+            Diag.log("页面 ${section.label}${loaded?.let { " · ${it.analysis.packageName}" } ?: ""}")
+        }
         LaunchedEffect(section) { if (section == Section.PROJECT) syncQuietly() }
         // Registered first so that project-level back handlers take precedence.
         BackHandler(enabled = section != Section.PROJECT) { section = Section.PROJECT }
@@ -237,6 +274,22 @@ class HubActivity : ComponentActivity() {
                                 })
                             }
                         }
+                        Box {
+                            TextButton(onClick = { more = true }) { Text("更多") }
+                            DropdownMenu(more, { more = false }) {
+                                DropdownMenuItem(text = { Text("运行日志与故障") }, onClick = { more = false; showReports() })
+                                Motion.Speed.values().forEach { speed ->
+                                    DropdownMenuItem(
+                                        text = { Text("动画：${speed.label}${if (Motion.speed == speed) "  ✓" else ""}") },
+                                        onClick = { more = false; Motion.choose(this@HubActivity, speed) }
+                                    )
+                                }
+                                DropdownMenuItem(text = { Text("测试闪退提示") }, onClick = {
+                                    more = false
+                                    throw IllegalStateException("这是手动触发的测试闪退")
+                                })
+                            }
+                        }
                     }
                 )
             },
@@ -255,28 +308,43 @@ class HubActivity : ComponentActivity() {
             }
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-                busy?.let {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                // Status lines grow and shrink instead of making the page jump.
+                Column(Modifier.fillMaxWidth().animateContentSize(tween(Motion.ms(200)))) {
+                    busy?.let {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (message.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(message, Modifier.weight(1f).clickable { message = "" }.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodySmall)
+                        if ("失败" in message) failure?.let { name -> TextButton(onClick = { showReports(name) }) { Text("查看详情") } }
+                    }
                 }
-                if (message.isNotEmpty()) Text(message, Modifier.fillMaxWidth().clickable { message = "" }.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodySmall)
                 if (section != Section.PROJECT) ContextBar(
                     this@HubActivity, section.ordinal,
                     onImport = { picker.launch(arrayOf("*/*")) },
                     onInstalled = { job("读取应用列表", { data.installedApps() }) { installed = it } }
                 )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    Kept(section == Section.PROJECT) { ProjectArea(onImport = { picker.launch(arrayOf("*/*")) }) }
-                    Kept(section == Section.TRACE) {
+                    Kept(Section.PROJECT) { ProjectArea(onImport = { picker.launch(arrayOf("*/*")) }) }
+                    Kept(Section.TRACE) {
                         val report = remember(loaded?.id) { loaded?.let { Reports.liveTrace(it.analysis) } }
                         LiveTraceApp(loaded?.analysis?.packageName, report, section == Section.TRACE)
                     }
-                    Kept(section == Section.WEB) { web.Content(section == Section.WEB) }
-                    Kept(section == Section.TOOLS) { toolbox.WorkbenchScreen(loaded?.id) }
+                    Kept(Section.WEB) { web.Content(section == Section.WEB) }
+                    Kept(Section.TOOLS) { toolbox.WorkbenchScreen(loaded?.id) }
                 }
             }
         }
         installed?.let { apps -> InstalledPicker(apps) }
+        unseen?.let { name ->
+            AlertDialog(
+                onDismissRequest = { unseen = null; Diag.dismissPending() },
+                title = { Text("上次运行出现问题") },
+                text = { Text("已记录出错时的参数、文件和操作过程。") },
+                confirmButton = { TextButton(onClick = { unseen = null; Diag.dismissPending(); showReports(name) }) { Text("查看详情") } },
+                dismissButton = { TextButton(onClick = { unseen = null; Diag.dismissPending() }) { Text("忽略") } }
+            )
+        }
         if (dataSheet) loaded?.let { p -> DataSheet(this@HubActivity, p) { dataSheet = false } }
     }
 
@@ -289,8 +357,8 @@ class HubActivity : ComponentActivity() {
             targetState = depth,
             transitionSpec = {
                 val direction = if (targetState > initialState) 1 else -1
-                (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { direction * it / 6 }) togetherWith
-                    (fadeOut(tween(160)) + slideOutHorizontally(tween(260)) { -direction * it / 6 })
+                (fadeIn(tween(Motion.ms(220))) + slideInHorizontally(tween(Motion.ms(260))) { direction * it / 6 }) togetherWith
+                    (fadeOut(tween(Motion.ms(160))) + slideOutHorizontally(tween(Motion.ms(260))) { -direction * it / 6 })
             },
             label = "project"
         ) { level ->
@@ -361,17 +429,34 @@ class HubActivity : ComponentActivity() {
         )
     }
 
-    /** Composes on first visit, then stays composed; hidden sections are neither drawn nor touchable. */
+    /**
+     * Composes on first visit, then stays composed; hidden sections are neither drawn nor touchable.
+     * The incoming section fades in while sliding from the side its tab is on.
+     */
     @Composable
-    private fun Kept(visible: Boolean, content: @Composable () -> Unit) {
+    private fun Kept(at: Section, content: @Composable () -> Unit) {
+        val visible = section == at
         var visited by remember { mutableStateOf(false) }
         if (visible) visited = true
         if (!visited) return
-        val progress by animateFloatAsState(if (visible) 1f else 0f, tween(240), label = "section")
+        val progress = remember { Animatable(if (at == Section.PROJECT) 1f else 0f) }
+        var from by remember { mutableStateOf(1) }
+        LaunchedEffect(section) {
+            if (visible) {
+                if (progress.value < 1f) progress.animateTo(1f, tween(Motion.ms(240), easing = FastOutSlowInEasing))
+            } else {
+                // Remember which side to come back from, based on where the user went.
+                from = if (at.ordinal > section.ordinal) 1 else -1
+                progress.snapTo(0f)
+            }
+        }
         Box(Modifier.fillMaxSize().layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
             layout(placeable.width, placeable.height) {
-                if (visible) placeable.placeWithLayer(0, 0) { alpha = progress; translationY = (1f - progress) * 24.dp.toPx() }
+                if (visible) placeable.placeWithLayer(0, 0) {
+                    alpha = progress.value
+                    translationX = (1f - progress.value) * from * 40.dp.toPx()
+                }
             }
         }) { content() }
     }

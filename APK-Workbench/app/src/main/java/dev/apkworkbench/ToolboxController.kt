@@ -893,6 +893,8 @@ class ToolboxController(
                                 } else {
                                     busy = true
                                     val operation = selectedOperation
+                                    dev.apkworkbench.diag.Diag.set("工具箱操作", "$operation，输入 $selectedName")
+                                    dev.apkworkbench.diag.Diag.log("工具箱执行 $operation，输入 $selectedName")
                                     val findValue = operationFind
                                     val replaceValue = operationReplace
                                     val storeUri = keyStoreUri
@@ -916,7 +918,8 @@ class ToolboxController(
                                                     ApkTransformEngine.run(this@ToolboxController, temp, operation, findValue, replaceValue)
                                                 }
                                             } catch (e: Exception) {
-                                                WorkbenchOperationResult("操作失败", e.message ?: e.javaClass.simpleName)
+                                                dev.apkworkbench.diag.Diag.report("工具箱操作失败：$operation", e)
+                                                WorkbenchOperationResult("操作失败", "${e.message ?: e.javaClass.simpleName}（详情见“更多 → 运行日志与故障”）")
                                             } finally {
                                                 temp.delete()
                                                 keyTemp?.delete()

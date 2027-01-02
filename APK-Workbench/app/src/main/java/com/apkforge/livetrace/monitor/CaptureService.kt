@@ -48,7 +48,7 @@ class CaptureService : Service() {
             ACTION_STOP -> { stopCapture(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
             else -> startCapture()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startCapture() {
@@ -66,7 +66,9 @@ class CaptureService : Service() {
         networkSessionStart = System.currentTimeMillis()
         networkMonitor = NetworkUsageMonitor(this)
         var lastNetworkSample = 0L
+        dev.apkworkbench.diag.Diag.log("开始采集，目标 $targetPackage")
         pollJob = scope.launch {
+            try {
             while (isActive) {
                 if (monitor.hasAccess()) {
                     val batch = monitor.recentForegroundEvents(cursor)
@@ -86,6 +88,14 @@ class CaptureService : Service() {
                     }
                 }
                 delay(2_000)
+            }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                dev.apkworkbench.diag.Diag.report("运行时采集出错，已停止", e, "目标 $targetPackage，已记录 $sessionEventCount 条")
+                stopCapture()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
             }
         }
     }

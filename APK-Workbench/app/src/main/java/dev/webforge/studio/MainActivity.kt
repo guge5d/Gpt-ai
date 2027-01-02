@@ -122,6 +122,13 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
         }
     }
 
+    /** Returning true keeps the app alive; the screen is rebuilt with a fresh browser. */
+    private fun rendererGone(detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+        dev.apkworkbench.diag.Diag.report("网页内核进程退出", extra = "网址：${pageUrl}\n${if (detail?.didCrash() == true) "网页内核崩溃" else "系统为回收内存结束了它"}。浏览器已重新创建。")
+        mainHandler.post { activity.recreate() }
+        return true
+    }
+
     private var networkSearch by mutableStateOf("")
     private var networkFilter by mutableStateOf("ALL")
     private var selectedNetworkEntry by mutableStateOf<NetworkEntry?>(null)
@@ -255,6 +262,7 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
                 }
             }
             webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean = rendererGone(detail)
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
                     return handleExternalNavigation(uri, view)
@@ -881,6 +889,7 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
             view.settings.allowUniversalAccessFromFileURLs = false
             view.settings.blockNetworkLoads = true
             view.webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean = rendererGone(detail)
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                     val scheme = request?.url?.scheme?.lowercase() ?: return null
                     if (scheme == "http" || scheme == "https") {
@@ -1070,6 +1079,7 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
             } }
         ), "WebForgeBridge")
         popup.webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean = rendererGone(detail)
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
                 return handleExternalNavigation(uri, view)

@@ -312,6 +312,36 @@ def main():
     adb("shell", "settings", "put", "system", "user_rotation", "0")
     time.sleep(2)
 
+    # Transitions off and back on, then the fault monitor: trigger a crash on purpose.
+    nav("项目")
+    tap("更多")
+    tap("动画：快", exact=False)
+    nav("取证")
+    nav("项目")
+    tap("更多")
+    tap("运行日志与故障")
+    show("journal")
+    if not wait("运行日志与故障", 10):
+        failures.append("journal screen missing")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1.5)
+    tap("更多")
+    hit = wait("测试闪退提示", 10, True)
+    if not hit:
+        failures.append("test crash entry missing")
+    else:
+        adb("shell", "input", "tap", str(hit[0]), str(hit[1]))
+        if not wait("应用遇到问题", 20):
+            failures.append("crash screen did not appear")
+        show("crash screen")
+        if not wait("IllegalStateException", 5):
+            failures.append("crash report lacks the exception")
+        adb("logcat", "-b", "all", "-c")
+        tap("重新启动应用")
+        if not wait("证据", 30):
+            failures.append("restart after crash failed")
+        check("restart after crash")
+
     # Relaunch: the project must still be there.
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "am", "start", "-W", "-n", f"{PKG}/dev.apkworkbench.hub.HubActivity")

@@ -76,4 +76,22 @@ class CoreTest {
         val files = listOf("a.apks", "b.zip").map { n -> n to File(dir, n).apply { writeText("not a manifest") } }
         assertEquals(2, Importer.groupSplits(files).size)
     }
+
+    @Test fun journalKeepsTrailAndReports() {
+        var clock = 1000L
+        val journal = Journal(temp()) { clock++ }
+        journal.log("打开 https://example.com/a?token=secret")
+        repeat(3000) { journal.log("事件 $it " + "x".repeat(40)) }
+        assertTrue(journal.tail(5).lines().size == 5 && journal.tail().contains("事件 2999"))
+        val first = journal.report("应用闪退", listOf("错误" to "boom", "空" to ""))
+        assertTrue(first.readText().contains("== 错误 ==") && !first.readText().contains("== 空 =="))
+        repeat(40) { journal.report("任务失败", listOf("错误" to "x")) }
+        assertEquals(30, journal.list().size)
+    }
+
+    @Test fun journalDropsQueryStrings() {
+        val journal = Journal(temp())
+        journal.log("打开 https://example.com/a?token=secret")
+        assertTrue(!journal.tail().contains("secret"))
+    }
 }
