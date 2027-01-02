@@ -360,3 +360,14 @@ CI、APK 构建与真机验证状态分别报告。
 - 所有拒绝路径必须返回稳定 HUA-IR 诊断代码并保留对应 nodeId；不得让不可信 IR 进入 JS 后端后才抛出类型转换或代码生成异常。
 - 当前已添加相应回归测试源码；Gradle/JUnit 与真实 JS runtime 验证尚未执行。
 
+
+
+## 追加：外部 IR 表达式结果类型一致性（2027-01-02）
+
+- 标识符节点的 `type` 必须与其引用符号的 `declaredType` 一致。
+- 一元表达式结果类型必须符合运算符语义：逻辑非为 BOOLEAN，数值正负为 NUMBER。
+- 二元表达式结果类型必须符合当前 IR 语义：逻辑/比较/相等运算为 BOOLEAN；数值运算为 NUMBER；两个 TEXT 相加为 TEXT。
+- 当前内置函数 `显示` 的 IR 返回类型必须为 NULL。
+- 不一致时返回 `HUA-IR010`，诊断保留对应节点 ID。
+- 新增回归测试覆盖错误标识符类型、一元结果类型、二元结果类型和内置函数返回类型。
+- 当前五个 JUnit 测试文件静态计数为 **80 项**：HuaCompilerTest 44、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。测试尚未实际运行。
