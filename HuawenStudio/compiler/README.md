@@ -15,7 +15,7 @@
 - JavaScript Source Map v3：后端按 IR 节点记录映射片段，使用 Base64 VLQ 编码，保存 `sourcesContent`，JavaScript 源列按 UTF-16 code units 计算。
 - CLI 使用有界流读取，源文件最大 4 MiB；严格按 UTF-8 解码，拒绝非法字节序列；检测 JavaScript/Source Map 输出与源文件的规范化路径冲突。
 - 编译器资源预算：源文本最多 4 Mi UTF-16 单元、词元最多 200,000（包含 NL、INDENT、DEDENT 和 EOF 等结构 Token）、词法诊断总数最多 10,000 条（含最终 HUA-L004 上限诊断）、单个字符串字面量最多 1 Mi 字符、语法递归嵌套最多 128 层、AST 深度最多 256、AST/IR 节点最多 100,000；超限返回 HUA-L004/HUA-P004，而不是继续无限分配或递归。
-- IR Validator 使用显式栈遍历；在构建符号索引和入队前检查根节点/符号数量，并在每次入队前执行节点预算检查，避免外部 IR 的超大参数/分支列表先造成队列膨胀；同时按对象身份检测重复展开，拒绝通过调用参数/条件分支可变列表构造的循环 IR 对象图，避免重复遍历直至耗尽节点预算；校验外部 IR 的调用目标名称，仅允许当前语义层和后端实际实现的内置函数“显示”，拒绝任意 JavaScript 全局函数入口，非法名称返回 HUA-IR005；Parser 对递归语法入口设置深度上限，AST 复杂度在语义分析前迭代检查。 验证器同时检查变量声明节点和标识符引用的 symbolId，拒绝悬空声明符号引用；外部 IR 的符号名称必须符合 NFC 规范化后的 Hua 标识符规则，且一元/二元运算符必须属于后端明确支持的集合；字面量必须满足类型和值域约束（数字必须有限、文本必须是合法 Unicode、布尔必须是 Boolean、空值必须为 null），避免不可信对象的 toString() 或非法值进入生成代码。字面量校验失败返回 HUA-IR009；标识符、运算符表达式及当前内置函数调用的结果类型必须符合其 IR 语义签名，不一致时返回 HUA-IR010。
+- IR Validator 使用显式栈遍历；在构建符号索引和入队前检查根节点/符号数量，并在每次入队前执行节点预算检查，避免外部 IR 的超大参数/分支列表先造成队列膨胀；同时按对象身份检测重复展开，拒绝通过调用参数/条件分支可变列表构造的循环 IR 对象图，避免重复遍历直至耗尽节点预算；校验外部 IR 的调用目标名称，仅允许当前语义层和后端实际实现的内置函数“显示”，拒绝任意 JavaScript 全局函数入口，非法名称返回 HUA-IR005；Parser 对递归语法入口设置深度上限，AST 复杂度在语义分析前迭代检查。 验证器同时检查变量声明节点和标识符引用的 symbolId，拒绝悬空声明符号引用；外部 IR 的符号名称必须符合 NFC 规范化后的 Hua 标识符规则，且一元/二元运算符必须属于后端明确支持的集合；字面量必须满足类型和值域约束（数字必须有限、文本必须是合法 Unicode、布尔必须是 Boolean、空值必须为 null），避免不可信对象的 toString() 或非法值进入生成代码。字面量校验失败返回 HUA-IR009；标识符、运算符表达式及当前内置函数调用的结果类型必须符合其 IR 语义签名，不一致时返回 HUA-IR010。IR 验证器还拒绝同一 scopeId 下重复的 NFC 规范化符号名（HUA-IR011），要求变量声明/表达式语句/条件语句节点自身类型为 VOID，并对模块元数据、符号字符串、nodeId、originNodeIds 和 sourceFiles 设置单项/总量预算（超限返回 HUA-IR004）。
 - CLI 默认不把原始 Hua 源码嵌入 Source Map；需要显式传入 `--include-sources-content` 才会写入 `sourcesContent`。编译器 API 为兼容性默认仍允许嵌入，调用者可传 `includeSourcesContent = false`。
 - Source Map 的 sources 使用相对于 map 文件目录的路径；SourceSpan 映射严格检查范围；UTF-8 字节偏移表按码点宽度计算。
 - SourceManager 对相对项目路径统一分隔符、折叠重复分隔符和 `.`/`..` 段，并拒绝绝对路径、越出项目根目录的路径及控制字符；register/latest/unregister 使用同一规范化规则，保留路径大小写。SourceManager 提供 `unregister(path)` 与 `clear()`，宿主关闭项目时必须释放管理器持有的引用。
@@ -67,10 +67,17 @@ gradle run --args="samples/hello.hua build/hello.js"
 
 ## 当前测试与验证状态
 
-当前五个 JUnit 测试文件共 **81 项 `@Test` 方法**：`HuaCompilerTest.kt` 45 项、`HuaCompilerCliTest.kt` 12 项、`SourceCompilationTest.kt` 5 项、`SourceMapTest.kt` 9 项、`SourceModelTest.kt` 10 项。该数字仅为源码静态计数；Gradle/JUnit 尚未实际执行，不代表通过。Node.js 冒烟测试、压力测试、CI 和 Android 真机验证也尚未执行。
+当前五个 JUnit 测试文件共 **85 项 `@Test` 方法**：`HuaCompilerTest.kt` 49 项、`HuaCompilerCliTest.kt` 12 项、`SourceCompilationTest.kt` 5 项、`SourceMapTest.kt` 9 项、`SourceModelTest.kt` 10 项。该数字仅为源码静态计数；Gradle/JUnit 尚未实际执行，不代表通过。Node.js 冒烟测试、压力测试、CI 和 Android 真机验证也尚未执行。
 
 词法诊断总数上限为 10,000 条，包含最终 HUA-L004 上限诊断；达到上限后立即停止扫描。Lexer 的普通 Token 扫描循环和字符串字面量内部扫描循环均检查 `limitReached`，字符串中的非法转义达到上限后不会继续遍历剩余字符。结构 Token（换行、缩进、反缩进和 EOF）也计入同一 Token 预算，不允许通过文件尾部标记突破上限。
 
+
+## BUG-30：外部 IR 作用域、语句类型与元数据预算校验
+
+- 同一 scopeId 下不允许出现重复的 nameNormalized，返回 HUA-IR011；不同作用域允许同名。
+- HuaIrVariableDeclaration、HuaIrExpressionStatement、HuaIrIf 的节点类型必须为 VOID，违规返回 HUA-IR010。
+- 模块元数据、符号字段、nodeId、originNodeIds 和 sourceFiles 均有长度/总量/数量预算，违规返回 HUA-IR004。
+- 新增重复作用域名称、跨作用域同名、语句类型错误及外部元数据/来源映射超限回归测试。
 
 ## BUG-29：外部 IR 操作数、条件与变量初始化类型校验
 
