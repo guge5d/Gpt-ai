@@ -111,6 +111,15 @@ class HuaCompilerTest {
         assertTrue(result.javascript!!.contains("console.log(年龄)"))
     }
 
+    @Test fun typedIrKeepsConditionalBranchScopesSeparate() {
+        val result = HuaCompiler.compile("如果 真：\n    定义 甲 = 1\n否则：\n    定义 乙 = 2")
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        val symbols = assertNotNull(result.ir).symbols
+        assertEquals(2, symbols.size)
+        assertFalse(symbols[0].scopeId == symbols[1].scopeId)
+        assertTrue(symbols.all { it.scopeId != "scope:module" })
+    }
+
     @Test fun irValidatorRejectsDanglingSymbolReferences() {
         val span = SourceSpan(0, 1, 1, 1)
         val dangling = HuaIrIdentifier("n1", span, HuaIrType.NUMBER, "missing-symbol")
