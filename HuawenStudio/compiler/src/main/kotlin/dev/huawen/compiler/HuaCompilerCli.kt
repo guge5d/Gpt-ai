@@ -94,7 +94,8 @@ internal object HuaCompilerCli {
         val sourcePath = try {
             output.parent.toRealPath().relativize(input).toString().replace('\\', '/')
         } catch (_: IllegalArgumentException) {
-            input.fileName.toString()
+            stderr.println("无法为跨文件系统根的源文件和输出目录生成可靠的相对 Source Map 路径。")
+            return 2
         }
         val snapshot = try {
             SourceManager().register(sourcePath, sourceText)
