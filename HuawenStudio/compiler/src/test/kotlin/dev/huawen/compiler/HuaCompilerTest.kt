@@ -174,6 +174,10 @@ class HuaCompilerTest {
         assertFalse(tooDeep.success)
         assertEquals("HUA-P004", tooDeep.diagnostics.first().code)
 
+        val tooNested = HuaCompiler.compile("显示(" + "!".repeat(HuaCompilerLimits.MAX_NESTING_DEPTH + 2) + "真)")
+        assertFalse(tooNested.success)
+        assertEquals("HUA-P004", tooNested.diagnostics.first().code)
+
         val hugeLiteral = "显示(\"" + "x".repeat(HuaCompilerLimits.MAX_STRING_LITERAL_CHARS + 1) + "\")"
         val tooLong = HuaCompiler.compile(hugeLiteral)
         assertFalse(tooLong.success)
