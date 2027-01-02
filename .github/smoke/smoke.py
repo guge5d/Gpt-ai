@@ -58,6 +58,8 @@ def tap(text, exact=True, seconds=20, required=True):
         if required:
             failures.append(f"not found: {text}")
             show("missing " + text)
+            if len(failures) >= 4:
+                finish()
         return False
     adb("shell", "input", "tap", str(hit[0]), str(hit[1]))
     time.sleep(1.5)
@@ -89,6 +91,10 @@ def main():
     print(adb("install", "-g", apk))
     listed = adb("shell", "pm", "list", "packages", "-3")
     PKG = next(l.split(":", 1)[1] for l in listed.split() if "workbench" in l)
+    # A slow emulator can show "Pixel Launcher isn't responding" over everything.
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+    adb("shell", "am", "broadcast", "-a", "android.intent.action.CLOSE_SYSTEM_DIALOGS")
+    time.sleep(20)
     adb("logcat", "-c")
     print(adb("shell", "am", "start", "-W", "-n", f"{PKG}/dev.apkworkbench.hub.HubActivity"))
     time.sleep(5)
