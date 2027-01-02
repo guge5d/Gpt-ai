@@ -1,6 +1,7 @@
 package dev.huawen.compiler
 
 import java.io.File
+import java.text.Normalizer
 import kotlin.system.exitProcess
 
 data class SourceSpan(val start: Int, val end: Int, val line: Int, val column: Int)
@@ -47,7 +48,7 @@ private class Lexer(private val source: String) {
                 val ch = line[i]
                 if (ch == ' ' || ch == '\r') { i++; continue }
                 if (ch == '#') break
-                fun span() = SourceSpan(offset + start, offset + i, lineNo + 1, start + 1)
+                fun span() = SourceSpan(offset + start, offset + i, lineNo + 1, line.codePointCount(0, start) + 1)
                 when {
                     ch == '"' || ch == '\'' || ch == '「' -> {
                         val close = if (ch == '「') '」' else ch
@@ -89,10 +90,16 @@ private class Lexer(private val source: String) {
                         if (number == null || !number.isFinite()) errors += Diagnostic("HUA-L002", "数字字面量无效或超出有限数值范围。", span())
                         out += Token(K.NUMBER, rawNumber, span())
                     }
-                    Character.isUnicodeIdentifierStart(ch) || ch == '_' -> {
-                        i++
-                        while (i < line.length && (Character.isUnicodeIdentifierPart(line[i]) || line[i] == '_')) i++
-                        out += Token(K.ID, line.substring(start, i), span())
+                    Character.isUnicodeIdentifierStart(line.codePointAt(i)) || line.codePointAt(i) == '_'.code -> {
+                        i += Character.charCount(line.codePointAt(i))
+                        while (i < line.length) {
+                            val codePoint = line.codePointAt(i)
+                            if (!Character.isUnicodeIdentifierPart(codePoint) && codePoint != '_'.code) break
+                            i += Character.charCount(codePoint)
+                        }
+                        val rawIdentifier = line.substring(start, i)
+                        val normalizedIdentifier = Normalizer.normalize(rawIdentifier, Normalizer.Form.NFC)
+                        out += Token(K.ID, normalizedIdentifier, span())
                     }
                     ch == ':' || ch == '：' -> { i++; out += Token(K.COLON, ":", span()) }
                     ch == ',' -> { i++; out += Token(K.COMMA, ",", span()) }
@@ -105,8 +112,9 @@ private class Lexer(private val source: String) {
                         } else if (ch in charArrayOf('+', '-', '*', '/', '%', '<', '>', '!', '=')) {
                             i++; out += Token(K.OP, ch.toString(), span())
                         } else {
-                            i++
-                            errors += Diagnostic("HUA-L002", "无法识别的字符：$ch", span())
+                            val invalidCodePoint = line.codePointAt(i)
+                            i += Character.charCount(invalidCodePoint)
+                            errors += Diagnostic("HUA-L002", "无法识别的字符：" + String(Character.toChars(invalidCodePoint)), span())
                         }
                     }
                 }
@@ -346,7 +354,7 @@ private class JsBackend {
     }
     private fun expr(e: Expr): String = when (e) {
         is Num -> e.value.toString().removeSuffix(".0")
-        is Str -> "\"" + e.value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""
+        is Str -> quote(e.value)
         is Bool -> e.value.toString(); is Nil -> "null"; is Name -> e.value
         is Unary -> if (e.op == "非") "(!${expr(e.value)})" else "(${e.op}${expr(e.value)})"
         is Call -> {
@@ -371,13 +379,35 @@ private class JsBackend {
             }
         }
     }
+    private fun quote(value: String): String = buildString {
+        append('"')
+        for (ch in value) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                else -> {
+                    if (ch.code < 0x20 || ch == '\u2028' || ch == '\u2029') {
+                        append("\\u")
+                        append(ch.code.toString(16).padStart(4, '0'))
+                    } else append(ch)
+                }
+            }
+        }
+        append('"')
+    }
+
 }
 
 data class CompileResult(val javascript: String?, val diagnostics: List<Diagnostic>) {
     val success get() = javascript != null && diagnostics.isEmpty()
 }
 object HuaCompiler {
-    const val VERSION = "0.1.0"
+    const val VERSION = "0.1.1"
     fun compile(source: String): CompileResult {
         val (tokens, lexErrors) = Lexer(source).scan()
         if (lexErrors.isNotEmpty()) return CompileResult(null, lexErrors)
