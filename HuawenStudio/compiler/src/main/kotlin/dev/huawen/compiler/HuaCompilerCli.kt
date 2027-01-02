@@ -186,23 +186,57 @@ internal object HuaCompilerCli {
             Files.isSameFile(leftOriginal, rightOriginal)
     }
 
-    private fun writeArtifactsAtomically(
+    internal fun writeArtifactsAtomically(
         mapPath: Path,
         mapBytes: ByteArray,
         javascriptPath: Path,
-        javascriptBytes: ByteArray
+        javascriptBytes: ByteArray,
+        move: (Path, Path) -> Unit = ::moveAtomically
     ) {
         val directory = javascriptPath.parent
         val mapTemp = Files.createTempFile(directory, ".huawen-map-", ".tmp")
         val javascriptTemp = Files.createTempFile(directory, ".huawen-js-", ".tmp")
+        val mapExisted = Files.exists(mapPath)
+        val javascriptExisted = Files.exists(javascriptPath)
+        var mapBackup: Path? = null
+        var javascriptBackup: Path? = null
         try {
+            if (mapExisted) {
+                mapBackup = Files.createTempFile(directory, ".huawen-map-backup-", ".tmp")
+                Files.copy(mapPath, mapBackup, StandardCopyOption.REPLACE_EXISTING)
+            }
+            if (javascriptExisted) {
+                javascriptBackup = Files.createTempFile(directory, ".huawen-js-backup-", ".tmp")
+                Files.copy(javascriptPath, javascriptBackup, StandardCopyOption.REPLACE_EXISTING)
+            }
+
             Files.write(mapTemp, mapBytes)
             Files.write(javascriptTemp, javascriptBytes)
-            moveAtomically(mapTemp, mapPath)
-            moveAtomically(javascriptTemp, javascriptPath)
+            try {
+                move(mapTemp, mapPath)
+                move(javascriptTemp, javascriptPath)
+            } catch (writeFailure: IOException) {
+                try {
+                    if (mapExisted) {
+                        Files.copy(mapBackup!!, mapPath, StandardCopyOption.REPLACE_EXISTING)
+                    } else {
+                        Files.deleteIfExists(mapPath)
+                    }
+                    if (javascriptExisted) {
+                        Files.copy(javascriptBackup!!, javascriptPath, StandardCopyOption.REPLACE_EXISTING)
+                    } else {
+                        Files.deleteIfExists(javascriptPath)
+                    }
+                } catch (rollbackFailure: IOException) {
+                    writeFailure.addSuppressed(rollbackFailure)
+                }
+                throw writeFailure
+            }
         } finally {
             Files.deleteIfExists(mapTemp)
             Files.deleteIfExists(javascriptTemp)
+            mapBackup?.let(Files::deleteIfExists)
+            javascriptBackup?.let(Files::deleteIfExists)
         }
     }
 
