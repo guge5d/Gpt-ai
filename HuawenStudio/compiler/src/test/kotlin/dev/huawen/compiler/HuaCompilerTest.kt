@@ -283,7 +283,7 @@ class HuaCompilerTest {
 
 
     @Test fun rejectsUnpairedUtf16SurrogatesInDirectCompilerApi() {
-        val source = "显示(\"" + '\\uD800' + "\")"
+        val source = "显示(\"" + '\uD800' + "\")"
         val result = HuaCompiler.compile(source)
         assertFalse(result.success)
         assertEquals("HUA-L002", result.diagnostics.first().code)
