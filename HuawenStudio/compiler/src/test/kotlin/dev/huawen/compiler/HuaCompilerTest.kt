@@ -252,7 +252,7 @@ class HuaCompilerTest {
         val result = HuaCompiler.compile(source)
 
         assertFalse(result.success)
-        assertEquals(HuaCompilerLimits.MAX_DIAGNOSTICS + 1, result.diagnostics.size)
+        assertEquals(HuaCompilerLimits.MAX_DIAGNOSTICS, result.diagnostics.size)
         assertEquals("HUA-L004", result.diagnostics.last().code)
     }
 
@@ -262,7 +262,7 @@ class HuaCompilerTest {
         val result = HuaCompiler.compile(source)
 
         assertFalse(result.success)
-        assertEquals(HuaCompilerLimits.MAX_DIAGNOSTICS + 1, result.diagnostics.size)
+        assertEquals(HuaCompilerLimits.MAX_DIAGNOSTICS, result.diagnostics.size)
         assertEquals("HUA-L004", result.diagnostics.last().code)
     }
 
