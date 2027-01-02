@@ -254,4 +254,20 @@ class HuaCompilerTest {
         assertEquals(10, missing.span.start)
     }
 
+
+    @Test fun rejectsPathologicalBlankLineFloodBeforeSplitting() {
+        val source = "\\n".repeat(HuaCompilerLimits.MAX_LINES)
+        val result = HuaCompiler.compile(source)
+        assertFalse(result.success)
+        assertEquals("HUA-L004", result.diagnostics.first().code)
+    }
+
+    @Test fun reportsCorrectLineAfterCrLfBoundary() {
+        val result = HuaCompiler.compile("定义 名称 = 1\\r\\n显示(缺失)")
+        assertFalse(result.success)
+        val diagnostic = result.diagnostics.single { it.code == "HUA-S002" }
+        assertEquals(2, diagnostic.span.line)
+        assertEquals(4, diagnostic.span.column)
+    }
+
 }
