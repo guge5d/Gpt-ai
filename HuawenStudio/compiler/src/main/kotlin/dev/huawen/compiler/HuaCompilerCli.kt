@@ -196,18 +196,35 @@ internal object HuaCompilerCli {
         move: (Path, Path) -> Unit = ::moveAtomically,
         createTemp: (Path, String, String) -> Path = { directory, prefix, suffix ->
             Files.createTempFile(directory, prefix, suffix)
-        }
+        },
+        restore: (Path?, Path, Boolean) -> Unit = { backup, target, existed ->
+            if (existed) {
+                Files.copy(
+                    backup ?: throw IOException("缺少产物备份：$target"),
+                    target,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } else {
+                Files.deleteIfExists(target)
+            }
+        },
+        deleteTemp: (Path) -> Unit = { path -> Files.deleteIfExists(path) }
     ) {
         val directory = javascriptPath.parent
-        val mapTemp = createTemp(directory, ".huawen-map-", ".tmp")
+        var mapTemp: Path? = null
         var javascriptTemp: Path? = null
-        val mapExisted = Files.exists(mapPath)
-        val javascriptExisted = Files.exists(javascriptPath)
         var mapBackup: Path? = null
         var javascriptBackup: Path? = null
+        var operationFailure: Throwable? = null
+
         try {
-            val jsTemp = createTemp(directory, ".huawen-js-", ".tmp")
-            javascriptTemp = jsTemp
+            // All temporary-file creation and target inspection must be inside
+            // the protected region so every successfully created file is cleaned.
+            mapTemp = createTemp(directory, ".huawen-map-", ".tmp")
+            val mapExisted = Files.exists(mapPath)
+            val javascriptExisted = Files.exists(javascriptPath)
+
+            javascriptTemp = createTemp(directory, ".huawen-js-", ".tmp")
             if (mapExisted) {
                 mapBackup = createTemp(directory, ".huawen-map-backup-", ".tmp")
                 Files.copy(mapPath, mapBackup, StandardCopyOption.REPLACE_EXISTING)
@@ -218,32 +235,56 @@ internal object HuaCompilerCli {
             }
 
             Files.write(mapTemp, mapBytes)
-            Files.write(jsTemp, javascriptBytes)
+            Files.write(javascriptTemp, javascriptBytes)
+
             try {
                 move(mapTemp, mapPath)
-                move(jsTemp, javascriptPath)
-            } catch (writeFailure: IOException) {
+                move(javascriptTemp, javascriptPath)
+            } catch (writeFailure: Exception) {
+                // Roll back each artifact independently. A failure restoring the
+                // map must never prevent an attempt to restore JavaScript.
                 try {
-                    if (mapExisted) {
-                        Files.copy(mapBackup!!, mapPath, StandardCopyOption.REPLACE_EXISTING)
-                    } else {
-                        Files.deleteIfExists(mapPath)
-                    }
-                    if (javascriptExisted) {
-                        Files.copy(javascriptBackup!!, javascriptPath, StandardCopyOption.REPLACE_EXISTING)
-                    } else {
-                        Files.deleteIfExists(javascriptPath)
-                    }
-                } catch (rollbackFailure: IOException) {
-                    writeFailure.addSuppressed(rollbackFailure)
+                    restore(mapBackup, mapPath, mapExisted)
+                } catch (rollbackFailure: Exception) {
+                    writeFailure.addSuppressed(
+                        IOException("恢复 Source Map 产物失败：$mapPath", rollbackFailure)
+                    )
+                }
+                try {
+                    restore(javascriptBackup, javascriptPath, javascriptExisted)
+                } catch (rollbackFailure: Exception) {
+                    writeFailure.addSuppressed(
+                        IOException("恢复 JavaScript 产物失败：$javascriptPath", rollbackFailure)
+                    )
                 }
                 throw writeFailure
             }
+        } catch (failure: Throwable) {
+            operationFailure = failure
+            throw failure
         } finally {
-            Files.deleteIfExists(mapTemp)
-            javascriptTemp?.let(Files::deleteIfExists)
-            mapBackup?.let(Files::deleteIfExists)
-            javascriptBackup?.let(Files::deleteIfExists)
+            val cleanupFailures = mutableListOf<Exception>()
+            listOfNotNull(mapTemp, javascriptTemp, mapBackup, javascriptBackup).forEach { path ->
+                try {
+                    deleteTemp(path)
+                } catch (cleanupFailure: Exception) {
+                    // Continue attempting all remaining cleanup operations.
+                    cleanupFailures += cleanupFailure
+                }
+            }
+
+            if (cleanupFailures.isNotEmpty()) {
+                val cleanupError = IOException(
+                    "编译产物写入流程结束，但 " + cleanupFailures.size + " 个临时文件/备份清理失败。"
+                )
+                cleanupFailures.forEach(cleanupError::addSuppressed)
+                val primaryFailure = operationFailure
+                if (primaryFailure != null) {
+                    primaryFailure.addSuppressed(cleanupError)
+                } else {
+                    throw cleanupError
+                }
+            }
         }
     }
 
