@@ -153,7 +153,7 @@ internal object HuaCompilerCli {
         val javascript = javascriptCode + "\n//# sourceMappingURL=$mapUrl\n"
 
         return try {
-            writeArtifactsAtomically(
+            writeArtifactsWithRollback(
                 mapOutput,
                 sourceMap.toJson().toByteArray(StandardCharsets.UTF_8),
                 output,
@@ -188,7 +188,7 @@ internal object HuaCompilerCli {
             Files.isSameFile(leftOriginal, rightOriginal)
     }
 
-    internal fun writeArtifactsAtomically(
+    internal fun writeArtifactsWithRollback(
         mapPath: Path,
         mapBytes: ByteArray,
         javascriptPath: Path,
