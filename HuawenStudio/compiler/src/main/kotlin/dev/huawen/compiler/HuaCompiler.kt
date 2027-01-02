@@ -719,7 +719,7 @@ data class CompileResult(
     val sourceMapJson: String? get() = sourceMap?.toJson()
 }
 object HuaCompiler {
-    const val VERSION = "0.2.0"
+    const val VERSION = "0.3.0"
     fun compile(source: String, snapshot: SourceSnapshot? = null): CompileResult {
         require(snapshot == null || snapshot.text == source) { "Source snapshot text must match the compilation input." }
         val (tokens, lexErrors) = Lexer(source, snapshot).scan()
@@ -745,12 +745,24 @@ fun main(args: Array<String>) {
     if (args.isEmpty()) { System.err.println("用法：huawen-compiler <source.hua> [output.js]"); return }
     val input = File(args[0])
     if (!input.isFile) { System.err.println("找不到源文件：${input.path}"); exitProcess(1) }
-    val result = HuaCompiler.compile(input.readText(Charsets.UTF_8))
+
+    val snapshot = SourceManager().register(input.name, input.readText(Charsets.UTF_8))
+    val sourceResult = HuaSourceCompiler.compile(snapshot)
+    val result = sourceResult.result
     if (!result.success) {
         result.diagnostics.forEach { d -> System.err.println("${input.path}:${d.span.line}:${d.span.column}: ${d.code}: ${d.message}") }
         exitProcess(1)
     }
+
     val output = File(args.getOrNull(1) ?: input.resolveSibling(input.nameWithoutExtension + ".js").path)
-    output.writeText(result.javascript!!, Charsets.UTF_8)
+    val mapOutput = File(output.path + ".map")
+    val sourceMap = result.sourceMap?.copy(file = output.name)
+        ?: error("Source-aware compilation did not produce a Source Map.")
+    mapOutput.writeText(sourceMap.toJson(), Charsets.UTF_8)
+    output.writeText(
+        result.javascript!! + "\n//# sourceMappingURL=${mapOutput.name}\n",
+        Charsets.UTF_8
+    )
     println("编译成功：${output.path}")
+    println("Source Map：${mapOutput.path}")
 }
