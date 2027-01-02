@@ -1,0 +1,94 @@
+package dev.huawen.compiler
+
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class HuaCompilerCliTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    @Test
+    fun refusesJavascriptOutputThatAliasesTheInputFile() {
+        val input = tempDir.resolve("main.hua")
+        val original = "显示(「保留原文件」)"
+        Files.writeString(input, original, StandardCharsets.UTF_8)
+        val errors = ByteArrayOutputStream()
+
+        val exitCode = HuaCompilerCli.run(
+            arrayOf(input.toString(), input.toString()),
+            PrintStream(ByteArrayOutputStream()),
+            PrintStream(errors)
+        )
+
+        assertEquals(2, exitCode)
+        assertEquals(original, Files.readString(input, StandardCharsets.UTF_8))
+        assertTrue(errors.toString(StandardCharsets.UTF_8).contains("拒绝覆盖源文件"))
+    }
+
+    @Test
+    fun refusesSourceMapOutputThatAliasesTheInputFile() {
+        val input = tempDir.resolve("main.js.map")
+        val original = "显示(「map collision」)"
+        val output = tempDir.resolve("main.js")
+        Files.writeString(input, original, StandardCharsets.UTF_8)
+        val errors = ByteArrayOutputStream()
+
+        val exitCode = HuaCompilerCli.run(
+            arrayOf(input.toString(), output.toString()),
+            PrintStream(ByteArrayOutputStream()),
+            PrintStream(errors)
+        )
+
+        assertEquals(2, exitCode)
+        assertEquals(original, Files.readString(input, StandardCharsets.UTF_8))
+        assertFalse(Files.exists(output))
+        assertTrue(errors.toString(StandardCharsets.UTF_8).contains("拒绝覆盖源文件"))
+    }
+
+    @Test
+    fun rejectsMalformedUtf8InsteadOfReplacingInvalidBytes() {
+        val input = tempDir.resolve("invalid.hua")
+        val output = tempDir.resolve("out.js")
+        Files.write(input, byteArrayOf(0xC3.toByte(), 0x28))
+        val errors = ByteArrayOutputStream()
+
+        val exitCode = HuaCompilerCli.run(
+            arrayOf(input.toString(), output.toString()),
+            PrintStream(ByteArrayOutputStream()),
+            PrintStream(errors)
+        )
+
+        assertEquals(1, exitCode)
+        assertFalse(Files.exists(output))
+        assertTrue(errors.toString(StandardCharsets.UTF_8).contains("HUA-L004"))
+    }
+
+    @Test
+    fun writesMapSourcesRelativeToMapDirectoryWhenOutputIsElsewhere() {
+        val sourceDirectory = Files.createDirectories(tempDir.resolve("src"))
+        val outputDirectory = Files.createDirectories(tempDir.resolve("build"))
+        val input = sourceDirectory.resolve("main.hua")
+        val output = outputDirectory.resolve("bundle.js")
+        Files.writeString(input, "显示(「路径正确」)", StandardCharsets.UTF_8)
+
+        val exitCode = HuaCompilerCli.run(
+            arrayOf(input.toString(), output.toString()),
+            PrintStream(ByteArrayOutputStream()),
+            PrintStream(ByteArrayOutputStream())
+        )
+
+        assertEquals(0, exitCode)
+        assertTrue(Files.exists(output))
+        val map = Files.readString(output.resolveSibling("bundle.js.map"), StandardCharsets.UTF_8)
+        assertTrue(map.contains("\"sources\":[\"../src/main.hua\"]"), map)
+        assertTrue(Files.readString(output, StandardCharsets.UTF_8).contains("sourceMappingURL=bundle.js.map"))
+    }
+}
