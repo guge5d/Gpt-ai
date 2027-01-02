@@ -315,7 +315,10 @@ private data class JsGeneratedOutput(
     val sourceMap: SourceMapV3?
 )
 
-private class JsCodeWriter(private val snapshot: SourceSnapshot?) {
+private class JsCodeWriter(
+    private val snapshot: SourceSnapshot?,
+    private val includeSourcesContent: Boolean
+) {
     private val output = StringBuilder()
     private val entries = mutableListOf<SourceMapEntry>()
     private var generatedLine = 0
@@ -373,7 +376,7 @@ private class JsCodeWriter(private val snapshot: SourceSnapshot?) {
             SourceMapV3(
                 sources = listOf(it.file.path),
                 mappings = SourceMapV3Encoder.encode(immutableEntries),
-                sourcesContent = listOf(it.text),
+                sourcesContent = listOf(if (includeSourcesContent) it.text else null),
                 entries = immutableEntries
             )
         }
@@ -383,12 +386,13 @@ private class JsCodeWriter(private val snapshot: SourceSnapshot?) {
 
 private class JsIrBackend(
     private val module: HuaIrModule,
-    private val snapshot: SourceSnapshot? = null
+    private val snapshot: SourceSnapshot? = null,
+    private val includeSourcesContent: Boolean = true
 ) {
     private val symbols = module.symbols.associateBy { it.symbolId }
 
     fun generate(): JsGeneratedOutput {
-        val out = JsCodeWriter(snapshot)
+        val out = JsCodeWriter(snapshot, includeSourcesContent)
         out.appendLine("const __huaFinite = (v) => { if (!Number.isFinite(v)) throw new Error('HUA-R001: 数值结果必须是有限值'); return v; };")
         out.appendLine("const __huaAdd = (a, b) => (typeof a === 'string' && typeof b === 'string') ? a + b : __huaFinite(a + b);")
         out.appendLine("const __huaDiv = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return __huaFinite(a / b); };")
@@ -754,7 +758,11 @@ data class CompileResult(
 }
 object HuaCompiler {
     const val VERSION = "0.3.1"
-    fun compile(source: String, snapshot: SourceSnapshot? = null): CompileResult {
+    fun compile(
+        source: String,
+        snapshot: SourceSnapshot? = null,
+        includeSourcesContent: Boolean = true
+    ): CompileResult {
         require(snapshot == null || snapshot.text == source) { "Source snapshot text must match the compilation input." }
         val (tokens, lexErrors) = Lexer(source, snapshot).scan()
         if (lexErrors.isNotEmpty()) return CompileResult(null, lexErrors)
@@ -767,7 +775,7 @@ object HuaCompiler {
                 val validation = HuaIrValidator.validate(ir)
                 if (!validation.valid) CompileResult(null, validation.diagnostics.map { Diagnostic(it.code, it.message, SourceSpan(0, 0, 1, 1, snapshot?.file?.id, 0, 0)) }, ir)
                 else {
-                    val generated = JsIrBackend(ir, snapshot).generate()
+                    val generated = JsIrBackend(ir, snapshot, includeSourcesContent).generate()
                     CompileResult(generated.code, emptyList(), ir, generated.sourceMap)
                 }
             }
