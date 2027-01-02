@@ -107,7 +107,7 @@ class HuaCompilerTest {
 
     @Test fun protectsHostGlobalsFromUserVariableShadowing() {
         val result = HuaCompiler.compile(
-            "定义 Number = 1\\n定义 Error = 2\\n定义 Array = 3\\n定义 Math = 4\\n" +
+            "定义 Number = 1\n定义 Error = 2\\n定义 Array = 3\\n定义 Math = 4\\n" +
                 "定义 console = 5\\n定义 结果 = 8 / 2\\n显示(结果)"
         )
         assertTrue(result.success, result.diagnostics.joinToString { it.message })
