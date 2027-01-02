@@ -56,7 +56,7 @@ data class SourceMapV3(
 
     private fun jsonString(value: String): String = buildString {
         append('"')
-        value.forEach { ch ->
+        value.forEachIndexed { index, ch ->
             when (ch) {
                 '"' -> append("\\\"")
                 '\\' -> append("\\\\")
@@ -65,10 +65,15 @@ data class SourceMapV3(
                 '\n' -> append("\\n")
                 '\r' -> append("\\r")
                 '\t' -> append("\\t")
-                else -> if (ch.code < 0x20) {
-                    append("\\u").append(ch.code.toString(16).padStart(4, '0'))
-                } else {
-                    append(ch)
+                else -> when {
+                    ch.code < 0x20 -> append("\\u").append(ch.code.toString(16).padStart(4, '0'))
+                    Character.isHighSurrogate(ch) &&
+                        (index + 1 >= value.length || !Character.isLowSurrogate(value[index + 1])) ->
+                        append("\\u").append(ch.code.toString(16).padStart(4, '0'))
+                    Character.isLowSurrogate(ch) &&
+                        (index == 0 || !Character.isHighSurrogate(value[index - 1])) ->
+                        append("\\u").append(ch.code.toString(16).padStart(4, '0'))
+                    else -> append(ch)
                 }
             }
         }
