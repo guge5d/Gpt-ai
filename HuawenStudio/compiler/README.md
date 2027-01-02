@@ -16,7 +16,7 @@
 
 ## 暂未实现
 
-循环、函数声明、模块、异常、字符串插值、数组/对象、完整 Source Map、HTML/CSS/PHP 后端、IDE、真实运行器和 APK 打包都尚未实现。当前 IR 只覆盖现有编译器子集；AST 尚未正式携带 nodeId，IR originNodeIds 尚未连接真实 AST 节点；SourceManager 目前作为独立源文件/快照基础设施，尚未替换 Lexer 的现有字符串输入与 SourceSpan 管线。标识符的现有 start/end 偏移仍使用 JVM UTF-16 索引，column 使用 Unicode 码点计数；新 SourceSnapshot 可提供 UTF-8 byte offset，但尚未贯穿所有诊断和 IR 节点。NFC 等价标识符会统一解析，并在同一作用域重复定义时给出诊断。当前不应将 0.2.0 称为 Hua 1.0 完整编译器。
+循环、函数声明、模块、异常、字符串插值、数组/对象、完整 Source Map、HTML/CSS/PHP 后端、IDE、真实运行器和 APK 打包都尚未实现。当前 IR 只覆盖现有编译器子集；AST 尚未正式携带 nodeId，IR originNodeIds 尚未连接真实 AST 节点；SourceManager 与 HuaSourceCompiler 已形成源感知编译入口，但 Lexer/Parser 内部仍使用原有 UTF-16 SourceSpan；源范围是在编译结果边界映射，尚未由 SourceSnapshot 贯穿每个 Token/AST 节点。标识符的现有 start/end 偏移仍使用 JVM UTF-16 索引，column 使用 Unicode 码点计数；新 SourceSnapshot 可提供 UTF-8 byte offset，但尚未贯穿所有诊断和 IR 节点。NFC 等价标识符会统一解析，并在同一作用域重复定义时给出诊断。当前不应将 0.2.0 称为 Hua 1.0 完整编译器。
 
 ## 构建与使用
 
