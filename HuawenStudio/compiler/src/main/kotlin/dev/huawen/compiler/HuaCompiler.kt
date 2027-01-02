@@ -408,12 +408,35 @@ private class JsCodeWriter(
     }
 }
 
+private object JsReservedIdentifiers {
+    val all = setOf(
+        "await", "break", "case", "catch", "class", "const", "continue", "debugger",
+        "default", "delete", "do", "else", "enum", "export", "extends", "false",
+        "finally", "for", "function", "if", "implements", "import", "in", "instanceof",
+        "interface", "let", "new", "null", "package", "private", "protected", "public",
+        "return", "static", "super", "switch", "this", "throw", "true", "try", "typeof",
+        "var", "void", "while", "with", "yield", "arguments", "eval"
+    )
+}
+
 private class JsIrBackend(
     private val module: HuaIrModule,
     private val snapshot: SourceSnapshot? = null,
     private val includeSourcesContent: Boolean = true
 ) {
     private val symbols = module.symbols.associateBy { it.symbolId }
+    private val targetNames = buildMap<String, String> {
+        val used = module.symbols.map { it.nameNormalized }.toMutableSet()
+        module.symbols.forEach { symbol ->
+            val targetName = if (symbol.nameNormalized in JsReservedIdentifiers.all) {
+                var candidate = "__hua_reserved_\${symbol.symbolId}"
+                while (candidate in used) candidate += "_"
+                used += candidate
+                candidate
+            } else symbol.nameNormalized
+            put(symbol.symbolId, targetName)
+        }
+    }
 
     fun generate(): JsGeneratedOutput {
         val out = JsCodeWriter(snapshot, includeSourcesContent)
@@ -439,7 +462,7 @@ private class JsIrBackend(
                     item.nodeId,
                     item.originNodeIds
                 )
-                out.append(symbol.nameNormalized)
+                out.append(targetNames[item.symbolId] ?: error("Target name missing for symbol: \${item.symbolId}"))
                 out.append(" = ")
                 emitExpression(item.initializer, out)
                 out.appendLine(";")
@@ -481,7 +504,7 @@ private class JsIrBackend(
                 out.append(literal, expression.source, expression.nodeId, expression.originNodeIds)
             }
             is HuaIrIdentifier -> {
-                val name = symbols[expression.symbolId]?.nameNormalized
+                val name = targetNames[expression.symbolId]
                     ?: error("IR symbol missing: " + expression.symbolId)
                 out.append(name, expression.source, expression.nodeId, expression.originNodeIds)
             }
