@@ -137,6 +137,23 @@ class HuaCompilerTest {
         assertEquals("HUA-IR000", validation.diagnostics.first().code)
     }
 
+    @Test fun rejectsEveryReservedWordAsADeclarationName() {
+        for (reserved in HuaReservedWords.all) {
+            val result = HuaCompiler.compile("定义 $reserved = 1")
+            assertFalse(result.success, "保留字不应作为变量名：$reserved")
+            assertEquals("HUA-P001", result.diagnostics.first().code, reserved)
+        }
+    }
+
+    @Test fun reservedWordsAreNotIdentifiersButBooleanAndNullLiteralsRemainValid() {
+        val invalid = HuaCompiler.compile("显示(如果)")
+        assertFalse(invalid.success)
+        assertEquals("HUA-P001", invalid.diagnostics.first().code)
+
+        val valid = HuaCompiler.compile("显示(真)\n显示(假)\n显示(空)")
+        assertTrue(valid.success, valid.diagnostics.joinToString { it.message })
+    }
+
     @Test fun countsColumnsByUnicodeCodePoint() {
         val result = HuaCompiler.compile("显示(𐐀变量 + 缺失)")
         assertFalse(result.success)
