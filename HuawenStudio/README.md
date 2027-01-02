@@ -971,8 +971,9 @@ HuawenStudio/
 
 
 ## Source Manager 实施进度补充
-已新增 `SourceModel.kt` 与 `HuaSourceCompiler`：提供不可变 `SourceSnapshot`、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号和 LF/CRLF 行定位。当前快照已贯穿 Lexer、Token/Diagnostic、Parser、AST 与 IR；AST nodeId 包含文件身份，IR `originNodeIds` 保留 AST 来源。`SourceSpan.start/end` 继续使用 JVM UTF-16 索引，UTF-8 字节偏移独立保存，避免混淆两种单位。
+
+已新增 `SourceModel.kt` 与 `HuaSourceCompiler`：提供不可变 `SourceSnapshot`、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号和 LF/CRLF 行定位。当前快照已贯穿 Lexer、Token/Diagnostic、Parser、AST 与 IR；AST nodeId 包含文件身份，IR `originNodeIds` 保留 AST 来源。 `SourceSpan.start/end` 继续使用 JVM UTF-16 索引，UTF-8 字节偏移独立保存，避免混淆两种单位。
 
 ## JavaScript Source Map v3 实施进度补充
+
 已实现 Source Map v3 JSON 模型和 Base64 VLQ 编码；JavaScript 后端在发出 IR 节点代码时记录生成列及原始 Hua 行列，映射使用 UTF-16 列单位，并在 map 中嵌入源文件内容。CLI 会输出 `.js.map` 并在 `.js` 中写入 `sourceMappingURL`。当前只支持单源文件编译；多文件 Source Map、运行时堆栈反查/断点映射服务、IDE 调试器集成仍未实现。相关测试代码已提交，尚未执行 Gradle/JUnit。
-已新增 `SourceModel.kt` 与 `HuaSourceCompiler`：提供不可变 `SourceSnapshot`、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号和 LF/CRLF 行定位；源感知入口可为诊断、IR 节点和符号声明附加源文件身份及双单位范围。Lexer/Parser 内部仍使用旧 UTF-16 SourceSpan，尚未完成全链路迁移；AST nodeId 已由节点类型与源范围确定性派生，并写入 IR originNodeIds；完整 Source Map 仍待实现。已新增 SourceModelTest 与 SourceCompilationTest，测试代码已提交但尚未执行 Gradle/JUnit。
