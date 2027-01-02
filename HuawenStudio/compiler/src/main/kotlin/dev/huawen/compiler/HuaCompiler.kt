@@ -175,7 +175,14 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                         i += Character.charCount(line.codePointAt(i))
                         while (i < line.length) {
                             val codePoint = line.codePointAt(i)
-                            if (!Character.isUnicodeIdentifierPart(codePoint) && codePoint != '_'.code) break
+                            val category = Character.getType(codePoint)
+                            val allowedPart = Character.isLetter(codePoint) ||
+                                category == Character.NON_SPACING_MARK.toInt() ||
+                                category == Character.COMBINING_SPACING_MARK.toInt() ||
+                                category == Character.ENCLOSING_MARK.toInt() ||
+                                category == Character.DECIMAL_DIGIT_NUMBER.toInt() ||
+                                codePoint == '_'.code
+                            if (!allowedPart) break
                             i += Character.charCount(codePoint)
                         }
                         val rawIdentifier = line.substring(start, i)
