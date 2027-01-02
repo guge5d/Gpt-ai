@@ -741,7 +741,11 @@ class ToolboxController(
                 }
                 UnifiedEvidencePanel(context = this@ToolboxController, selectedApkName = selectedName, staticReport = report, endpoints = endpoints)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                Card(Modifier.fillMaxWidth()) { Text(report, Modifier.padding(12.dp)) }
+                // A full report is hundreds of thousands of characters; laying it out here froze the page.
+                Card(Modifier.fillMaxWidth()) {
+                    val shown = remember(report) { if (report.length <= 1200) report else report.take(1200) + "\n…\n（完整报告共 ${report.length} 字符，请到“项目 → 导出”预览或复制）" }
+                    Text(shown, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                }
 
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
