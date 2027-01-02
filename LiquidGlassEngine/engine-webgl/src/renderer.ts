@@ -193,6 +193,7 @@ export class LiquidGlassRenderer {
     this.validateShapes(options.shapes);
     this.shapes = [...options.shapes];
     this.parameters = { ...defaultGlassParameters, ...options.parameters };
+    this.validateParameters(this.parameters);
     this.backdrop = options.backdrop;
     this.maxPixelRatio = Math.max(1, options.maxPixelRatio ?? 2);
     this.program = this.createProgram(VERTEX, FRAGMENT_HEAD + SHAPES + GLASS);
@@ -222,7 +223,11 @@ export class LiquidGlassRenderer {
       this.validateShapes(options.shapes);
       this.shapes = [...options.shapes];
     }
-    if (options.parameters !== undefined) this.parameters = { ...this.parameters, ...options.parameters };
+    if (options.parameters !== undefined) {
+      const next = { ...this.parameters, ...options.parameters };
+      this.validateParameters(next);
+      this.parameters = next;
+    }
   }
 
   resize(): void {
@@ -246,6 +251,8 @@ export class LiquidGlassRenderer {
       return;
     }
     const p = this.parameters;
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
     const ratio = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
     const width = this.canvas.width, height = this.canvas.height;
     gl.useProgram(this.program);
@@ -302,7 +309,7 @@ export class LiquidGlassRenderer {
     this.canvas.removeEventListener("webglcontextrestored", this.onContextRestored);
     if (!this.contextLost && !this.gl.isContextLost()) {
       this.gl.deleteTexture(this.texture);
-    this.gl.deleteVertexArray(this.vao);
+      this.gl.deleteVertexArray(this.vao);
       this.gl.deleteProgram(this.program);
     }
     this.disposed = true;
@@ -321,9 +328,19 @@ export class LiquidGlassRenderer {
       return shader;
     };
     const vs = compile(gl.VERTEX_SHADER, vertexSource);
-    const fs = compile(gl.FRAGMENT_SHADER, fragmentSource);
+    let fs: WebGLShader;
+    try {
+      fs = compile(gl.FRAGMENT_SHADER, fragmentSource);
+    } catch (error) {
+      gl.deleteShader(vs);
+      throw error;
+    }
     const program = gl.createProgram();
-    if (!program) throw new Error("Unable to allocate shader program.");
+    if (!program) {
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      throw new Error("Unable to allocate shader program.");
+    }
     gl.attachShader(program, vs); gl.attachShader(program, fs); gl.linkProgram(program);
     gl.deleteShader(vs); gl.deleteShader(fs);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
@@ -339,6 +356,18 @@ export class LiquidGlassRenderer {
   private v2(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform2fv(u,value); }
   private v3(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform3fv(u,value); }
   private v4(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform4fv(u,value); }
+  private validateParameters(parameters: GlassParameters): void {
+    for (const [name, value] of Object.entries(parameters)) {
+      const values = Array.isArray(value) ? value : [value];
+      if (!values.every(Number.isFinite)) throw new TypeError(`Glass parameter ${name} contains a non-finite value.`);
+    }
+    if (parameters.depth <= 0) throw new RangeError("Glass depth must be positive.");
+    if (parameters.saturation < 0) throw new RangeError("Glass saturation cannot be negative.");
+    if (parameters.aberration < 0 || parameters.aberration > 1) throw new RangeError("Chromatic aberration must be between 0 and 1.");
+    if (parameters.press < 0 || parameters.press > 1) throw new RangeError("Press amount must be between 0 and 1.");
+    if (parameters.finger[2] <= 0) throw new RangeError("Finger highlight radius must be positive.");
+  }
+
   private validateShapes(shapes: readonly GlassShape[]): void {
     if (shapes.length > 16) throw new RangeError("A renderer supports at most 16 glass shapes.");
     for (const [index, shape] of shapes.entries()) {
