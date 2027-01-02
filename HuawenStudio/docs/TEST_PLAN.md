@@ -141,7 +141,6 @@ CI、APK 构建与真机验证状态分别报告。
 
 阶段门禁只在所有必需项通过后关闭。未通过项应记录原因，不得通过降低验收标准来标记完成。
 
-
 ## 追加：compiler 0.1.0 当前切片测试
 
 - 中文变量/常量声明及 if/else 编译成功。
@@ -154,7 +153,6 @@ CI、APK 构建与真机验证状态分别报告。
 
 本轮只提交测试代码，未执行 Gradle/JUnit，因此这些项目仍标记为待运行。
 
-
 ## 追加：compiler 0.1.1 Unicode 与字符串回归
 
 - NFC/NFD 规范等价标识符解析到相同名称。
@@ -163,7 +161,6 @@ CI、APK 构建与真机验证状态分别报告。
 - 源列号按 Unicode 码点计数；start/end 偏移明确为 JVM UTF-16 索引，并用补充平面字符前置的诊断位置验证。
 - JavaScript 字符串中的 C0 控制字符、U+2028 和 U+2029 必须安全转义。
 - 以上测试代码已补充；尚待 Gradle/JUnit 实际执行。
-
 
 ## 追加：compiler 0.2.0 Typed IR
 
@@ -175,3 +172,11 @@ CI、APK 构建与真机验证状态分别报告。
 - JavaScript 后端必须消费 IR，而不是 AST。
 - 当前 IR 只覆盖变量/常量、基础表达式、调用和 if/else；完整 IR 规范、UTF-8 byte offset、AST nodeId、真实 Source Manager 和 Source Map 仍待实现。
 - 新增 IR 测试代码已提交；Gradle/JUnit 尚未执行。
+
+## 追加：Source Manager 基础模型
+
+- SourceSnapshot 必须保留 UTF-8 字节偏移、UTF-16 偏移、Unicode 码点列号和 UTF-16 列号。
+- 必须覆盖中文 BMP 字符、补充平面字符、LF/CRLF 和跨行位置。
+- 文件重新注册后版本递增，旧快照内容不得被修改。
+- 内容哈希必须随源文本变化。
+- 当前已新增独立 SourceModelTest；该测试尚未执行，SourceManager 尚未贯穿 Lexer/Parser/Diagnostic/IR。
