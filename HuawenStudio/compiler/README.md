@@ -17,6 +17,7 @@
 - CLI 默认不把原始 Hua 源码嵌入 Source Map；需要显式传入 `--include-sources-content` 才会写入 `sourcesContent`。编译器 API 为兼容性默认仍允许嵌入，调用者可传 `includeSourcesContent = false`。
 - Source Map 的 sources 使用相对于 map 文件目录的路径；SourceSpan 映射严格检查范围；UTF-8 字节偏移表按码点宽度计算。
 - SourceManager 提供 `unregister(path)` 与 `clear()`，宿主关闭项目时必须释放管理器持有的引用。
+- JS/Source Map 双产物写入失败时分别尝试回滚；临时文件清理逐项执行，单项失败不阻断其他清理，清理异常不会遮蔽原始写入异常。相关回滚和清理失败路径已加入可注入故障测试。
 - 数字有限性、除零错误和 Unicode 码点文本比较的运行时辅助函数。
 - 命令行输入 .hua 文件并生成 .js 文件。
 - Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位；快照贯穿 Lexer，Token/Diagnostic/AST/IR 保留文件身份及双单位范围；SourceCompilation 校验 SourceSpan 与快照一致。
