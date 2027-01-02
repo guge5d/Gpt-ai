@@ -63,3 +63,10 @@ gradle run --args="samples/hello.hua build/hello.js"
 ## 示例
 
 见 samples/hello.hua。当前阶段以编译器核心和可重复测试为主，不触发云端构建。
+
+
+## 当前测试与验证状态
+
+当前五个 JUnit 测试文件共 **72 项 `@Test` 方法**：`HuaCompilerTest.kt` 36 项、`HuaCompilerCliTest.kt` 12 项、`SourceCompilationTest.kt` 5 项、`SourceMapTest.kt` 9 项、`SourceModelTest.kt` 10 项。该数字仅为源码静态计数；Gradle/JUnit 尚未实际执行，不代表通过。Node.js 冒烟测试、压力测试、CI 和 Android 真机验证也尚未执行。
+
+词法诊断预算达到 10,000 条后，诊断缓冲区追加一条 HUA-L004。Lexer 的普通 Token 扫描循环和字符串字面量内部扫描循环均检查 `limitReached`，字符串中的非法转义达到上限后不会继续遍历剩余字符。
