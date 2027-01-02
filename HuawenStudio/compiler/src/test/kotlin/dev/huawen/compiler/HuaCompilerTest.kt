@@ -444,7 +444,7 @@ class HuaCompilerTest {
 
     @Test
     fun includesLineAndEofTokensInTheLexerBudget() {
-        val prefix = "定义 甲 = 1\\n".repeat(39_999)
+        val prefix = "定义 甲 = 1\n".repeat(39_999)
         val source = prefix + "显示(1) @"
         val result = HuaCompiler.compile(source)
 
