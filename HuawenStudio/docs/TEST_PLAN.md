@@ -295,3 +295,11 @@ CI、APK 构建与真机验证状态分别报告。
 - 标识符引用和变量声明均使用 HUA-IR002 拒绝悬空 symbolId，并在诊断中保留对应 nodeId。
 - 回归测试构造缺少符号表项的变量声明，断言验证失败且产生 HUA-IR002。
 - 当前五个测试文件静态计数为 **70 项**：HuaCompilerTest 34、HuaCompilerCliTest 12、SourceCompilationTest 5、SourceMapTest 9、SourceModelTest 10。测试尚未实际运行。
+
+
+## 追加：词法诊断洪泛预算
+
+- 对单行连续非法字符和单个字符串内重复非法转义执行诊断洪泛测试。
+- 词法诊断最多保留 10,000 条；达到上限后应立即停止扫描并追加一条 HUA-L004 上限诊断。
+- 测试断言诊断列表不超过 10,001 条，且最后一条明确表示资源预算超限。
+- 测试代码已提交，尚未执行 Gradle/JUnit。
