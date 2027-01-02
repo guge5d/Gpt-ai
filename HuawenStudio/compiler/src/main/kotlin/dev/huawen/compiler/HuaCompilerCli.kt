@@ -87,13 +87,15 @@ internal object HuaCompilerCli {
         }
 
         val sourceBytes = try {
-            Files.readAllBytes(input)
+            Files.newInputStream(input).use { stream ->
+                stream.readNBytes(HuaCompilerLimits.MAX_SOURCE_BYTES + 1)
+            }
         } catch (error: IOException) {
-            stderr.println("读取源文件失败：$input：\${error.message}")
+            stderr.println("读取源文件失败：$input：${error.message}")
             return 1
         }
         if (sourceBytes.size > HuaCompilerLimits.MAX_SOURCE_BYTES) {
-            stderr.println("$input: HUA-L004: 源文件超过 \${HuaCompilerLimits.MAX_SOURCE_BYTES} 字节的编译上限。")
+            stderr.println("$input: HUA-L004: 源文件超过 ${HuaCompilerLimits.MAX_SOURCE_BYTES} 字节的编译上限。")
             return 1
         }
         val sourceText = try {
