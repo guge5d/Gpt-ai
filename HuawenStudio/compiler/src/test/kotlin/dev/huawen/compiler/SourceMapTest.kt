@@ -30,7 +30,7 @@ class SourceMapTest {
 
     @Test
     fun recordsMappingsForNestedExpressionNodesAndKeepsUtf16Columns() {
-        val source = "显示(\"😀\" + 𐐀变量)"
+        val source = "定义 𐐀变量 为 文本 = 「值」\n显示(\"😀\" + 𐐀变量)
         val snapshot = SourceManager().register("src/unicode.hua", source)
         val result = HuaSourceCompiler.compile(snapshot)
         assertTrue(result.success, result.result.diagnostics.joinToString { it.message })
@@ -39,9 +39,9 @@ class SourceMapTest {
         val identifier = map.entries.single {
             it.originNodeIds.any { id -> id.contains("Name") }
         }
-        assertEquals(0, identifier.originalLine)
-        // Two Chinese characters + "(" + quoted emoji and operator spacing occupy
-        // ten UTF-16 code units before the supplementary-plane identifier.
+        assertEquals(1, identifier.originalLine)
+        // The identifier on line two starts after ten UTF-16 code units, including
+        // the two-code-unit emoji earlier on that line.
         assertEquals(10, identifier.originalColumn)
         assertTrue(map.entries.size >= 3)
         assertTrue(identifier.irNodeId.isNotBlank())
