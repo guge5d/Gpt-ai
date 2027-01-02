@@ -972,4 +972,4 @@ HuawenStudio/
 
 ## Source Manager 实施进度补充
 
-已新增独立的 `SourceModel.kt`，提供不可变 `SourceSnapshot`、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号和 LF/CRLF 行定位，并新增 `SourceModelTest`。这是 Source Manager 的基础模型，不代表它已贯穿 Lexer、Parser、Diagnostic 和 IR；AST nodeId、IR originNodeIds 及完整 Source Map 仍待接入。相关测试代码已提交，但尚未执行 Gradle/JUnit。
+已新增 `SourceModel.kt` 与 `HuaSourceCompiler`：提供不可变 `SourceSnapshot`、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号和 LF/CRLF 行定位；源感知入口可为诊断、IR 节点和符号声明附加源文件身份及双单位范围。Lexer/Parser 内部仍使用旧 UTF-16 SourceSpan，尚未完成全链路迁移；AST nodeId、真实 IR originNodeIds 和完整 Source Map 仍待接入。已新增 SourceModelTest 与 SourceCompilationTest，测试代码已提交但尚未执行 Gradle/JUnit。
