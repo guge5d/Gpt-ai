@@ -412,8 +412,8 @@ class HuaCompilerTest {
         val call = HuaIrCall(
             "call-root",
             span,
-            HuaIrType.VOID,
-            "external",
+            HuaIrType.NULL,
+            "显示",
             List(HuaCompilerLimits.MAX_AST_NODES + 1) { index ->
                 HuaIrLiteral("argument-$index", span, HuaIrType.NUMBER, index.toDouble())
             }
