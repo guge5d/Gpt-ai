@@ -429,7 +429,7 @@ private class JsIrBackend(
         val used = module.symbols.map { it.nameNormalized }.toMutableSet()
         module.symbols.forEach { symbol ->
             val targetName = if (symbol.nameNormalized in JsReservedIdentifiers.all) {
-                var candidate = "__hua_reserved_\${symbol.symbolId}"
+                var candidate = "__hua_reserved_${symbol.symbolId}"
                 while (candidate in used) candidate += "_"
                 used += candidate
                 candidate
@@ -462,7 +462,7 @@ private class JsIrBackend(
                     item.nodeId,
                     item.originNodeIds
                 )
-                out.append(targetNames[item.symbolId] ?: error("Target name missing for symbol: \${item.symbolId}"))
+                out.append(targetNames[item.symbolId] ?: error("Target name missing for symbol: ${item.symbolId}"))
                 out.append(" = ")
                 emitExpression(item.initializer, out)
                 out.appendLine(";")
