@@ -53,7 +53,7 @@
 
 同一编译任务必须使用同一快照，避免编译时文件被修改造成结果混杂。
 
-**0.3.0 实施记录：** 在 0.2.0 的 SourceSnapshot/位置模型基础上，快照贯穿当前 Lexer、Parser、AST 与 IR 子集；`SourceSpan.start/end` 保持 UTF-16 索引，并独立携带 UTF-8 byte offset。AST nodeId 包含源文件 ID，Parser 为当前语法节点构造完整范围。JavaScript 后端已加入 Source Map v3 生成：按 IR 节点输出映射点，生成列和原始 Hua 列按 UTF-16 code units 处理，使用 Base64 VLQ 编码并嵌入 `sourcesContent`；CLI 输出 `.js.map` 和 `sourceMappingURL`。当前仍是单源文件映射，未实现多文件 source index、运行时堆栈反查服务和 IDE 断点集成。
+**0.3.1 实施记录：** 在 0.3.0 的单源文件 Source Map v3 基础上，CLI 对输入采用严格 UTF-8 解码；JavaScript 与 map 输出先写临时文件，再分别原子替换，并拒绝规范化后与输入源文件冲突的目标路径。Source Map 的 `sources` 以 map 所在目录为基准计算相对路径，避免错误使用 basename 或泄露绝对路径。Parser 拒绝把语言保留字用作标识符；SourceSpan 到 SourceSnapshot 的映射严格验证 UTF-16 范围和代理对边界。UTF-8 偏移映射按码点区间直接计算 1/2/3/4 字节宽度。当前仍是单源文件映射，未实现多文件 source index、运行时堆栈反查服务和 IDE 断点集成。
 
 ### 2.3 Lexer
 
@@ -180,11 +180,9 @@ Runtime Adapter 负责启动、停止、取消、日志和异常回传。运行�
 
 不得用单一总耗时掩盖某阶段的性能退化。
 
-不得用单一总耗时掩盖某阶段的性能退化。
-
 ## 0. 当前实现状态
 
-仓库中的 `compiler/` 是阶段 1 的实验性 Kotlin/JVM 实现切片，当前覆盖变量/常量、基础表达式、调用语句、if/else 和 JavaScript 生成；编译管线已加入 Typed IR lowering、IR 验证器、SourceSnapshot 位置传播及实验性 JavaScript Source Map v3（限单源文件）。它尚未实现完整 1.0 语法、多文件依赖编译、循环/函数声明、模块、运行时堆栈反查服务或 IDE 调试器。实现状态以编译器模块 README 和实际测试结果为准。
+仓库中的 `compiler/` 是阶段 1 的实验性 0.3.1 Kotlin/JVM 实现切片，当前覆盖变量/常量、基础表达式、调用语句、if/else 和 JavaScript 生成；编译管线已加入 Typed IR lowering、IR 验证器、SourceSnapshot 位置传播及实验性 JavaScript Source Map v3（限单源文件）。它尚未实现完整 1.0 语法、多文件依赖编译、循环/函数声明、模块、运行时堆栈反查服务或 IDE 调试器。实现状态以编译器模块 README 和实际测试结果为准。
 
 ## 12. 实施顺序
 
