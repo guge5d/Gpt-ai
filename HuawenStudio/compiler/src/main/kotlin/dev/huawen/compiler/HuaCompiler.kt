@@ -172,6 +172,7 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                             else tooLong = true
                         }
                         while (i < line.length) {
+                            if (errors.limitReached) return out to errors
                             val c = line[i++]
                             if (c == close) { closed = true; break }
                             if (c == '\\') {
