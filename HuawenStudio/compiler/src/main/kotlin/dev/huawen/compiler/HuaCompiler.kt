@@ -136,7 +136,7 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                                     'n' -> value.append('\n')
                                     'r' -> value.append('\r')
                                     't' -> value.append('\t')
-                                    '"' -> value.append('"')
+                                    '"' -> appendValue('"')
                                     '\'' -> appendValue('\'')
                                     '{' -> appendValue('{')
                                     '}' -> appendValue('}')
