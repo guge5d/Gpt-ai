@@ -355,4 +355,15 @@ class HuaCompilerTest {
         assertEquals("HUA-IR004", validation.diagnostics.first().code)
     }
 
+
+    @Test
+    fun denseLongLineKeepsUnicodeDiagnosticColumnsWithoutRepeatedPrefixScans() {
+        val prefix = "定义 𐐀变量 = " + List(5000) { "1" }.joinToString(" + ")
+        val source = "$prefix @"
+        val result = HuaCompiler.compile(source)
+
+        assertFalse(result.success)
+        val diagnostic = result.diagnostics.single { it.code == "HUA-L002" }
+        assertEquals(source.codePointCount(0, prefix.length + 1) + 1, diagnostic.span.column)
+    }
 }
