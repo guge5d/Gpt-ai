@@ -92,8 +92,9 @@ class SourceMapTest {
             it.originNodeIds.any { id -> id.contains(":Conditional:") }
         }
         assertEquals(2, branchMappings.size)
-        assertTrue(branchMappings[0].generatedLine == branchMappings[1].generatedLine)
-        assertTrue(branchMappings[0].generatedColumn < branchMappings[1].generatedColumn)
+        assertTrue(branchMappings[0].generatedLine < branchMappings[1].generatedLine)
+        assertEquals(0, branchMappings[0].generatedColumn)
+        assertEquals(0, branchMappings[1].generatedColumn)
     }
 
     @Test
