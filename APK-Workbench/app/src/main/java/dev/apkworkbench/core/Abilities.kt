@@ -2,7 +2,7 @@ package dev.apkworkbench.core
 
 /** What the app can do, in words a non-developer understands, and how sure static analysis is. */
 data class Ability(val title: String, val status: Status, val evidence: String) {
-    enum class Status(val label: String) { USED("有权限，代码里也在用"), CODE("代码里在用，无需权限"), DECLARED("只申请了权限，没找到常见调用") }
+    enum class Status(val label: String) { USED("有权限，代码里也在用"), CODE("代码里在用，无需权限"), GRANTED("已申请权限"), DECLARED("申请了权限，没找到常见调用") }
 }
 
 object Abilities {
@@ -39,7 +39,8 @@ object Abilities {
             val called = spec.category != null && spec.category in own
             when {
                 held.isNotEmpty() && called -> Ability(spec.title, Ability.Status.USED, held.joinToString())
-                held.isNotEmpty() -> Ability(spec.title, Ability.Status.DECLARED, held.joinToString())
+                // "Not found" is only meaningful where the calls are actually searched for.
+                held.isNotEmpty() -> Ability(spec.title, if (spec.category == null) Ability.Status.GRANTED else Ability.Status.DECLARED, held.joinToString())
                 called && spec.permissions.isEmpty() -> Ability(spec.title, Ability.Status.CODE, spec.category!!)
                 else -> null
             }

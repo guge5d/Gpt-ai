@@ -244,7 +244,7 @@ private fun AbilityCard(a: Analysis) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(ability.title, Modifier.weight(1f))
                     Text(ability.status.label, style = MaterialTheme.typography.labelSmall,
-                        color = if (ability.status == Ability.Status.DECLARED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary)
+                        color = if (ability.status >= Ability.Status.GRANTED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary)
                 }
             }
             TextButton(onClick = {

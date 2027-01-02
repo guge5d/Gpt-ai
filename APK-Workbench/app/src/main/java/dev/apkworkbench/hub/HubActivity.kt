@@ -440,7 +440,7 @@ class HubActivity : ComponentActivity() {
                     }
                 }
             }
-            if (projects.size >= 2) item {
+            if (projects.isNotEmpty()) item {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("在所有项目里查：域名、权限、SDK、能力") })
             }
