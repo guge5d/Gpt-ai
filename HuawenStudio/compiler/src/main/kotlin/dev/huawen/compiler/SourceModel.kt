@@ -109,7 +109,7 @@ class SourceManager {
         val id = previous?.id ?: "source:" + nextId++
         val hash = MessageDigest.getInstance("SHA-256")
             .digest(text.toByteArray(StandardCharsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val file = SourceFile(id, normalizedPath, version, hash, text)
         latestByPath[normalizedPath] = file
         return SourceSnapshot(file)
