@@ -353,9 +353,9 @@ export class LiquidGlassRenderer {
   private location(name: string): WebGLUniformLocation | null { return this.gl.getUniformLocation(this.program, name); }
   private f(name: string, value: number): void { const u=this.location(name); if(u) this.gl.uniform1f(u,value); }
   private i(name: string, value: number): void { const u=this.location(name); if(u) this.gl.uniform1i(u,value); }
-  private v2(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform2fv(u,value); }
-  private v3(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform3fv(u,value); }
-  private v4(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform4fv(u,value); }
+  private v2(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform2fv(u,new Float32Array(value)); }
+  private v3(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform3fv(u,new Float32Array(value)); }
+  private v4(name: string, value: readonly number[]): void { const u=this.location(name); if(u) this.gl.uniform4fv(u,new Float32Array(value)); }
   private validateParameters(parameters: GlassParameters): void {
     for (const [name, value] of Object.entries(parameters)) {
       const values = Array.isArray(value) ? value : [value];
