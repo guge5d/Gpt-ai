@@ -89,7 +89,7 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                     errors += Diagnostic(
                         "HUA-L004",
                         "源文件行数超过编译上限 ${HuaCompilerLimits.MAX_LINES}。",
-                        sourceSpan(lineStart, lineStart, lines.size + 1, 1)
+                        sourceSpan(nextStart, nextStart, lines.size + 1, 1)
                     )
                     return out to errors
                 }
