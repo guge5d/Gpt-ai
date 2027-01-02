@@ -482,6 +482,11 @@ private class JsIrBackend(
 
     fun generate(): JsGeneratedOutput {
         val out = JsCodeWriter(snapshot, includeSourcesContent)
+        val finite = runtimeName("finite")
+        val add = runtimeName("add")
+        val div = runtimeName("div")
+        val mod = runtimeName("mod")
+        val compare = runtimeName("compare")
         out.appendLine("const $finite = (v) => { if (!Number.isFinite(v)) throw new Error('HUA-R001: 数值结果必须是有限值'); return v; };")
         out.appendLine("const $add = (a, b) => (typeof a === 'string' && typeof b === 'string') ? a + b : $finite(a + b);")
         out.appendLine("const $div = (a, b) => { if (b === 0) throw new Error('HUA-R001: 除数不能为零'); return $finite(a / b); };")
@@ -580,7 +585,7 @@ private class JsIrBackend(
                     "-", "*", "/", "%" -> {
                         val helper = when (expression.operator) {
                             "/" -> runtimeName("div") + "("
-                           "%" -> runtimeName("mod") + "("
+                            "%" -> runtimeName("mod") + "("
                             else -> runtimeName("finite") + "("
                         }
                         out.append(helper, expression.source, expression.nodeId, expression.originNodeIds)
