@@ -1,0 +1,195 @@
+package dev.huawen.compiler
+
+import java.io.IOException
+import java.io.PrintStream
+import java.net.URI
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+
+internal object HuaCompilerCli {
+    fun run(
+        args: Array<String>,
+        stdout: PrintStream = System.out,
+        stderr: PrintStream = System.err
+    ): Int {
+        if (args.isEmpty() || args.size > 2) {
+            stderr.println("用法：huawen-compiler <source.hua> [output.js]")
+            return 2
+        }
+
+        val inputArgument = try {
+            Path.of(args[0])
+        } catch (error: RuntimeException) {
+            stderr.println("源文件路径无效：\${error.message}")
+            return 2
+        }
+        if (!Files.isRegularFile(inputArgument)) {
+            stderr.println("找不到源文件：$inputArgument")
+            return 1
+        }
+
+        val input = try {
+            inputArgument.toRealPath()
+        } catch (error: IOException) {
+            stderr.println("无法解析源文件路径：$inputArgument：\${error.message}")
+            return 1
+        }
+
+        val defaultName = input.fileName.toString().substringBeforeLast('.', input.fileName.toString()) + ".js"
+        val outputArgument = try {
+            args.getOrNull(1)?.let { Path.of(it) } ?: input.resolveSibling(defaultName)
+        } catch (error: RuntimeException) {
+            stderr.println("输出文件路径无效：\${error.message}")
+            return 2
+        }
+        val output = outputArgument.toAbsolutePath().normalize()
+        val outputName = output.fileName
+        if (outputName == null || output.parent == null || !Files.isDirectory(output.parent)) {
+            stderr.println("输出目录不存在或不是目录：$output")
+            return 2
+        }
+        val mapOutput = output.resolveSibling(outputName.toString() + ".map")
+
+        val outputIdentity: Path
+        val mapIdentity: Path
+        try {
+            outputIdentity = canonicalTarget(output)
+            mapIdentity = canonicalTarget(mapOutput)
+        } catch (error: IOException) {
+            stderr.println("无法验证输出路径：\${error.message}")
+            return 2
+        }
+
+        if (sameFileOrPath(input, outputIdentity, input, output) ||
+            sameFileOrPath(input, mapIdentity, input, mapOutput)
+        ) {
+            stderr.println("拒绝覆盖源文件：JavaScript 或 Source Map 输出路径指向输入文件。")
+            return 2
+        }
+        if (sameFileOrPath(outputIdentity, mapIdentity, output, mapOutput)) {
+            stderr.println("JavaScript 与 Source Map 输出路径发生冲突。")
+            return 2
+        }
+
+        val sourceText = try {
+            StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(Files.readAllBytes(input)))
+                .toString()
+        } catch (error: CharacterCodingException) {
+            stderr.println("$input: HUA-L004: 源文件不是合法 UTF-8，拒绝继续编译。")
+            return 1
+        } catch (error: IOException) {
+            stderr.println("读取源文件失败：$input：\${error.message}")
+            return 1
+        }
+
+        val sourcePath = try {
+            output.parent.toRealPath().relativize(input).toString().replace('\\', '/')
+        } catch (_: IllegalArgumentException) {
+            input.fileName.toString()
+        }
+        val snapshot = try {
+            SourceManager().register(sourcePath, sourceText)
+        } catch (error: IllegalArgumentException) {
+            stderr.println("$input: HUA-L004: 源文件文本无效：\${error.message}")
+            return 1
+        }
+
+        val result = try {
+            HuaSourceCompiler.compile(snapshot).result
+        } catch (error: IllegalArgumentException) {
+            stderr.println("$input: HUA-I002: 编译器生成了无效的源代码范围：\${error.message}")
+            return 2
+        }
+        if (!result.success) {
+            result.diagnostics.forEach { diagnostic ->
+                stderr.println("$input:\${diagnostic.span.line}:\${diagnostic.span.column}: \${diagnostic.code}: \${diagnostic.message}")
+            }
+            return 1
+        }
+
+        val sourceMap = result.sourceMap?.copy(file = outputName.toString())
+        if (sourceMap == null) {
+            stderr.println("$input: HUA-I001: 源感知编译没有生成 Source Map。")
+            return 2
+        }
+        val mapUrl = URI(null, null, mapOutput.fileName.toString(), null, null).rawPath
+        val javascript = (result.javascript ?: return 2) + "\n//# sourceMappingURL=$mapUrl\n"
+
+        return try {
+            writeArtifactsAtomically(
+                mapOutput,
+                sourceMap.toJson().toByteArray(StandardCharsets.UTF_8),
+                output,
+                javascript.toByteArray(StandardCharsets.UTF_8)
+            )
+            stdout.println("编译成功：$output")
+            stdout.println("Source Map：$mapOutput")
+            0
+        } catch (error: IOException) {
+            stderr.println("写入编译产物失败：\${error.message}")
+            1
+        }
+    }
+
+    private fun canonicalTarget(path: Path): Path {
+        val absolute = path.toAbsolutePath().normalize()
+        if (Files.exists(absolute)) return absolute.toRealPath()
+        val parent = absolute.parent ?: throw IOException("输出路径没有父目录：$absolute")
+        if (!Files.isDirectory(parent)) throw IOException("输出目录不存在：$parent")
+        return parent.toRealPath().resolve(absolute.fileName).normalize()
+    }
+
+    private fun sameFileOrPath(
+        leftIdentity: Path,
+        rightIdentity: Path,
+        leftOriginal: Path,
+        rightOriginal: Path
+    ): Boolean {
+        if (leftIdentity.normalize() == rightIdentity.normalize()) return true
+        return Files.exists(leftOriginal) &&
+            Files.exists(rightOriginal) &&
+            Files.isSameFile(leftOriginal, rightOriginal)
+    }
+
+    private fun writeArtifactsAtomically(
+        mapPath: Path,
+        mapBytes: ByteArray,
+        javascriptPath: Path,
+        javascriptBytes: ByteArray
+    ) {
+        val directory = javascriptPath.parent
+        val mapTemp = Files.createTempFile(directory, ".huawen-map-", ".tmp")
+        val javascriptTemp = Files.createTempFile(directory, ".huawen-js-", ".tmp")
+        try {
+            Files.write(mapTemp, mapBytes)
+            Files.write(javascriptTemp, javascriptBytes)
+            moveAtomically(mapTemp, mapPath)
+            moveAtomically(javascriptTemp, javascriptPath)
+        } finally {
+            Files.deleteIfExists(mapTemp)
+            Files.deleteIfExists(javascriptTemp)
+        }
+    }
+
+    private fun moveAtomically(source: Path, target: Path) {
+        try {
+            Files.move(
+                source,
+                target,
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (error: AtomicMoveNotSupportedException) {
+            throw IOException("文件系统不支持原子替换：$target", error)
+        }
+    }
+}
