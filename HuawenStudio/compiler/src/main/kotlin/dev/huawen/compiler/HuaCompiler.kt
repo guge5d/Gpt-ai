@@ -55,6 +55,10 @@ internal object HuaCompilerLimits {
     const val MAX_NESTING_DEPTH = 128
     const val MAX_AST_DEPTH = 256
     const val MAX_AST_NODES = 100_000
+    const val MAX_IR_METADATA_STRING_CHARS = 4_096
+    const val MAX_IR_METADATA_TOTAL_CHARS = 4 * 1024 * 1024
+    const val MAX_IR_ORIGIN_NODE_IDS = 100_000
+    const val MAX_IR_SOURCE_FILES = 4_096
 }
 
 private class Lexer(private val source: String, private val snapshot: SourceSnapshot? = null) {
@@ -410,7 +414,49 @@ object HuaIrValidator {
             ))
         }
 
+        // Bound caller-controlled metadata before building lookup tables or traversing
+        // externally supplied IR. Collection-size limits alone do not bound string/list payloads.
+        var metadataChars = module.irVersion.length.toLong() +
+            module.sourceModuleId.length.toLong() +
+            (module.modulePath?.length?.toLong() ?: 0L)
+        var originNodeIds = 0L
+        fun metadataStringIsValid(value: String): Boolean =
+            value.length <= HuaCompilerLimits.MAX_IR_METADATA_STRING_CHARS
+
+        if (!metadataStringIsValid(module.irVersion) ||
+            !metadataStringIsValid(module.sourceModuleId) ||
+            (module.modulePath != null && !metadataStringIsValid(module.modulePath)) ||
+            module.sourceFiles.size > HuaCompilerLimits.MAX_IR_SOURCE_FILES
+        ) {
+            return HuaIrValidationResult(false, listOf(
+                HuaIrDiagnostic("HUA-IR004", "IR 模块元数据超过验证预算。", null)
+            ))
+        }
+        for (sourceFile in module.sourceFiles) {
+            if (!metadataStringIsValid(sourceFile)) {
+                return HuaIrValidationResult(false, listOf(
+                    HuaIrDiagnostic("HUA-IR004", "IR 源文件路径元数据超过长度上限。", null)
+                ))
+            }
+            metadataChars += sourceFile.length.toLong()
+        }
+        for (symbol in module.symbols) {
+            val values = listOf(symbol.symbolId, symbol.nameOriginal, symbol.nameNormalized, symbol.symbolKind, symbol.scopeId)
+            if (values.any { !metadataStringIsValid(it) }) {
+                return HuaIrValidationResult(false, listOf(
+                    HuaIrDiagnostic("HUA-IR004", "IR 符号元数据超过长度上限。", null)
+                ))
+            }
+            metadataChars += values.sumOf { it.length.toLong() }
+        }
+        if (metadataChars > HuaCompilerLimits.MAX_IR_METADATA_TOTAL_CHARS) {
+            return HuaIrValidationResult(false, listOf(
+                HuaIrDiagnostic("HUA-IR004", "IR 元数据总量超过验证预算。", null)
+            ))
+        }
+
         val nodeIds = mutableSetOf<String>()
+        val scopeNames = mutableSetOf<Pair<String, String>>()
         // External IR may contain object-graph cycles through caller-owned mutable lists.
         // Track object identity separately from nodeId so a cycle is diagnosed once and
         // its children are not repeatedly scheduled until the global node budget is exhausted.
@@ -422,6 +468,13 @@ object HuaIrValidator {
             errors += HuaIrDiagnostic("HUA-IR001", "IR symbolId 重复。", null)
         }
         module.symbols.forEach { symbol ->
+            if (!scopeNames.add(symbol.scopeId to symbol.nameNormalized)) {
+                errors += HuaIrDiagnostic(
+                    "HUA-IR011",
+                    "同一作用域中存在重复的规范化符号名称。",
+                    null
+                )
+            }
             if (!isSafeSymbolName(symbol.nameNormalized)) {
                 errors += HuaIrDiagnostic(
                     "HUA-IR006",
@@ -448,6 +501,27 @@ object HuaIrValidator {
 
         while (pending.isNotEmpty()) {
             val node = pending.removeLast()
+            if (!metadataStringIsValid(node.nodeId)) {
+                errors += HuaIrDiagnostic("HUA-IR004", "IR nodeId 超过元数据长度上限。", null)
+                break
+            }
+            metadataChars += node.nodeId.length.toLong()
+            originNodeIds += node.originNodeIds.size.toLong()
+            if (node.originNodeIds.size > HuaCompilerLimits.MAX_IR_ORIGIN_NODE_IDS ||
+                originNodeIds > HuaCompilerLimits.MAX_IR_ORIGIN_NODE_IDS
+            ) {
+                errors += HuaIrDiagnostic("HUA-IR004", "IR 来源节点映射数量超过验证预算。", node.nodeId)
+                break
+            }
+            if (node.originNodeIds.any { !metadataStringIsValid(it) }) {
+                errors += HuaIrDiagnostic("HUA-IR004", "IR 来源节点标识超过元数据长度上限。", node.nodeId)
+                break
+            }
+            metadataChars += node.originNodeIds.sumOf { it.length.toLong() }
+            if (metadataChars > HuaCompilerLimits.MAX_IR_METADATA_TOTAL_CHARS) {
+                errors += HuaIrDiagnostic("HUA-IR004", "IR 元数据总量超过验证预算。", node.nodeId)
+                break
+            }
             if (!nodeIds.add(node.nodeId)) {
                 errors += HuaIrDiagnostic("HUA-IR001", "IR nodeId 重复：" + node.nodeId, node.nodeId)
             }
@@ -541,6 +615,13 @@ object HuaIrValidator {
                     }
                 }
                 is HuaIrVariableDeclaration -> {
+                    if (node.type != HuaIrType.VOID) {
+                        errors += HuaIrDiagnostic(
+                            "HUA-IR010",
+                            "IR 变量声明语句的节点类型必须为 VOID。",
+                            node.nodeId
+                        )
+                    }
                     val symbol = symbols[node.symbolId]
                     if (symbol == null) {
                         errors += HuaIrDiagnostic(
@@ -566,8 +647,24 @@ object HuaIrValidator {
                     }
                     enqueue(node.initializer)
                 }
-                is HuaIrExpressionStatement -> enqueue(node.expression)
+                is HuaIrExpressionStatement -> {
+                    if (node.type != HuaIrType.VOID) {
+                        errors += HuaIrDiagnostic(
+                            "HUA-IR010",
+                            "IR 表达式语句的节点类型必须为 VOID。",
+                            node.nodeId
+                        )
+                    }
+                    enqueue(node.expression)
+                }
                 is HuaIrIf -> {
+                    if (node.type != HuaIrType.VOID) {
+                        errors += HuaIrDiagnostic(
+                            "HUA-IR010",
+                            "IR 条件语句的节点类型必须为 VOID。",
+                            node.nodeId
+                        )
+                    }
                     if (!isBooleanOrAny(node.condition.type)) {
                         errors += HuaIrDiagnostic(
                             "HUA-IR010",
