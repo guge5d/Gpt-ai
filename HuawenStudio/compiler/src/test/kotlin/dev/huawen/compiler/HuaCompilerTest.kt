@@ -46,6 +46,18 @@ class HuaCompilerTest {
         assertEquals("HUA-P001", result.diagnostics.first().code)
     }
 
+    @Test fun preservesTextAddition() {
+        val result = HuaCompiler.compile("定义 名称 为 文本 = 「华文」 + 「工坊」")
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        assertTrue(result.javascript!!.contains("__huaAdd(\"华文\", \"工坊\")"))
+    }
+
+    @Test fun rejectsIncompatibleAddition() {
+        val result = HuaCompiler.compile("定义 结果 = 1 + 「文本」")
+        assertFalse(result.success)
+        assertEquals("HUA-S003", result.diagnostics.first().code)
+    }
+
     @Test fun emitsRuntimeGuards() {
         val result = HuaCompiler.compile("定义 结果 为 数字 = 8 / 2")
         assertTrue(result.success, result.diagnostics.joinToString { it.message })
