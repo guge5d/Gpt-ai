@@ -292,7 +292,7 @@ private class JsIrBackend(private val module:HuaIrModule) {
         }
     }
     private fun expr(e:HuaIrExpression):String=when(e) {
-        is HuaIrLiteral -> when(e.type) { HuaIrType.TEXT->quote(e.value as String);HuaIrType.NULL->"null";else->e.value.toString() }
+        is HuaIrLiteral -> when(e.type) { HuaIrType.TEXT->quote(e.value as String);HuaIrType.NULL->"null";HuaIrType.NUMBER->(e.value as Double).toString().removeSuffix(".0");else->e.value.toString() }
         is HuaIrIdentifier -> symbols[e.symbolId]?.nameNormalized?:error("IR symbol missing: "+e.symbolId)
         is HuaIrUnary -> if(e.operator=="非"||e.operator=="!")"(!"+expr(e.operand)+")" else "("+e.operator+expr(e.operand)+")"
         is HuaIrCall -> (if(e.functionName=="显示")"console.log" else e.functionName)+"("+e.arguments.joinToString(", "){expr(it)}+")"
