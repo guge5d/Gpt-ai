@@ -7,7 +7,6 @@ plugins {
 }
 group = "dev.huawen"
 version = "0.3.1"
-repositories { mavenCentral() }
 kotlin { jvmToolchain(21) }
 tasks.withType<KotlinCompile>().configureEach { kotlinOptions.jvmTarget = "17" }
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
