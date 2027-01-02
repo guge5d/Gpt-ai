@@ -18,7 +18,7 @@
 
 ## 构建与使用
 
-需要 JDK 17 和 Gradle：
+需要 JDK 21 和 Gradle。编译器使用 JDK 21 工具链，但生成 JVM 17 字节码，便于后续接入 Android 宿主：
 
 ```bash
 gradle test
