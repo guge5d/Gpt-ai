@@ -195,6 +195,7 @@ private class HuaIrLowering {
     private val symbols=mutableListOf<HuaIrSymbol>()
     private val byId=linkedMapOf<String,HuaIrSymbol>()
     private val bindings=linkedMapOf<String,String>()
+    private var currentScopeId="scope:module"
     private fun node()="n"+n++
     fun lower(statements:List<Stmt>):HuaIrModule {
         val body=lowerStatements(statements)
@@ -207,19 +208,24 @@ private class HuaIrLowering {
             val id="s"+s++
             val inferred=init.type
             val declared=item.typeName?.let(::mapType)?:inferred
-            val symbol=HuaIrSymbol(id,item.name,item.normalizedName,if(item.constant)"constant" else "variable",declared,inferred,"scope:module",!item.constant,item.span)
+            val symbol=HuaIrSymbol(id,item.name,item.normalizedName,if(item.constant)"constant" else "variable",declared,inferred,currentScopeId,!item.constant,item.span)
             symbols+=symbol; byId[id]=symbol; bindings[item.normalizedName]=id
             HuaIrVariableDeclaration(node(),item.span,HuaIrType.VOID,id,init)
         }
         is Invoke -> HuaIrExpressionStatement(node(),item.span,HuaIrType.VOID,lowerExpression(item.call))
         is Conditional -> {
             val condition=lowerExpression(item.condition)
+            val id=node()
             val before=bindings.toMap()
+            val parentScope=currentScopeId
+            currentScopeId=id+":then"
             val yes=lowerStatements(item.yes)
             bindings.clear();bindings.putAll(before)
+            currentScopeId=id+":else"
             val no=lowerStatements(item.no)
             bindings.clear();bindings.putAll(before)
-            HuaIrIf(node(),item.span,HuaIrType.VOID,condition,yes,no)
+            currentScopeId=parentScope
+            HuaIrIf(id,item.span,HuaIrType.VOID,condition,yes,no)
         }
     }
     private fun lowerExpression(e:Expr):HuaIrExpression=when(e) {
