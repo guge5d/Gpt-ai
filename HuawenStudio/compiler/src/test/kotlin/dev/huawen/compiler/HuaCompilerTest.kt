@@ -1,0 +1,55 @@
+package dev.huawen.compiler
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class HuaCompilerTest {
+    @Test fun compilesChineseVariableAndConditional() {
+        val source = """
+            定义 用户年龄 为 数字 = 18
+            如果 用户年龄 大于等于 18：
+                显示(「你已经成年」)
+            否则：
+                显示(「你还未成年」)
+        """.trimIndent()
+        val result = HuaCompiler.compile(source)
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        val js = assertNotNull(result.javascript)
+        assertTrue(js.contains("let 用户年龄 = 18;"))
+        assertTrue(js.contains("console.log(\"你已经成年\")"))
+    }
+
+    @Test fun rejectsUndefinedNames() {
+        val result = HuaCompiler.compile("显示(未知变量)")
+        assertFalse(result.success)
+        assertEquals("HUA-S002", result.diagnostics.first().code)
+    }
+
+    @Test fun rejectsNonBooleanCondition() {
+        val result = HuaCompiler.compile("如果 1：\n    显示(「不合法」)")
+        assertFalse(result.success)
+        assertEquals("HUA-S003", result.diagnostics.first().code)
+    }
+
+    @Test fun rejectsTabIndentation() {
+        val result = HuaCompiler.compile("如果 真：\n\t显示(「不合法」)")
+        assertFalse(result.success)
+        assertEquals("HUA-L001", result.diagnostics.first().code)
+    }
+
+    @Test fun rejectsChainedComparisons() {
+        val result = HuaCompiler.compile("定义 结果 = 1 < 2 < 3")
+        assertFalse(result.success)
+        assertEquals("HUA-P001", result.diagnostics.first().code)
+    }
+
+    @Test fun emitsRuntimeGuards() {
+        val result = HuaCompiler.compile("定义 结果 为 数字 = 8 / 2")
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        assertTrue(result.javascript!!.contains("__huaDiv(8, 2)"))
+        assertTrue(result.javascript!!.contains("HUA-R001"))
+    }
+}
