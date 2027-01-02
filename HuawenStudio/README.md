@@ -33,6 +33,15 @@
 - [19. 暂不承诺的能力与风险](#19-暂不承诺的能力与风险)
 - [20. 开发约定](#20-开发约定)
 
+## 规范文档入口
+
+- [产品需求基线](docs/PRODUCT_REQUIREMENTS.md)
+- [Hua 1.0 语言规范（草案）](docs/LANGUAGE_SPEC.md)
+- [编译器架构](docs/COMPILER_ARCHITECTURE.md)
+- [统一 IR 规范](docs/IR_SPEC.md)
+- [测试与验收计划](docs/TEST_PLAN.md)
+- [ADR-0001：语言语法与编译管线决策](docs/ADR/0001-hua-1-syntax-and-pipeline.md)
+
 ## 1. 项目目标与边界
 
 ### 1.1 要解决的问题
@@ -112,18 +121,18 @@
 用户写入：
 
 ```hua
-定义 用户年龄 为数字 18
+定义 用户年龄 为 数字 = 18
 
 如果 用户年龄 大于等于 18：
-    显示「你已经成年」
+    显示(「你已经成年」)
 否则：
-    显示「你还未成年」
+    显示(「你还未成年」)
 ```
 
 编译器生成：
 
 ```javascript
-const 用户年龄 = 18;
+let 用户年龄 = 18;
 
 if (用户年龄 >= 18) {
   console.log("你已经成年");
@@ -645,6 +654,7 @@ HuawenStudio/
 │   ├── DEBUGGER_DESIGN.md
 │   ├── ANDROID_PACKAGING.md
 │   ├── SECURITY_MODEL.md
+│   ├── TEST_PLAN.md
 │   └── ADR/
 ├── app/
 │   └── android/
@@ -956,4 +966,4 @@ HuawenStudio/
 
 **本 README 是完整产品规划和实施基准文档，不是实现完成声明。**
 
-当前 GitHub 项目处于规划阶段。下一步应先完成阶段 0 的独立规范文档与编译器技术验证，再进入阶段 1。首个可运行里程碑应是：一段 Hua 中文程序经过真实编译器生成 JavaScript，并由真实 JavaScript 运行时执行，且错误能够定位回中文源代码。
+当前 GitHub 项目已完成阶段 0 规范文档的第一轮草案，包含产品需求、Hua 1.0 语言规范、编译器架构、统一 IR、测试计划和一项语法/管线 ADR。**这些文档仍处于草案状态，尚未宣告阶段 0 验收通过；仓库尚无编译器实现代码。** 下一步应进行规范评审与原型验证，确认语法和跨后端语义后再冻结规范，随后进入阶段 1。首个可运行里程碑仍是：一段 Hua 中文程序经过真实编译器生成 JavaScript，由真实 JavaScript 运行时执行，并能把错误定位回中文源代码。
