@@ -23,7 +23,7 @@ object Diag {
     private val state = ConcurrentHashMap<String, String>()
     @Volatile var visible = false
 
-    fun journal(context: Context) = Journal(File(context.filesDir, "diag"))
+    fun journalOf(context: Context) = Journal(File(context.filesDir, "diag"))
 
     fun log(event: String) { if (::journal.isInitialized) runCatching { journal.log(event) } }
 
@@ -53,7 +53,7 @@ object Diag {
 
     fun install(application: Application) {
         app = application
-        journal = journal(application)
+        journal = journalOf(application)
         // The report viewer runs in its own process; it must not watch or restart itself.
         if (processName().endsWith(":report")) return
         val previous = Thread.getDefaultUncaughtExceptionHandler()

@@ -34,7 +34,7 @@ class CrashActivity : Activity() {
     }
 
     private fun render() {
-        val journal = Diag.journal(this)
+        val journal = Diag.journalOf(this)
         val file = shown?.let { journal.find(it) }
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(16)) }
         fun text(value: String, size: Float = 14f, selectable: Boolean = false) = column.addView(TextView(this).apply {
@@ -85,7 +85,7 @@ class CrashActivity : Activity() {
     @Deprecated("Plain Activity keeps this screen independent of the libraries that may have failed.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         val target: Uri = data?.data ?: return
-        val file = shown?.let { Diag.journal(this).find(it) } ?: return
+        val file = shown?.let { Diag.journalOf(this).find(it) } ?: return
         if (requestCode == SAVE && resultCode == RESULT_OK) {
             val ok = runCatching { contentResolver.openOutputStream(target, "wt")!!.use { out -> file.inputStream().use { it.copyTo(out) } } }.isSuccess
             Toast.makeText(this, if (ok) "已保存" else "保存失败", Toast.LENGTH_SHORT).show()
