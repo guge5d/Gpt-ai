@@ -39,6 +39,7 @@ class SourceCompilationTest {
         assertTrue(compiled.result.ir!!.declarations.all { it.originNodeIds.isNotEmpty() })
         assertTrue(compiled.result.ir!!.declarations.all { it.source.fileId == snapshot.file.id })
         assertTrue(compiled.result.ir!!.declarations.all { it.source.startUtf8ByteOffset != null })
+        assertTrue(compiled.result.ir!!.declarations.all { it.source.endUtf8ByteOffset != null })
         assertTrue(compiled.result.ir!!.declarations.all { it.originNodeIds.all { id -> id.startsWith("ast:${snapshot.file.id}:") } })
         assertEquals(1, compiled.symbolDeclarationRanges.size)
         assertTrue(compiled.irSourceRanges.values.all { it.fileId == snapshot.file.id })
@@ -52,6 +53,19 @@ class SourceCompilationTest {
         assertEquals(snapshot.file.id, tab.diagnostic.span.fileId)
         assertEquals(14, tab.diagnostic.span.startUtf8ByteOffset)
         assertEquals(14, tab.range.start.utf8ByteOffset)
+    }
+
+    @Test
+    fun astNodeIdsAreQualifiedBySourceFileIdentity() {
+        val manager = SourceManager()
+        val first = HuaSourceCompiler.compile(manager.register("src/first.hua", "显示(1)"))
+        val second = HuaSourceCompiler.compile(manager.register("src/second.hua", "显示(1)"))
+
+        val firstIds = first.result.ir!!.declarations.flatMap { it.originNodeIds }.toSet()
+        val secondIds = second.result.ir!!.declarations.flatMap { it.originNodeIds }.toSet()
+        assertTrue(firstIds.isNotEmpty())
+        assertTrue(secondIds.isNotEmpty())
+        assertTrue(firstIds.intersect(secondIds).isEmpty())
     }
 
 }
