@@ -131,7 +131,7 @@ private class Lexer(private val source: String) {
     }
 }
 
-private sealed interface Expr { val span: SourceSpan }
+private sealed interface Expr { val span: SourceSpan; val nodeId: String get() = "ast:" + javaClass.simpleName + ":" + span.start + ":" + span.end }
 private data class Num(val value: Double, override val span: SourceSpan) : Expr
 private data class Str(val value: String, override val span: SourceSpan) : Expr
 private data class Bool(val value: Boolean, override val span: SourceSpan) : Expr
@@ -141,7 +141,7 @@ private data class Unary(val op: String, val value: Expr, override val span: Sou
 private data class Binary(val left: Expr, val op: String, val right: Expr, override val span: SourceSpan) : Expr
 private data class Call(val callee: Expr, val args: List<Expr>, override val span: SourceSpan) : Expr
 
-private sealed interface Stmt { val span: SourceSpan }
+private sealed interface Stmt { val span: SourceSpan; val nodeId: String get() = "ast:" + javaClass.simpleName + ":" + span.start + ":" + span.end }
 private data class Decl(val name: String, val normalizedName: String, val typeName: String?, val value: Expr, val constant: Boolean, override val span: SourceSpan) : Stmt
 private data class Conditional(val condition: Expr, val yes: List<Stmt>, val no: List<Stmt>, override val span: SourceSpan) : Stmt
 private data class Invoke(val call: Call, override val span: SourceSpan) : Stmt
@@ -211,9 +211,9 @@ private class HuaIrLowering {
             val declared=item.typeName?.let(::mapType)?:inferred
             val symbol=HuaIrSymbol(id,item.name,item.normalizedName,if(item.constant)"constant" else "variable",declared,inferred,currentScopeId,!item.constant,item.span)
             symbols+=symbol; byId[id]=symbol; bindings[item.normalizedName]=id
-            HuaIrVariableDeclaration(node(),item.span,HuaIrType.VOID,id,init)
+            HuaIrVariableDeclaration(node(),item.span,HuaIrType.VOID,id,init,listOf(item.nodeId))
         }
-        is Invoke -> HuaIrExpressionStatement(node(),item.span,HuaIrType.VOID,lowerExpression(item.call))
+        is Invoke -> HuaIrExpressionStatement(node(),item.span,HuaIrType.VOID,lowerExpression(item.call),listOf(item.nodeId))
         is Conditional -> {
             val condition=lowerExpression(item.condition)
             val id=node()
@@ -226,21 +226,21 @@ private class HuaIrLowering {
             val no=lowerStatements(item.no)
             bindings.clear();bindings.putAll(before)
             currentScopeId=parentScope
-            HuaIrIf(id,item.span,HuaIrType.VOID,condition,yes,no)
+            HuaIrIf(id,item.span,HuaIrType.VOID,condition,yes,no,listOf(item.nodeId))
         }
     }
     private fun lowerExpression(e:Expr):HuaIrExpression=when(e) {
-        is Num -> HuaIrLiteral(node(),e.span,HuaIrType.NUMBER,e.value)
-        is Str -> HuaIrLiteral(node(),e.span,HuaIrType.TEXT,e.value)
-        is Bool -> HuaIrLiteral(node(),e.span,HuaIrType.BOOLEAN,e.value)
-        is Nil -> HuaIrLiteral(node(),e.span,HuaIrType.NULL,null)
+        is Num -> HuaIrLiteral(node(),e.span,HuaIrType.NUMBER,e.value,listOf(e.nodeId))
+        is Str -> HuaIrLiteral(node(),e.span,HuaIrType.TEXT,e.value,listOf(e.nodeId))
+        is Bool -> HuaIrLiteral(node(),e.span,HuaIrType.BOOLEAN,e.value,listOf(e.nodeId))
+        is Nil -> HuaIrLiteral(node(),e.span,HuaIrType.NULL,null,listOf(e.nodeId))
         is Name -> {
             val id=bindings[e.normalizedValue]?:error("语义分析通过后仍无法解析符号："+e.value)
-            HuaIrIdentifier(node(),e.span,byId[id]?.declaredType?:HuaIrType.ANY,id)
+            HuaIrIdentifier(node(),e.span,byId[id]?.declaredType?:HuaIrType.ANY,id,listOf(e.nodeId))
         }
         is Unary -> {
             val value=lowerExpression(e.value)
-            HuaIrUnary(node(),e.span,if(e.op=="非"||e.op=="!")HuaIrType.BOOLEAN else HuaIrType.NUMBER,e.op,value)
+            HuaIrUnary(node(),e.span,if(e.op=="非"||e.op=="!")HuaIrType.BOOLEAN else HuaIrType.NUMBER,e.op,value,listOf(e.nodeId))
         }
         is Binary -> {
             val left=lowerExpression(e.left);val right=lowerExpression(e.right)
@@ -249,11 +249,11 @@ private class HuaIrLowering {
                 "+" -> if(left.type==HuaIrType.TEXT&&right.type==HuaIrType.TEXT)HuaIrType.TEXT else HuaIrType.NUMBER
                 else -> HuaIrType.NUMBER
             }
-            HuaIrBinary(node(),e.span,type,e.op,left,right)
+            HuaIrBinary(node(),e.span,type,e.op,left,right,listOf(e.nodeId))
         }
         is Call -> {
             val name=(e.callee as? Name)?.value?:error("当前 IR 切片只支持具名函数调用。")
-            HuaIrCall(node(),e.span,HuaIrType.NULL,name,e.args.map(::lowerExpression))
+            HuaIrCall(node(),e.span,HuaIrType.NULL,name,e.args.map(::lowerExpression),listOf(e.nodeId))
         }
     }
     private fun mapType(name:String)=when(name) {
