@@ -973,4 +973,4 @@ HuawenStudio/
 
 当前仍只支持变量/常量、基础表达式、具名调用和 if/else。循环、函数声明、模块、异常、字符串插值、数组/对象、多文件工程级编译、HTML/CSS/PHP 后端、真实 IDE、运行器和 APK 打包尚未实现。
 
-**构建可复现性仍有缺口：** compiler 模块目前没有 Gradle Wrapper，当前验证环境也没有可用 Gradle，因此不能报告完整 Kotlin 编译或 JUnit 通过。未触发 GitHub Actions 或云端构建。
+**构建可复现性仍有缺口：** compiler 模块目前没有 Gradle Wrapper，也未配置 Gradle 依赖锁定；当前验证环境没有可用 Gradle，因此不能报告完整 Kotlin 编译或 JUnit 通过。未触发 GitHub Actions 或云端构建。
