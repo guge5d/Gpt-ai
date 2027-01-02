@@ -202,15 +202,15 @@ CI、APK 构建与真机验证状态分别报告。
 - sourcesContent 必须与 sources 顺序一一对应，并保留准确的原始源文本。
 - CLI 必须同时写出 JavaScript 和同目录 .js.map，且 JavaScript 末尾 sourceMappingURL 与 map 文件名一致。
 - 测试覆盖 VLQ 增量编码、空映射/多行、中文与补充平面字符列、确定性输出、无 SourceSnapshot 时不伪造映射。
-- 新增 SourceMapTest 8 项；全部 34 项测试代码尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
+- 新增 SourceMapTest 8 项；当前 42 项测试代码尚未执行 Gradle/JUnit，CI 与真实运行时验证均未执行。
 
 
 ## 追加：compiler 0.3.1 稳定性回归
 
 - 声明位置拒绝 LANGUAGE_SPEC.md 定义的保留字和字面量名；布尔/空值字面量仍可正常出现在表达式中。
-- CLI 严格拒绝非法 UTF-8 输入并返回明确 HUA-L004，不允许解码器静默替换字节。
+- CLI 严格拒绝非法 UTF-8 输入并返回明确 HUA-L002，不允许解码器静默替换字节。
 - CLI 拒绝 JavaScript 输出或 .js.map 输出与源文件规范化后相同的路径；覆盖检查包括已存在的符号链接/硬链接目标。
 - Source Map sources 使用 map 文件目录到源文件的相对路径；跨目录输出必须有回归测试。
 - SourceSpan 范围拒绝负数、超出文件长度、start 大于 end、拆分 UTF-16 代理对的偏移。
 - UTF-8 偏移映射覆盖 1/2/3/4 字节码点，并避免逐码点临时 String/ByteArray 分配。
-- 本轮增加以上回归测试代码；Gradle/JUnit、Node.js 运行时和 CI 尚未执行，不计为通过。
+- 本轮新增 8 项回归测试代码；全套 42 项测试仍待 Gradle/JUnit 实际执行。Node.js 运行时和 CI 尚未执行，不计为通过。
