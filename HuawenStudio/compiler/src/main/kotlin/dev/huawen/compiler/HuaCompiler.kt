@@ -430,8 +430,17 @@ object HuaIrValidator {
             }
             if (!expandedNodes.add(node)) continue
             when (node) {
-                is HuaIrIdentifier -> if (node.symbolId !in symbols) {
-                    errors += HuaIrDiagnostic("HUA-IR002", "标识符引用指向不存在的 symbolId：" + node.symbolId, node.nodeId)
+                is HuaIrIdentifier -> {
+                    val symbol = symbols[node.symbolId]
+                    if (symbol == null) {
+                        errors += HuaIrDiagnostic("HUA-IR002", "标识符引用指向不存在的 symbolId：" + node.symbolId, node.nodeId)
+                    } else if (node.type != symbol.declaredType) {
+                        errors += HuaIrDiagnostic(
+                            "HUA-IR010",
+                            "IR 标识符节点类型与其符号声明类型不一致。",
+                            node.nodeId
+                        )
+                    }
                 }
                 is HuaIrUnary -> {
                     if (node.operator !in unaryOperators) {
@@ -440,6 +449,19 @@ object HuaIrValidator {
                             "IR 一元运算符不受支持。",
                             node.nodeId
                         )
+                    } else {
+                        val expectedType = if (node.operator == "!" || node.operator == "非") {
+                            HuaIrType.BOOLEAN
+                        } else {
+                            HuaIrType.NUMBER
+                        }
+                        if (node.type != expectedType) {
+                            errors += HuaIrDiagnostic(
+                                "HUA-IR010",
+                                "IR 一元表达式结果类型与运算符语义不一致。",
+                                node.nodeId
+                            )
+                        }
                     }
                     enqueue(node.operand)
                 }
@@ -450,6 +472,23 @@ object HuaIrValidator {
                             "IR 二元运算符不受支持。",
                             node.nodeId
                         )
+                    } else {
+                        val expectedType = when (node.operator) {
+                            "且", "或", "等于", "不等于",
+                            "<", "<=", ">", ">=",
+                            "小于", "小于等于", "大于", "大于等于" -> HuaIrType.BOOLEAN
+                            "+" -> if (node.left.type == HuaIrType.TEXT &&
+                                node.right.type == HuaIrType.TEXT
+                            ) HuaIrType.TEXT else HuaIrType.NUMBER
+                            else -> HuaIrType.NUMBER
+                        }
+                        if (node.type != expectedType) {
+                            errors += HuaIrDiagnostic(
+                                "HUA-IR010",
+                                "IR 二元表达式结果类型与运算符语义不一致。",
+                                node.nodeId
+                            )
+                        }
                     }
                     enqueue(node.right)
                     if (!overflow) enqueue(node.left)
@@ -459,6 +498,13 @@ object HuaIrValidator {
                         errors += HuaIrDiagnostic(
                             "HUA-IR005",
                             "IR 调用名称不是安全的 Hua/JavaScript 标识符。",
+                            node.nodeId
+                        )
+                    }
+                    if (node.functionName == "显示" && node.type != HuaIrType.NULL) {
+                        errors += HuaIrDiagnostic(
+                            "HUA-IR010",
+                            "IR 内置函数调用结果类型与当前内置函数签名不一致。",
                             node.nodeId
                         )
                     }
