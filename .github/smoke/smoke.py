@@ -227,6 +227,8 @@ def main():
         tap("收进项目")
         time.sleep(3)
         show("collected web")
+        if find("证据 0", False):
+            failures.append("browsing added no evidence to the project")
     nav("工具")
     tap("收进项目")
     show("toolbox collect")

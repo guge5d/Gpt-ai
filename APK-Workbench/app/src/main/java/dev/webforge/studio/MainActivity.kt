@@ -78,9 +78,12 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
     }
 
     /** Everything the browser has seen this run, as (url, note) pairs. Call on the main thread. */
-    fun captured(): List<Pair<String, String>> = networkEntries.toList()
-        .filter { it.url.startsWith("http") }
-        .map { it.url to "网页实时请求 ${it.kind}${if (it.status > 0) " ${it.status}" else ""}" }
+    fun captured(): List<Pair<String, String>> {
+        val detailed = networkEntries.toList().filter { it.url.startsWith("http") }
+            .map { it.url to "网页实时请求 ${it.kind}${if (it.status > 0) " ${it.status}" else ""}" }
+        val requested = synchronized(visitedUrls) { visitedUrls.toList() }.map { it to "网页访问" }
+        return (detailed + requested).distinctBy { it.first }
+    }
 
     @Composable fun Content(visible: Boolean) {
         LaunchedEffect(visible) {
@@ -107,6 +110,16 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
     private val requestFlushScheduled = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val requestUrlSeen = ConcurrentHashMap.newKeySet<String>()
+    /** Every URL the online views asked for, kept even when no developer panel is open. */
+    private val visitedUrls = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    private fun remember(url: String) {
+        if (!url.startsWith("http")) return
+        synchronized(visitedUrls) {
+            if (visitedUrls.add(url) && visitedUrls.size > 3000) visitedUrls.iterator().let { it.next(); it.remove() }
+        }
+    }
+
     private var networkSearch by mutableStateOf("")
     private var networkFilter by mutableStateOf("ALL")
     private var selectedNetworkEntry by mutableStateOf<NetworkEntry?>(null)
@@ -266,6 +279,7 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
                     }
                 }
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                    request?.let { remember(it.url.toString()) }
                     if (captureNativeRequests) request?.let {
                         val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
                             .take(12).joinToString(",")
@@ -1067,7 +1081,8 @@ class WebForgeController(private val activity: ComponentActivity) : ContextWrapp
                 if (panel == "Network" || panel == "Elements") installPageInstrumentation(view)
             }
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                if (captureNativeRequests) request?.let {
+                request?.let { remember(it.url.toString()) }
+                    if (captureNativeRequests) request?.let {
                     val safeHeaders = it.requestHeaders.keys.filterNot { key -> key.equals("cookie", true) || key.equals("authorization", true) }
                         .take(12).joinToString(",")
                     val line = "${it.method} ${it.url} ${if (it.isForMainFrame) "[document]" else "[resource]"} headers=$safeHeaders"
