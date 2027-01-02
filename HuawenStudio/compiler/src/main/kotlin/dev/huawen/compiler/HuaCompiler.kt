@@ -49,6 +49,7 @@ internal object HuaCompilerLimits {
     const val MAX_SOURCE_BYTES = 4 * 1024 * 1024
     const val MAX_SOURCE_CHARS = 4 * 1024 * 1024
     const val MAX_TOKENS = 200_000
+    const val MAX_LINES = 200_000
     const val MAX_STRING_LITERAL_CHARS = 1 * 1024 * 1024
     const val MAX_NESTING_DEPTH = 128
     const val MAX_AST_DEPTH = 256
@@ -74,13 +75,22 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
 
     fun scan(): Pair<List<Token>, List<Diagnostic>> {
         var offset = 0
+        val lineCount = source.count { it == '\n' } + 1
+        if (lineCount > HuaCompilerLimits.MAX_LINES) {
+            errors += Diagnostic(
+                "HUA-L004",
+                "源文件行数超过编译上限 ${HuaCompilerLimits.MAX_LINES}。",
+                sourceSpan(0, 0, 1, 1)
+            )
+            return out to errors
+        }
         val lines = source.split('\n')
         for ((lineNo, raw) in lines.withIndex()) {
             if (out.size >= HuaCompilerLimits.MAX_TOKENS) {
                 errors += Diagnostic("HUA-L004", "词元数量超过编译上限 ${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset, offset, lineNo + 1, 1))
                 return out to errors
             }
-            val line = raw.removeSuffix("\\r")
+            val line = raw.removeSuffix("\r")
             var i = 0
             while (i < line.length && line[i] == ' ') i++
             if (i < line.length && line[i] == '\t') {
