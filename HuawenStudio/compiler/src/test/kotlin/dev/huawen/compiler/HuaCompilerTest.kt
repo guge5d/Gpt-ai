@@ -98,4 +98,12 @@ class HuaCompilerTest {
         assertTrue(result.javascript!!.contains("\"A\\u0001B\\u2028C\\u2029D\""))
     }
 
+    @Test fun countsColumnsByUnicodeCodePoint() {
+        val result = HuaCompiler.compile("显示(𐐀变量 + 缺失)")
+        assertFalse(result.success)
+        val missing = result.diagnostics.first { it.message.contains("名称“缺失”未定义") }
+        assertEquals(10, missing.span.column)
+        assertEquals(10, missing.span.start)
+    }
+
 }
