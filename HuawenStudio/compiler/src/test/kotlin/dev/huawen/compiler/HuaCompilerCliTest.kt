@@ -86,6 +86,24 @@ class HuaCompilerCliTest {
     }
 
     @Test
+    fun rejectsOversizedSourceBeforeUnboundedAllocation() {
+        val input = tempDir.resolve("oversized.hua")
+        val output = tempDir.resolve("oversized.js")
+        Files.write(input, ByteArray(HuaCompilerLimits.MAX_SOURCE_BYTES + 1) { 0x20 })
+        val errors = ByteArrayOutputStream()
+
+        val exitCode = HuaCompilerCli.run(
+            arrayOf(input.toString(), output.toString()),
+            PrintStream(ByteArrayOutputStream()),
+            PrintStream(errors)
+        )
+
+        assertEquals(1, exitCode)
+        assertFalse(Files.exists(output))
+        assertTrue(errors.toString(StandardCharsets.UTF_8).contains("HUA-L004"))
+    }
+
+    @Test
     fun rejectsMalformedUtf8InsteadOfReplacingInvalidBytes() {
         val input = tempDir.resolve("invalid.hua")
         val output = tempDir.resolve("out.js")
