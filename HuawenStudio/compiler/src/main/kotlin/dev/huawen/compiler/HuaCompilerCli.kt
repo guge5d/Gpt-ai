@@ -206,14 +206,14 @@ internal object HuaCompilerCli {
         var mapBackup: Path? = null
         var javascriptBackup: Path? = null
         try {
-            val jsTemp = Files.createTemp(directory, ".huawen-js-", ".tmp")
+            val jsTemp = createTemp(directory, ".huawen-js-", ".tmp")
             javascriptTemp = jsTemp
             if (mapExisted) {
-                mapBackup = Files.createTemp(directory, ".huawen-map-backup-", ".tmp")
+                mapBackup = createTemp(directory, ".huawen-map-backup-", ".tmp")
                 Files.copy(mapPath, mapBackup, StandardCopyOption.REPLACE_EXISTING)
             }
             if (javascriptExisted) {
-                javascriptBackup = Files.createTemp(directory, ".huawen-js-backup-", ".tmp")
+                javascriptBackup = createTemp(directory, ".huawen-js-backup-", ".tmp")
                 Files.copy(javascriptPath, javascriptBackup, StandardCopyOption.REPLACE_EXISTING)
             }
 
