@@ -113,7 +113,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF30343B.toInt())
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(0xFFFFFFFF.toInt())
-            textIsSelectable = true
+            setTextIsSelectable(true)
         }
         val outputScroll = ScrollView(this).apply {
             addView(resultView)
@@ -137,6 +137,7 @@ class MainActivity : Activity() {
         compilerExecutor.execute {
             val result = runCatching { HuaCompiler.compile(source, includeSourcesContent = false) }
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 compileButton.isEnabled = true
                 resultView.text = result.fold(
                     onSuccess = { compiled ->
