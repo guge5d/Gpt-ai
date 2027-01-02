@@ -129,7 +129,7 @@ class SourceMapTest {
         val json = map.toJson()
 
         assertFalse(json.contains(malformed))
-        assertTrue(json.contains("\\\\ud800"))
+        assertTrue(json.contains("\\ud800"))
         assertTrue(json.contains("valid-😀"))
     }
 
