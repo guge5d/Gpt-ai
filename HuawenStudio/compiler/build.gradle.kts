@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
 plugins {
     kotlin("jvm") version "1.9.24"
     application
@@ -5,7 +7,8 @@ plugins {
 group = "dev.huawen"
 version = "0.1.0"
 repositories { mavenCentral() }
-kotlin { jvmToolchain(17) }
+kotlin { jvmToolchain(21) }
+tasks.withType<KotlinCompile>().configureEach { kotlinOptions.jvmTarget = "17" }
 dependencies {
     testImplementation(kotlin("test-junit5"))
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.10.2")
