@@ -62,7 +62,7 @@
 
 支持单引号、双引号和中文引号「...」。三种形式均表示同一种文本类型。支持转义反斜线、换行、回车、制表符、单/双引号及花括号；不合法转义产生词法错误。
 
-「你好，{姓名}」支持文本插值，其中花括号内是普通 Hua 表达式；字面量花括号通过转义表示。插值表达式必须在编译期成功解析。
+「你好，{姓名}」支持文本插值，其中花括号内是普通 Hua 表达式；字面量花括号通过转义表示。插值表达式必须在编译期成功解析，且结果类型必须为文本；其他类型需显式调用转文本。
 
 ### 5.4 布尔与空值
 
@@ -304,7 +304,7 @@ Hua 代码可以通过受控标准库 API 引用页面元素和样式，但 API 
         返回 金额 * (1 + 税率)
 
     定义 总价 为 数字 = 计算含税价格(100, 0.13)
-    显示(「{应用名称}：{总价}」)
+    显示(「{应用名称}：{转文本(总价)}」)
 
 ## 19. 兼容性与版本策略
 
@@ -369,7 +369,7 @@ Hua 代码可以通过受控标准库 API 引用页面元素和样式，但 API 
                         [ "最终" COLON Block ]
     ImportStatement ::= "导入" Identifier "从" TextLiteral
     ExportStatement ::= "导出" Identifier
-    CallStatement   ::= CallExpression
+    CallStatement   ::= PostfixExpression
 
     Type            ::= "数字" | "文本" | "布尔" | "空值"
                       | "数组" [ "<" Type ">" ]
@@ -411,6 +411,8 @@ Hua 代码可以通过受控标准库 API 引用页面元素和样式，但 API 
     Property        ::= ( Identifier | TextLiteral ) COLON Expression
 
 补充约束：
+
+词法终结符 Identifier、NumberLiteral、TextLiteral 及结构终结符 NEWLINE、INDENT、DEDENT 由第 2 至 5 节定义。CallStatement 使用 PostfixExpression，但必须至少包含一次函数调用后缀；仅有成员/索引访问不构成有效调用语句。
 
 1. 关系比较和相等比较各最多出现一次，禁止 a < b < c 形式；需要组合时必须使用 且/或。
 2. 赋值不是表达式，不能嵌入条件、函数实参或其他表达式。
