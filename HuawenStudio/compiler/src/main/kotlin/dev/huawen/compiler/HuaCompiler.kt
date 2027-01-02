@@ -45,6 +45,16 @@ internal object HuaReservedWords {
 private data class Token(val kind: K, val text: String, val span: SourceSpan, val normalizedText: String = text)
 private class ParseFailure(val diagnostic: Diagnostic) : RuntimeException()
 
+internal object HuaCompilerLimits {
+    const val MAX_SOURCE_BYTES = 4 * 1024 * 1024
+    const val MAX_SOURCE_CHARS = 4 * 1024 * 1024
+    const val MAX_TOKENS = 200_000
+    const val MAX_STRING_LITERAL_CHARS = 1 * 1024 * 1024
+    const val MAX_NESTING_DEPTH = 128
+    const val MAX_AST_DEPTH = 256
+    const val MAX_AST_NODES = 100_000
+}
+
 private class Lexer(private val source: String, private val snapshot: SourceSnapshot? = null) {
     private fun sourceSpan(start: Int, end: Int, line: Int, column: Int): SourceSpan {
         require(start in 0..source.length) { "Lexer span start is outside the source text." }
@@ -66,7 +76,11 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
         var offset = 0
         val lines = source.split('\n')
         for ((lineNo, raw) in lines.withIndex()) {
-            val line = raw.removeSuffix("\r")
+            if (out.size >= HuaCompilerLimits.MAX_TOKENS) {
+                errors += Diagnostic("HUA-L004", "词元数量超过编译上限 \${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset, offset, lineNo + 1, 1))
+                return out to errors
+            }
+            val line = raw.removeSuffix("\\r")
             var i = 0
             while (i < line.length && line[i] == ' ') i++
             if (i < line.length && line[i] == '\t') {
@@ -91,6 +105,10 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                 if (indents.last() != indent) errors += Diagnostic("HUA-P002", "缩进没有回到先前的代码块层级。", sourceSpan(offset, offset + i, lineNo + 1, 1))
             }
             while (i < line.length) {
+                if (out.size >= HuaCompilerLimits.MAX_TOKENS) {
+                    errors += Diagnostic("HUA-L004", "词元数量超过编译上限 \${HuaCompilerLimits.MAX_TOKENS}。", sourceSpan(offset + i, offset + i, lineNo + 1, line.codePointCount(0, i) + 1))
+                    return out to errors
+                }
                 val start = i
                 val ch = line[i]
                 if (ch == ' ' || ch == '\r') { i++; continue }
@@ -550,6 +568,15 @@ private class JsIrBackend(
 }
 private class Parser(private val tokens: List<Token>) {
     private var at = 0
+    private var nestingDepth = 0
+
+    private fun <T> nested(span: SourceSpan, action: () -> T): T {
+        if (nestingDepth >= HuaCompilerLimits.MAX_NESTING_DEPTH) {
+            fail("HUA-P004", "语法嵌套深度超过编译上限 \${HuaCompilerLimits.MAX_NESTING_DEPTH}。", span)
+        }
+        nestingDepth++
+        return try { action() } finally { nestingDepth-- }
+    }
     fun parse(): List<Stmt> {
         val result = mutableListOf<Stmt>()
         skipLines()
@@ -581,14 +608,14 @@ private class Parser(private val tokens: List<Token>) {
         take(K.NL, "语句必须在行尾结束")
         return Invoke(value as Call, value.span)
     }
-    private fun block(): List<Stmt> {
+    private fun block(): List<Stmt> = nested(peek().span) {
         take(K.NL, "冒号后需要换行")
         take(K.INDENT, "代码块需要缩进四个空格")
         val body = mutableListOf<Stmt>()
         skipLines()
         while (!check(K.DEDENT) && !check(K.EOF)) { body += statement(); skipLines() }
         take(K.DEDENT, "代码块没有正确结束")
-        return body
+        body
     }
     private fun expression() = or()
     private fun or(): Expr {
@@ -629,17 +656,20 @@ private class Parser(private val tokens: List<Token>) {
         while (op("*", "/", "%")) { val t = previous(); val right = unary(); e = Binary(e, t.text, right, coverSpan(e.span, right.span)) }
         return e
     }
-    private fun unary(): Expr {
-        if (op("!", "+", "-") || word("非")) { val t = previous(); val operand = unary(); return Unary(t.text, operand, coverSpan(t.span, operand.span)) }
-        return postfix()
+    private fun unary(): Expr = nested(peek().span) {
+        if (op("!", "+", "-") || word("非")) { val t = previous(); val operand = unary(); Unary(t.text, operand, coverSpan(t.span, operand.span)) }
+        else postfix()
     }
     private fun postfix(): Expr {
         var e = primary()
         while (match(K.LP)) {
-            val args = mutableListOf<Expr>()
-            if (!check(K.RP)) do { args += expression() } while (match(K.COMMA))
-            val end = take(K.RP, "函数调用缺少右括号")
-            e = Call(e, args, coverSpan(e.span, end.span))
+            val callStart = previous().span
+            nested(callStart) {
+                val args = mutableListOf<Expr>()
+                if (!check(K.RP)) do { args += expression() } while (match(K.COMMA))
+                val end = take(K.RP, "函数调用缺少右括号")
+                e = Call(e, args, coverSpan(e.span, end.span))
+            }
         }
         return e
     }
@@ -657,7 +687,11 @@ private class Parser(private val tokens: List<Token>) {
             advance()
             return Name(token.text, token.normalizedText, token.span)
         }
-        if (match(K.LP)) { val e = expression(); take(K.RP, "表达式缺少右括号"); return e }
+        if (match(K.LP)) return nested(previous().span) {
+            val e = expression()
+            take(K.RP, "表达式缺少右括号")
+            e
+        }
         fail("HUA-P001", "需要表达式。", peek().span)
     }
     private fun skipLines() { while (match(K.NL)) Unit }
