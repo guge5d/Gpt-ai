@@ -303,6 +303,32 @@ data class HuaIrDiagnostic(val code:String,val message:String,val nodeId:String?
 data class HuaIrValidationResult(val valid:Boolean,val diagnostics:List<HuaIrDiagnostic>)
 
 object HuaIrValidator {
+    private fun isSafeFunctionName(name: String): Boolean {
+        if (name == "显示") return true
+        if (name.isEmpty() || name.length > 256 || name in JsProtectedIdentifiers.all) return false
+
+        var index = 0
+        var first = true
+        while (index < name.length) {
+            val codePoint = name.codePointAt(index)
+            val category = Character.getType(codePoint)
+            val allowed = if (first) {
+                Character.isLetter(codePoint) || codePoint == '_'.code
+            } else {
+                Character.isLetter(codePoint) ||
+                    category == Character.NON_SPACING_MARK.toInt() ||
+                    category == Character.COMBINING_SPACING_MARK.toInt() ||
+                    category == Character.ENCLOSING_MARK.toInt() ||
+                    category == Character.DECIMAL_DIGIT_NUMBER.toInt() ||
+                    codePoint == '_'.code
+            }
+            if (!allowed) return false
+            first = false
+            index += Character.charCount(codePoint)
+        }
+        return true
+    }
+
     fun validate(module: HuaIrModule): HuaIrValidationResult {
         val errors = mutableListOf<HuaIrDiagnostic>()
         if (module.irVersion != "hua-ir-1") {
@@ -364,6 +390,13 @@ object HuaIrValidator {
                     if (!overflow) enqueue(node.left)
                 }
                 is HuaIrCall -> {
+                    if (!isSafeFunctionName(node.functionName)) {
+                        errors += HuaIrDiagnostic(
+                            "HUA-IR005",
+                            "IR 调用名称不是安全的 Hua/JavaScript 标识符。",
+                            node.nodeId
+                        )
+                    }
                     for (index in node.arguments.indices.reversed()) {
                         if (!enqueue(node.arguments[index])) break
                     }
