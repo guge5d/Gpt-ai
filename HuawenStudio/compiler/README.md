@@ -88,4 +88,4 @@ gradle run --args="samples/hello.hua build/hello.js"
 - 变量声明必须满足 initializer.type 与 symbol.inferredType 一致，并检查 declaredType 与 inferredType/initializer 的赋值兼容性。
 - 类型违规统一返回 HUA-IR010 并保留对应 nodeId。
 - 新增 irValidatorRejectsOperandConditionAndInitializerTypeMismatches，覆盖一元错误操作数、文本减法、数字逻辑运算、非布尔 if 条件和变量初始化类型不兼容。
-- 当前五个 JUnit 测试文件共 81 项源码测试；尚未执行 Gradle/JUnit、Node.js、CI 或 Android 真机验证。
+- 当前五个 JUnit 测试文件共 85 项源码测试；尚未执行 Gradle/JUnit、Node.js、CI 或 Android 真机验证。
