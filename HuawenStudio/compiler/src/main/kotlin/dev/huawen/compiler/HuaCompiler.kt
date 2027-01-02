@@ -263,7 +263,7 @@ private class Semantic {
     private fun visit(stmts: List<Stmt>) {
         for (s in stmts) when (s) {
             is Decl -> {
-                if (names.containsKey(s.name)) { errors += Diagnostic("HUA-S001", "名称“\${s.name}”重复定义。", s.span); continue }
+                if (names.containsKey(s.name)) { errors += Diagnostic("HUA-S001", "名称“${s.name}”重复定义。", s.span); continue }
                 val actual = type(s.value)
                 val declared = s.typeName?.let { typeName(it, s.span) } ?: actual
                 if (declared != T.ANY && actual != T.ANY && declared != actual) errors += Diagnostic("HUA-S003", "变量声明类型与初始值不兼容。", s.span)
@@ -291,10 +291,10 @@ private class Semantic {
     }
     private fun type(e: Expr): T = when (e) {
         is Num -> T.NUMBER; is Str -> T.TEXT; is Bool -> T.BOOLEAN; is Nil -> T.NULL
-        is Name -> names[e.value] ?: run { errors += Diagnostic("HUA-S002", "名称“\${e.value}”未定义。", e.span); T.ANY }
+        is Name -> names[e.value] ?: run { errors += Diagnostic("HUA-S002", "名称“${e.value}”未定义。", e.span); T.ANY }
         is Call -> {
             val n = (e.callee as? Name)?.value
-            if (n != "显示") errors += Diagnostic("HUA-S002", "未知函数：\${n ?: "表达式"}", e.span)
+            if (n != "显示") errors += Diagnostic("HUA-S002", "未知函数：${n ?: "表达式"}", e.span)
             e.args.forEach { type(it) }; T.NULL
         }
         is Unary -> {
@@ -348,10 +348,10 @@ private class JsBackend {
         is Num -> e.value.toString().removeSuffix(".0")
         is Str -> "\"" + e.value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""
         is Bool -> e.value.toString(); is Nil -> "null"; is Name -> e.value
-        is Unary -> if (e.op == "非") "(!\${expr(e.value)})" else "(\${e.op}\${expr(e.value)})"
+        is Unary -> if (e.op == "非") "(!${expr(e.value)})" else "(${e.op}${expr(e.value)})"
         is Call -> {
             val name = (e.callee as? Name)?.value
-            "\${if (name == "显示") "console.log" else expr(e.callee)}(\${e.args.joinToString(", ") { expr(it) }})"
+            "${if (name == "显示") "console.log" else expr(e.callee)}(${e.args.joinToString(", ") { expr(it) }})"
         }
         is Binary -> {
             val a = expr(e.left); val b = expr(e.right)
@@ -367,7 +367,7 @@ private class JsBackend {
                 "<=", "小于等于" -> "__huaCompare($a, $b, \"lte\")"
                 ">", "大于" -> "__huaCompare($a, $b, \"gt\")"
                 ">=", "大于等于" -> "__huaCompare($a, $b, \"gte\")"
-                else -> "($a \${e.op} $b)"
+                else -> "($a ${e.op} $b)"
             }
         }
     }
@@ -392,13 +392,13 @@ object HuaCompiler {
 fun main(args: Array<String>) {
     if (args.isEmpty()) { System.err.println("用法：huawen-compiler <source.hua> [output.js]"); return }
     val input = File(args[0])
-    if (!input.isFile) { System.err.println("找不到源文件：\${input.path}"); exitProcess(1) }
+    if (!input.isFile) { System.err.println("找不到源文件：${input.path}"); exitProcess(1) }
     val result = HuaCompiler.compile(input.readText(Charsets.UTF_8))
     if (!result.success) {
-        result.diagnostics.forEach { d -> System.err.println("\${input.path}:\${d.span.line}:\${d.span.column}: \${d.code}: \${d.message}") }
+        result.diagnostics.forEach { d -> System.err.println("${input.path}:${d.span.line}:${d.span.column}: ${d.code}: ${d.message}") }
         exitProcess(1)
     }
     val output = File(args.getOrNull(1) ?: input.resolveSibling(input.nameWithoutExtension + ".js").path)
     output.writeText(result.javascript!!, Charsets.UTF_8)
-    println("编译成功：\${output.path}")
+    println("编译成功：${output.path}")
 }
