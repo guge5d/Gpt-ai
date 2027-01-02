@@ -111,4 +111,14 @@ class SourceMapTest {
         assertEquals(generatedLine.indexOf("𐐀变量"), identifier.generatedColumn)
     }
 
+
+    @Test
+    fun sourceMapEncodingResetsGeneratedColumnOnNewLines() {
+        val entries = listOf(
+            SourceMapEntry(0, 4, 0, 0, 0, "n1", listOf("ast:first")),
+            SourceMapEntry(1, 2, 0, 1, 3, "n2", listOf("ast:second"))
+        )
+        assertEquals("IAAA;EACG", SourceMapV3Encoder.encode(entries))
+    }
+
 }
