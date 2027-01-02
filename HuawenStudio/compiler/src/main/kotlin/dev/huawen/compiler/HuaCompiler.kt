@@ -289,6 +289,12 @@ object HuaIrValidator {
         }
 
         val nodeIds = mutableSetOf<String>()
+        // External IR may contain object-graph cycles through caller-owned mutable lists.
+        // Track object identity separately from nodeId so a cycle is diagnosed once and
+        // its children are not repeatedly scheduled until the global node budget is exhausted.
+        val expandedNodes = java.util.Collections.newSetFromMap(
+            java.util.IdentityHashMap<HuaIrNode, Boolean>()
+        )
         val symbols = module.symbols.associateBy { it.symbolId }
         if (symbols.size != module.symbols.size) {
             errors += HuaIrDiagnostic("HUA-IR001", "IR symbolId 重复。", null)
@@ -314,6 +320,7 @@ object HuaIrValidator {
             if (!nodeIds.add(node.nodeId)) {
                 errors += HuaIrDiagnostic("HUA-IR001", "IR nodeId 重复：" + node.nodeId, node.nodeId)
             }
+            if (!expandedNodes.add(node)) continue
             when (node) {
                 is HuaIrIdentifier -> if (node.symbolId !in symbols) {
                     errors += HuaIrDiagnostic("HUA-IR002", "标识符引用指向不存在的 symbolId：" + node.symbolId, node.nodeId)
