@@ -58,6 +58,13 @@ class HuaCompilerTest {
         assertEquals("HUA-S003", result.diagnostics.first().code)
     }
 
+    @Test fun usesCodePointAwareTextComparison() {
+        val result = HuaCompiler.compile("定义 结果 为 布尔 = 「😀」 大于 「a」")
+        assertTrue(result.success, result.diagnostics.joinToString { it.message })
+        assertTrue(result.javascript!!.contains("__huaCompare"))
+        assertTrue(result.javascript!!.contains("\"gt\""))
+    }
+
     @Test fun emitsRuntimeGuards() {
         val result = HuaCompiler.compile("定义 结果 为 数字 = 8 / 2")
         assertTrue(result.success, result.diagnostics.joinToString { it.message })
