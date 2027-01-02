@@ -11,9 +11,12 @@
 - Typed structured IR（hua-ir-1）模型、AST lowering、符号 ID 绑定和 IR 验证器；JavaScript 后端现消费 IR，不再直接消费 AST。
 - JavaScript 代码生成，字符串字面量会转义控制字符及 U+2028/U+2029。
 - JavaScript Source Map v3：后端按 IR 节点记录映射片段，使用 Base64 VLQ 编码，保存 `sourcesContent`，JavaScript 源列按 UTF-16 code units 计算。
-- CLI 严格按 UTF-8 解码源文件，拒绝非法字节序列；检测 JavaScript/Source Map 输出与源文件的规范化路径冲突，先写临时文件再原子替换。
-- Source Map 的 sources 使用相对于 map 文件目录的路径，不再只保留源文件 basename；CLI 生成 JS 与 map 并写入 sourceMappingURL。
-- SourceSpan 映射严格检查范围，不再静默 clamp；UTF-8 字节偏移表按码点宽度计算，避免每个码点创建临时字符串和字节数组。
+- CLI 使用有界流读取，源文件最大 4 MiB；严格按 UTF-8 解码，拒绝非法字节序列；检测 JavaScript/Source Map 输出与源文件的规范化路径冲突。
+- 编译器资源预算：源文本最多 4 Mi UTF-16 单元、词元最多 200,000、单个字符串字面量最多 1 Mi 字符、语法递归嵌套最多 128 层、AST 深度最多 256、AST/IR 节点最多 100,000；超限返回 HUA-L004/HUA-P004，而不是继续无限分配或递归。
+- IR Validator 使用显式栈遍历；Parser 对递归语法入口设置深度上限，AST 复杂度在语义分析前迭代检查。
+- CLI 默认不把原始 Hua 源码嵌入 Source Map；需要显式传入 `--include-sources-content` 才会写入 `sourcesContent`。编译器 API 为兼容性默认仍允许嵌入，调用者可传 `includeSourcesContent = false`。
+- Source Map 的 sources 使用相对于 map 文件目录的路径；SourceSpan 映射严格检查范围；UTF-8 字节偏移表按码点宽度计算。
+- SourceManager 提供 `unregister(path)` 与 `clear()`，宿主关闭项目时必须释放管理器持有的引用。
 - 数字有限性、除零错误和 Unicode 码点文本比较的运行时辅助函数。
 - 命令行输入 .hua 文件并生成 .js 文件。
 - Source Manager 基础模型：不可变 SourceSnapshot、文件版本与 SHA-256 内容哈希、UTF-16 到 UTF-8 字节偏移映射、Unicode 码点列号及 CRLF 行定位；快照贯穿 Lexer，Token/Diagnostic/AST/IR 保留文件身份及双单位范围；SourceCompilation 校验 SourceSpan 与快照一致。
@@ -50,7 +53,7 @@ bash scripts/smoke-test.sh
 gradle run --args="samples/hello.hua build/hello.js"
 ```
 
-成功后生成 JavaScript 文件及同目录的 `.js.map` 文件，JavaScript 末尾包含 Source Map URL；源文件必须是合法 UTF-8，且任一输出路径不得指向源文件本身。失败时输出 HUA-* 诊断并以非零状态退出。
+成功后生成 JavaScript 文件及同目录的 `.js.map` 文件，JavaScript 末尾包含 Source Map URL；源文件必须是合法 UTF-8，且任一输出路径不得指向源文件本身。CLI 默认不嵌入原始源码；只有明确指定 `--include-sources-content` 才将源码写入 map。两份产物在写入异常时会尝试回滚到旧版本，但进程被强制终止或回滚本身失败时仍不具备跨文件崩溃原子性。失败时输出 HUA-* 诊断并以非零状态退出。
 
 ## 示例
 
