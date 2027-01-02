@@ -84,7 +84,7 @@ internal object HuaCompilerCli {
                 .decode(ByteBuffer.wrap(Files.readAllBytes(input)))
                 .toString()
         } catch (error: CharacterCodingException) {
-            stderr.println("$input: HUA-L004: 源文件不是合法 UTF-8，拒绝继续编译。")
+            stderr.println("$input: HUA-L002: 源文件不是合法 UTF-8，拒绝继续编译。")
             return 1
         } catch (error: IOException) {
             stderr.println("读取源文件失败：$input：${error.message}")
@@ -99,7 +99,7 @@ internal object HuaCompilerCli {
         val snapshot = try {
             SourceManager().register(sourcePath, sourceText)
         } catch (error: IllegalArgumentException) {
-            stderr.println("$input: HUA-L004: 源文件文本无效：${error.message}")
+            stderr.println("$input: HUA-L002: 源文件文本无效：${error.message}")
             return 1
         }
 
