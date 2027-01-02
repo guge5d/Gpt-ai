@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertFailsWith
 
 class SourceModelTest {
     @Test
@@ -47,4 +48,13 @@ class SourceModelTest {
         assertNotEquals(first.file.contentHash, second.file.contentHash)
         assertEquals("显示(2)", assertNotNull(manager.latest("src/main.hua")).text)
     }
+    @Test
+    fun rejectsOffsetsInsideSurrogatePairsAndMalformedSourceText() {
+        val snapshot = SourceManager().register("src/unicode.hua", "A😀B")
+        assertFailsWith<IllegalArgumentException> { snapshot.positionAt(2) }
+        assertFailsWith<IllegalArgumentException> {
+            SourceManager().register("src/invalid.hua", "\uD800")
+        }
+    }
+
 }
