@@ -66,6 +66,17 @@ def tap(text, exact=True, seconds=20, required=True):
     check("tap " + text)
     return True
 
+def nav(name):
+    """Bottom navigation: other texts can carry the same label, so take the lowest match."""
+    hits = [(y, x) for label, x, y in nodes() if label == name]
+    if not hits:
+        failures.append(f"not found: nav {name}")
+        return
+    y, x = max(hits)
+    adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(1.5)
+    check("nav " + name)
+
 def tab(name):
     """Tabs scroll horizontally: swipe the tab row until the wanted one is visible."""
     for direction in (0, 1):
@@ -102,10 +113,10 @@ def main():
     show("launch")
 
     # Without a project the other tools say what is missing.
-    tap("取证")
+    nav("取证")
     if not wait("缺少目标数据", 10):
         failures.append("context bar missing")
-    tap("项目")
+    nav("项目")
 
     # "Open with" on a renamed package (x.apk.1), as file managers send it.
     adb("push", apk, "/sdcard/Download/renamed-demo.apk.1")
@@ -140,9 +151,16 @@ def main():
     show("overview")
 
     tap("复制全部报告")
-    tap("Markdown")
-    if not wait("已复制", 30) and not wait("段复制", 5):
-        failures.append("copy report gave no result")
+    hit = wait("Markdown", 20, True)
+    if not hit:
+        failures.append("copy menu did not open")
+    else:
+        adb("shell", "input", "tap", str(hit[0]), str(hit[1]))
+        seen = [l for l, _, _ in nodes() if "已复制" in l or "段复制" in l]
+        print("--- copy confirmation:", seen, flush=True)
+        if not seen:
+            failures.append("copy report gave no confirmation")
+        check("copy report")
     show("copied report")
     if find("关闭"):
         tap("关闭")
@@ -195,13 +213,13 @@ def main():
         show("after export")
 
     for section in ["取证", "网页", "工具", "项目"]:
-        tap(section)
+        nav(section)
         time.sleep(3)
         check(section)
         show(section)
 
     # Cross-tool flow: open one of the project's hosts in the browser and pull its requests back.
-    tap("网页")
+    nav("网页")
     if tap("项目网址"):
         show("host menu")
         tap("example.com", required=False) or tap("github.com")
@@ -209,10 +227,10 @@ def main():
         tap("收进项目")
         time.sleep(3)
         show("collected web")
-    tap("工具")
+    nav("工具")
     tap("收进项目")
     show("toolbox collect")
-    tap("项目")
+    nav("项目")
 
     # Dark mode and rotation must not lose the session or crash.
     adb("shell", "cmd", "uimode", "night", "yes")
