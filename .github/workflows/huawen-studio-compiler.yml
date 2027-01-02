@@ -1,0 +1,64 @@
+name: Huawen Studio Compiler CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "HuawenStudio/**"
+      - ".github/workflows/huawen-studio-compiler.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "HuawenStudio/**"
+      - ".github/workflows/huawen-studio-compiler.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: huawen-studio-compiler-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compiler:
+    name: Kotlin/JVM compiler, tests and Node.js smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Compile compiler
+        run: gradle -p HuawenStudio/compiler classes
+
+      - name: Run JUnit tests
+        run: gradle -p HuawenStudio/compiler test
+
+      - name: Run Hua to JavaScript smoke tests
+        run: bash HuawenStudio/compiler/scripts/smoke-test.sh
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: huawen-studio-compiler-test-reports
+          path: HuawenStudio/compiler/build/reports/tests/
+          if-no-files-found: warn
+          retention-days: 14
