@@ -2,6 +2,7 @@ package dev.huawen.compiler
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class SourceCompilationTest {
@@ -58,6 +59,24 @@ class SourceCompilationTest {
         assertEquals(snapshot.file.id, tab.diagnostic.span.fileId)
         assertEquals(14, tab.diagnostic.span.startUtf8ByteOffset)
         assertEquals(14, tab.range.start.utf8ByteOffset)
+    }
+
+    @Test
+    fun rejectsOutOfRangeReversedAndSurrogateSplittingCompilerSpans() {
+        val snapshot = SourceManager().register("src/unicode.hua", "A😀B")
+
+        assertFailsWith<IllegalArgumentException> {
+            mapSourceSpan(snapshot, SourceSpan(-1, 1, 1, 1))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            mapSourceSpan(snapshot, SourceSpan(0, 5, 1, 1))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            mapSourceSpan(snapshot, SourceSpan(3, 2, 1, 1))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            mapSourceSpan(snapshot, SourceSpan(2, 2, 1, 1))
+        }
     }
 
     @Test
