@@ -5,6 +5,7 @@ import java.io.PrintStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import kotlin.test.assertEquals
@@ -51,6 +52,36 @@ class HuaCompilerCliTest {
         assertEquals(original, Files.readString(input, StandardCharsets.UTF_8))
         assertFalse(Files.exists(output))
         assertTrue(errors.toString(StandardCharsets.UTF_8).contains("拒绝覆盖源文件"))
+    }
+
+    @Test
+    fun refusesSymlinkAndHardlinkOutputsThatAliasTheInputFile() {
+        val input = tempDir.resolve("main.hua")
+        val original = "显示(「原文件必须保留」)"
+        Files.writeString(input, original, StandardCharsets.UTF_8)
+
+        val symlink = runCatching {
+            Files.createSymbolicLink(tempDir.resolve("symlink.js"), input)
+        }.getOrNull()
+        val hardlink = runCatching {
+            Files.createLink(tempDir.resolve("hardlink.js"), input)
+        }.getOrNull()
+        assumeTrue(symlink != null || hardlink != null, "当前文件系统不支持链接测试")
+
+        fun assertRefused(alias: Path) {
+            val errors = ByteArrayOutputStream()
+            val exitCode = HuaCompilerCli.run(
+                arrayOf(input.toString(), alias.toString()),
+                PrintStream(ByteArrayOutputStream()),
+                PrintStream(errors)
+            )
+            assertEquals(2, exitCode)
+            assertEquals(original, Files.readString(input, StandardCharsets.UTF_8))
+            assertTrue(errors.toString(StandardCharsets.UTF_8).contains("拒绝覆盖源文件"))
+        }
+
+        symlink?.let(::assertRefused)
+        hardlink?.let(::assertRefused)
     }
 
     @Test
