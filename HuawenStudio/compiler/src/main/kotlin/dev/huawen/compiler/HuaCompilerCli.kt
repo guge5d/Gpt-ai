@@ -18,8 +18,8 @@ internal object HuaCompilerCli {
         stdout: PrintStream = System.out,
         stderr: PrintStream = System.err
     ): Int {
-        if (args.isEmpty() || args.size > 2) {
-            stderr.println("用法：huawen-compiler <source.hua> [output.js]")
+        if (args.isEmpty() || args.size > 3 || (args.size == 3 && args[2] != "--include-sources-content")) {
+            stderr.println("用法：huawen-compiler <source.hua> [output.js] [--include-sources-content]")
             return 2
         }
 
@@ -86,11 +86,21 @@ internal object HuaCompilerCli {
             return 2
         }
 
+        val sourceBytes = try {
+            Files.readAllBytes(input)
+        } catch (error: IOException) {
+            stderr.println("读取源文件失败：$input：\${error.message}")
+            return 1
+        }
+        if (sourceBytes.size > HuaCompilerLimits.MAX_SOURCE_BYTES) {
+            stderr.println("$input: HUA-L004: 源文件超过 \${HuaCompilerLimits.MAX_SOURCE_BYTES} 字节的编译上限。")
+            return 1
+        }
         val sourceText = try {
             StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(Files.readAllBytes(input)))
+                .decode(ByteBuffer.wrap(sourceBytes))
                 .toString()
         } catch (error: CharacterCodingException) {
             stderr.println("$input: HUA-L002: 源文件不是合法 UTF-8，拒绝继续编译。")
@@ -113,8 +123,9 @@ internal object HuaCompilerCli {
             return 1
         }
 
+        val includeSourcesContent = args.getOrNull(2) == "--include-sources-content"
         val result = try {
-            HuaSourceCompiler.compile(snapshot).result
+            HuaSourceCompiler.compile(snapshot, includeSourcesContent).result
         } catch (error: IllegalArgumentException) {
             stderr.println("$input: HUA-I002: 编译器生成了无效的源代码范围：${error.message}")
             return 2
