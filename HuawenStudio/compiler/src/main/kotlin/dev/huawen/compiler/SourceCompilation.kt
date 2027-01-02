@@ -16,6 +16,7 @@ data class SourceCompileResult(
     val result: CompileResult,
     val diagnostics: List<SourceDiagnostic>,
     val irSourceRanges: Map<String, SourceRange>,
+    val astSourceRanges: Map<String, SourceRange>,
     val symbolDeclarationRanges: Map<String, SourceRange>
 ) {
     val success: Boolean get() = result.success
@@ -34,6 +35,7 @@ object HuaSourceCompiler {
             ))
         }
         val nodeRanges = linkedMapOf<String, SourceRange>()
+        val astRanges = linkedMapOf<String, SourceRange>()
         val symbolRanges = linkedMapOf<String, SourceRange>()
         result.ir?.let { module ->
             module.symbols.forEach { symbol ->
@@ -46,13 +48,15 @@ object HuaSourceCompiler {
                 )
             }
             fun visit(node: HuaIrNode) {
-                nodeRanges[node.nodeId] = snapshot.range(
+                val sourceRange = snapshot.range(
                     node.source.start.coerceIn(0, snapshot.text.length),
                     node.source.end.coerceIn(
                         node.source.start.coerceIn(0, snapshot.text.length),
                         snapshot.text.length
                     )
                 )
+                nodeRanges[node.nodeId] = sourceRange
+                node.originNodeIds.forEach { astRanges[it] = sourceRange }
                 when (node) {
                     is HuaIrUnary -> visit(node.operand)
                     is HuaIrBinary -> { visit(node.left); visit(node.right) }
@@ -70,6 +74,6 @@ object HuaSourceCompiler {
             }
             module.declarations.forEach(::visit)
         }
-        return SourceCompileResult(snapshot.file, result, diagnostics, nodeRanges, symbolRanges)
+        return SourceCompileResult(snapshot.file, result, diagnostics, nodeRanges, astRanges, symbolRanges)
     }
 }
