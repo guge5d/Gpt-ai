@@ -180,7 +180,7 @@ Runtime Adapter 负责启动、停止、取消、日志和异常回传。运行�
 
 ## 0. 当前实现状态
 
-仓库中的 `compiler/` 是阶段 1 的实验性 Kotlin/JVM 实现切片，当前覆盖变量/常量、基础表达式、调用语句、如果/否则和 JavaScript 生成；当前后端直接消费 AST，统一 IR lowering 尚未接入。它尚未实现完整 1.0 语法、Source Map、循环/函数声明、模块或运行器。实现状态以编译器模块 README 和测试结果为准，不以本架构目标清单推断完成度。
+仓库中的 `compiler/` 是阶段 1 的实验性 Kotlin/JVM 实现切片，当前覆盖变量/常量、基础表达式、调用语句、如果/否则和 JavaScript 生成；当前编译管线已加入实验性 Typed IR lowering、IR 验证器和 IR→JavaScript 后端。它尚未实现完整 1.0 语法、Source Map、循环/函数声明、模块或运行器。实现状态以编译器模块 README 和测试结果为准，不以本架构目标清单推断完成度。
 
 ## 12. 实施顺序
 
