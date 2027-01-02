@@ -53,7 +53,7 @@
 
 同一编译任务必须使用同一快照，避免编译时文件被修改造成结果混杂。
 
-**0.2.0 后续实现记录：** 新增 `SourceModel.kt`，提供 `SourceManager`、`SourceFile`、`SourceSnapshot`、`SourcePosition` 和 `SourceRange`。快照保留路径、文件 ID、版本、SHA-256 和不可变文本；位置映射明确区分 UTF-16 offset、UTF-8 byte offset、Unicode 码点 column 和 UTF-16 column，并识别 LF/CRLF。`HuaSourceCompiler` 将同一快照传入 Lexer；Lexer 创建的 Token 与词法诊断携带文件 ID 和 UTF-8 字节边界，Parser 产生的 AST/IR 来源范围继续保留这些字段。AST nodeId 由文件 ID、节点类型和源范围派生，Lowering 写入 IR `originNodeIds`。`SourceSpan.start/end` 仍是 JVM UTF-16 索引，字节偏移以独立字段保存；当前是单文件源感知管线，尚未完成跨文件依赖、统一 Source Manager 生命周期和 Source Map。
+**0.2.0 后续实现记录：** 新增 `SourceModel.kt`，提供 `SourceManager`、`SourceFile`、`SourceSnapshot`、`SourcePosition` 和 `SourceRange`。快照保留路径、文件 ID、版本、SHA-256 和不可变文本；位置映射明确区分 UTF-16 offset、UTF-8 byte offset、Unicode 码点 column 和 UTF-16 column，并识别 LF/CRLF。`HuaSourceCompiler` 将同一快照传入 Lexer；Lexer 创建的 Token 与词法诊断携带文件 ID 和 UTF-8 字节边界，Parser 为声明、条件、单目/双目表达式和调用生成覆盖完整语法片段的范围，AST/IR 来源位置继续保留这些字段。AST nodeId 由文件 ID、节点类型和源范围派生，Lowering 写入 IR `originNodeIds`。`SourceSpan.start/end` 仍是 JVM UTF-16 索引，字节偏移以独立字段保存；当前是单文件源感知管线，尚未完成跨文件依赖、统一 Source Manager 生命周期和 Source Map。
 
 ### 2.3 Lexer
 
