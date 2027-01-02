@@ -259,7 +259,7 @@ class HuaCompilerCliTest {
         assertEquals(2, restores, "JavaScript restore must run after map restore fails")
         assertEquals("new-map", Files.readString(map, StandardCharsets.UTF_8))
         assertEquals("old-js", Files.readString(javascript, StandardCharsets.UTF_8))
-        assertTrue(failure.suppressed.any { it.message?.contains("Source Map") == true })
+        assertTrue(failure?.suppressed?.any { it.message?.contains("Source Map") == true } == true)
     }
 
     @Test
@@ -283,7 +283,7 @@ class HuaCompilerCliTest {
         }.exceptionOrNull()
 
         assertTrue(failure is IOException)
-        assertTrue(failure.message.orEmpty().contains("清理失败"))
+        assertTrue(failure?.message.orEmpty().contains("清理失败"))
         assertEquals(2, cleanupCalls, "one cleanup failure must not stop later cleanup")
         assertEquals("new-map", Files.readString(map, StandardCharsets.UTF_8))
         assertEquals("new-js", Files.readString(javascript, StandardCharsets.UTF_8))
@@ -323,8 +323,8 @@ class HuaCompilerCliTest {
         }.exceptionOrNull()
 
         assertTrue(failure is IOException)
-        assertTrue(failure.message.orEmpty().contains("injected primary move failure"))
-        assertTrue(failure.suppressed.any { it.message?.contains("清理失败") == true })
+        assertTrue(failure?.message.orEmpty().contains("injected primary move failure"))
+        assertTrue(failure?.suppressed?.any { it.message?.contains("清理失败") == true } == true)
         assertEquals(4, cleanupCalls, "cleanup must attempt every temp and backup")
         assertEquals("old-map", Files.readString(map, StandardCharsets.UTF_8))
         assertEquals("old-js", Files.readString(javascript, StandardCharsets.UTF_8))
