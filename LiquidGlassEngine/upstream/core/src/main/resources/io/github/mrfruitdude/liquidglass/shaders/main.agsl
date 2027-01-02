@@ -1,0 +1,7 @@
+// Copyright (c) 2026 Starbright Lab.
+// Copyright (c) 2026 MrFruitDude and the contributors of this library.
+// MIT licence, see LICENSE in the root of this source tree.
+
+// The last part in AGSL.
+
+vec4 main(vec2 p) { return shade(p); }

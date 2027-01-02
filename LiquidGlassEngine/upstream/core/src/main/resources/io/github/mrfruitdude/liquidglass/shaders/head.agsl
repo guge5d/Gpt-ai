@@ -1,0 +1,13 @@
+// Copyright (c) 2026 Starbright Lab.
+// Copyright (c) 2026 MrFruitDude and the contributors of this library.
+// MIT licence, see LICENSE in the root of this source tree.
+
+// Before shapes.glsl or path.glsl and glass.glsl on Android 13 and later: AGSL, as a RenderEffect of what is behind the glass.
+
+uniform shader content;         // what lies behind the glass, already blurred
+
+vec4 behind(vec2 w) {
+    vec4 c = content.eval(w);
+    // Beyond the end of what is behind it there is nothing to see, and that must not darken the edge.
+    return c.a > 0.0 ? vec4(c.rgb / c.a, smoothstep(0.0, 0.5, c.a)) : vec4(0.0);
+}

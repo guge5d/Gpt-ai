@@ -1,0 +1,9 @@
+// Copyright (c) 2026 Starbright Lab.
+// Copyright (c) 2026 MrFruitDude and the contributors of this library.
+// MIT licence, see LICENSE in the root of this source tree.
+
+// Only with path.glsl, after head.agsl.
+
+uniform shader uField;          // the depth in px, positive inside, in the red channel
+
+float depthAt(vec2 w) { return uField.eval(w).r; }

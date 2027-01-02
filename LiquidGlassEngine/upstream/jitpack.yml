@@ -1,0 +1,4 @@
+jdk:
+  - openjdk17
+install:
+  - ./gradlew :core:publishToMavenLocal :engine:publishToMavenLocal :compose:publishToMavenLocal :views:publishToMavenLocal
