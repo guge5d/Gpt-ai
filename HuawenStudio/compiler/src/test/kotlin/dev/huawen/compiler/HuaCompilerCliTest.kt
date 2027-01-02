@@ -200,7 +200,7 @@ class HuaCompilerCliTest {
     fun includesSourceContentOnlyWhenExplicitlyRequested() {
         val input = tempDir.resolve("private.hua")
         val output = tempDir.resolve("private.js")
-        Files.writeString(input, "显示(「source secret」)", StandardCharsets.UTF_8)
+        assertTrue(map.contains("\"sourcesContent\":[\"显示(「source secret」)\"]"), map)
 
         val exitCode = HuaCompilerCli.run(
             arrayOf(input.toString(), output.toString(), "--include-sources-content"),
@@ -210,7 +210,7 @@ class HuaCompilerCliTest {
 
         assertEquals(0, exitCode)
         val map = Files.readString(output.resolveSibling("private.js.map"), StandardCharsets.UTF_8)
-        assertTrue(map.contains("\"sourcesContent\":[\"显示(\\\"source secret\\\")\"]"), map)
+        assertTrue(map.contains("\"sourcesContent\":[\"显示(「source secret」)\"]"), map)
     }
 
 
