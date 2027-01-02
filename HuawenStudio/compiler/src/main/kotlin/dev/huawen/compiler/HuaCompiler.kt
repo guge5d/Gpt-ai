@@ -1,6 +1,7 @@
 package dev.huawen.compiler
 
 import java.io.File
+import java.net.URI
 import java.text.Normalizer
 import kotlin.system.exitProcess
 
@@ -761,9 +762,10 @@ fun main(args: Array<String>) {
     val mapOutput = File(output.path + ".map")
     val sourceMap = result.sourceMap?.copy(file = output.name)
         ?: error("Source-aware compilation did not produce a Source Map.")
+    val mapUrl = URI(null, null, mapOutput.name, null).rawPath
     mapOutput.writeText(sourceMap.toJson(), Charsets.UTF_8)
     output.writeText(
-        result.javascript!! + "\n//# sourceMappingURL=${mapOutput.name}\n",
+        result.javascript!! + "\n//# sourceMappingURL=$mapUrl\n",
         Charsets.UTF_8
     )
     println("编译成功：${output.path}")
