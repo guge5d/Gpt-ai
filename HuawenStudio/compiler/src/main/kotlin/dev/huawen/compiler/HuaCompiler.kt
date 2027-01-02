@@ -90,6 +90,19 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
     }
     private val indents = mutableListOf(0)
 
+    private fun appendStructuralToken(token: Token): Boolean {
+        if (out.size >= HuaCompilerLimits.MAX_TOKENS) {
+            errors += Diagnostic(
+                "HUA-L004",
+                "词元数量超过编译上限 ${HuaCompilerLimits.MAX_TOKENS}。",
+                token.span
+            )
+            return false
+        }
+        out += token
+        return true
+    }
+
     fun scan(): Pair<List<Token>, List<Diagnostic>> {
         val lines = mutableListOf<Triple<Int, Int, Int>>()
         var lineStart = 0
@@ -140,11 +153,11 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
             if (indent > indents.last()) {
                 if (indent != indents.last() + 4) errors += Diagnostic("HUA-P002", "每级代码块必须恰好缩进四个空格。", sourceSpan(offset, offset + i, lineNo, 1))
                 indents += indent
-                out += Token(K.INDENT, "", sourceSpan(offset, offset + i, lineNo, 1))
+                if (!appendStructuralToken(Token(K.INDENT, "", sourceSpan(offset, offset + i, lineNo, 1)))) return out to errors
             } else if (indent < indents.last()) {
                 while (indents.size > 1 && indent < indents.last()) {
                     indents.removeAt(indents.lastIndex)
-                    out += Token(K.DEDENT, "", sourceSpan(offset, offset + i, lineNo, i + 1))
+                    if (!appendStructuralToken(Token(K.DEDENT, "", sourceSpan(offset, offset + i, lineNo, i + 1)))) return out to errors
                 }
                 if (indents.last() != indent) errors += Diagnostic("HUA-P002", "缩进没有回到先前的代码块层级。", sourceSpan(offset, offset + i, lineNo, 1))
             }
@@ -245,13 +258,13 @@ private class Lexer(private val source: String, private val snapshot: SourceSnap
                 }
                 column += line.codePointCount(start, i)
             }
-            out += Token(K.NL, "", sourceSpan(lineEnd, nextStart, lineNo, line.codePointCount(0, line.length) + 1))
+            if (!appendStructuralToken(Token(K.NL, "", sourceSpan(lineEnd, nextStart, lineNo, line.codePointCount(0, line.length) + 1)))) return out to errors
         }
         while (indents.size > 1) {
             indents.removeAt(indents.lastIndex)
-            out += Token(K.DEDENT, "", sourceSpan(source.length, source.length, lines.size, 1))
+            if (!appendStructuralToken(Token(K.DEDENT, "", sourceSpan(source.length, source.length, lines.size, 1)))) return out to errors
         }
-        out += Token(K.EOF, "", sourceSpan(source.length, source.length, lines.size, 1))
+        if (!appendStructuralToken(Token(K.EOF, "", sourceSpan(source.length, source.length, lines.size, 1)))) return out to errors
         return out to errors
     }
 }
