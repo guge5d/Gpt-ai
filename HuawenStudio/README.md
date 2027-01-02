@@ -969,8 +969,8 @@ HuawenStudio/
 
 阶段 0 的规范文档仍是草案，尚未冻结或验收。阶段 1 的编译器目前为实验性 **0.3.1**：已实现当前语法子集的 Lexer、Parser、基础语义检查、Typed IR、IR 验证器、IR→JavaScript 后端、SourceSnapshot 位置传播和单源文件 JavaScript Source Map v3。
 
-0.3.1 稳定性修复覆盖：保留字/字面量标识符保护、CLI 输出路径防覆盖、严格 UTF-8 解码、相对 Source Map source path、SourceSpan 严格边界验证，以及低分配 UTF-8 偏移映射。相应回归测试代码已加入仓库，但本轮未运行 Gradle/JUnit；没有 CI、真实 Node.js 端到端或真机验证结论。
+0.3.1 稳定性修复覆盖：Hua/JavaScript 保留标识符保护、CLI 输出路径防覆盖、有界 UTF-8 输入读取、语法/AST/IR 资源预算、SourceSpan 严格边界验证、相对 Source Map source path、CLI 默认不嵌入源码、SourceManager 清理接口，以及 JS/map 写入失败回滚。当前 51 项 JUnit 测试代码已在仓库，其中本轮新增 8 项；尚未运行 Gradle/JUnit、完整 Node.js 语法/运行验证、压力测试或真机验证。
 
 当前仍只支持变量/常量、基础表达式、具名调用和 if/else。循环、函数声明、模块、异常、字符串插值、数组/对象、多文件工程级编译、HTML/CSS/PHP 后端、真实 IDE、运行器和 APK 打包尚未实现。
 
-**构建可复现性仍有缺口：** compiler 模块目前没有 Gradle Wrapper，也未配置 Gradle 依赖锁定；当前验证环境没有可用 Gradle，因此不能报告完整 Kotlin 编译或 JUnit 通过。未触发 GitHub Actions 或云端构建。
+**仍有边界：** CLI 产物回滚可以处理可捕获的文件写入异常，但两个独立路径不是跨进程崩溃的真正原子事务；编译超时/取消机制尚未实现。compiler 模块没有 Gradle Wrapper，也未配置依赖锁定；完整 Kotlin/JUnit、Node.js 和压力测试尚未执行。未触发 GitHub Actions 或云端构建。
