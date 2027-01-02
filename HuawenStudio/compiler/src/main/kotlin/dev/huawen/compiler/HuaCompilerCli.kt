@@ -220,26 +220,30 @@ internal object HuaCompilerCli {
         try {
             // All temporary-file creation and target inspection must be inside
             // the protected region so every successfully created file is cleaned.
-            mapTemp = createTemp(directory, ".huawen-map-", ".tmp")
+            val mapTempFile = createTemp(directory, ".huawen-map-", ".tmp")
+            mapTemp = mapTempFile
             val mapExisted = Files.exists(mapPath)
             val javascriptExisted = Files.exists(javascriptPath)
 
-            javascriptTemp = createTemp(directory, ".huawen-js-", ".tmp")
+            val javascriptTempFile = createTemp(directory, ".huawen-js-", ".tmp")
+            javascriptTemp = javascriptTempFile
             if (mapExisted) {
-                mapBackup = createTemp(directory, ".huawen-map-backup-", ".tmp")
-                Files.copy(mapPath, mapBackup, StandardCopyOption.REPLACE_EXISTING)
+                val backup = createTemp(directory, ".huawen-map-backup-", ".tmp")
+                mapBackup = backup
+                Files.copy(mapPath, backup, StandardCopyOption.REPLACE_EXISTING)
             }
             if (javascriptExisted) {
-                javascriptBackup = createTemp(directory, ".huawen-js-backup-", ".tmp")
-                Files.copy(javascriptPath, javascriptBackup, StandardCopyOption.REPLACE_EXISTING)
+                val backup = createTemp(directory, ".huawen-js-backup-", ".tmp")
+                javascriptBackup = backup
+                Files.copy(javascriptPath, backup, StandardCopyOption.REPLACE_EXISTING)
             }
 
-            Files.write(mapTemp, mapBytes)
-            Files.write(javascriptTemp, javascriptBytes)
+            Files.write(mapTempFile, mapBytes)
+            Files.write(javascriptTempFile, javascriptBytes)
 
             try {
-                move(mapTemp, mapPath)
-                move(javascriptTemp, javascriptPath)
+                move(mapTempFile, mapPath)
+                move(javascriptTempFile, javascriptPath)
             } catch (writeFailure: Exception) {
                 // Roll back each artifact independently. A failure restoring the
                 // map must never prevent an attempt to restore JavaScript.
