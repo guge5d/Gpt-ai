@@ -107,7 +107,7 @@ class SourceMapTest {
         val identifier = map.entries.single {
             it.originNodeIds.any { id -> id.contains(":Name:") }
         }
-        val generatedLine = result.javascriptLine(map, identifier.generatedLine)
+        val generatedLine = result.result.javascript!!.lineSequence().elementAt(identifier.generatedLine)
         assertEquals(generatedLine.indexOf("𐐀变量"), identifier.generatedColumn)
     }
 
