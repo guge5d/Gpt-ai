@@ -26,7 +26,7 @@ internal object HuaCompilerCli {
         val inputArgument = try {
             Path.of(args[0])
         } catch (error: RuntimeException) {
-            stderr.println("源文件路径无效：\${error.message}")
+            stderr.println("源文件路径无效：${error.message}")
             return 2
         }
         if (!Files.isRegularFile(inputArgument)) {
@@ -37,7 +37,7 @@ internal object HuaCompilerCli {
         val input = try {
             inputArgument.toRealPath()
         } catch (error: IOException) {
-            stderr.println("无法解析源文件路径：$inputArgument：\${error.message}")
+            stderr.println("无法解析源文件路径：$inputArgument：${error.message}")
             return 1
         }
 
@@ -45,7 +45,7 @@ internal object HuaCompilerCli {
         val outputArgument = try {
             args.getOrNull(1)?.let { Path.of(it) } ?: input.resolveSibling(defaultName)
         } catch (error: RuntimeException) {
-            stderr.println("输出文件路径无效：\${error.message}")
+            stderr.println("输出文件路径无效：${error.message}")
             return 2
         }
         val output = outputArgument.toAbsolutePath().normalize()
@@ -62,7 +62,7 @@ internal object HuaCompilerCli {
             outputIdentity = canonicalTarget(output)
             mapIdentity = canonicalTarget(mapOutput)
         } catch (error: IOException) {
-            stderr.println("无法验证输出路径：\${error.message}")
+            stderr.println("无法验证输出路径：${error.message}")
             return 2
         }
 
@@ -87,7 +87,7 @@ internal object HuaCompilerCli {
             stderr.println("$input: HUA-L004: 源文件不是合法 UTF-8，拒绝继续编译。")
             return 1
         } catch (error: IOException) {
-            stderr.println("读取源文件失败：$input：\${error.message}")
+            stderr.println("读取源文件失败：$input：${error.message}")
             return 1
         }
 
@@ -99,19 +99,19 @@ internal object HuaCompilerCli {
         val snapshot = try {
             SourceManager().register(sourcePath, sourceText)
         } catch (error: IllegalArgumentException) {
-            stderr.println("$input: HUA-L004: 源文件文本无效：\${error.message}")
+            stderr.println("$input: HUA-L004: 源文件文本无效：${error.message}")
             return 1
         }
 
         val result = try {
             HuaSourceCompiler.compile(snapshot).result
         } catch (error: IllegalArgumentException) {
-            stderr.println("$input: HUA-I002: 编译器生成了无效的源代码范围：\${error.message}")
+            stderr.println("$input: HUA-I002: 编译器生成了无效的源代码范围：${error.message}")
             return 2
         }
         if (!result.success) {
             result.diagnostics.forEach { diagnostic ->
-                stderr.println("$input:\${diagnostic.span.line}:\${diagnostic.span.column}: \${diagnostic.code}: \${diagnostic.message}")
+                stderr.println("$input:${diagnostic.span.line}:${diagnostic.span.column}: ${diagnostic.code}: ${diagnostic.message}")
             }
             return 1
         }
@@ -135,7 +135,7 @@ internal object HuaCompilerCli {
             stdout.println("Source Map：$mapOutput")
             0
         } catch (error: IOException) {
-            stderr.println("写入编译产物失败：\${error.message}")
+            stderr.println("写入编译产物失败：${error.message}")
             1
         }
     }
