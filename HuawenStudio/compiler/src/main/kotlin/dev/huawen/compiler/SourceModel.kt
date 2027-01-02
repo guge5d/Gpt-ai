@@ -116,6 +116,9 @@ class SourceManager {
     @Synchronized
     fun register(path: String, text: String): SourceSnapshot {
         require(path.isNotBlank()) { "Source path must not be blank." }
+        require(text.length <= HuaCompilerLimits.MAX_SOURCE_CHARS) {
+            "Source text exceeds the compiler character budget."
+        }
         val normalizedPath = path.replace('\\', '/')
         val previous = latestByPath[normalizedPath]
         val version = (previous?.version ?: 0L) + 1L
