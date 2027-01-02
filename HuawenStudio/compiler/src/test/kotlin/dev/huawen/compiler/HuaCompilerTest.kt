@@ -400,4 +400,26 @@ class HuaCompilerTest {
         assertTrue(ifValidation.diagnostics.any { it.code == "HUA-IR001" })
         assertFalse(ifValidation.diagnostics.any { it.code == "HUA-IR004" })
     }
+    @Test
+    fun irValidatorRejectsVariableDeclarationsWithDanglingSymbolReferences() {
+        val span = SourceSpan(0, 1, 1, 1)
+        val declaration = HuaIrVariableDeclaration(
+            "declaration",
+            span,
+            HuaIrType.VOID,
+            "missing-symbol",
+            HuaIrLiteral("initializer", span, HuaIrType.NUMBER, 7)
+        )
+        val module = HuaIrModule(
+            "hua-ir-1", "test", null, listOf(declaration), emptyList(), emptyList()
+        )
+
+        val validation = HuaIrValidator.validate(module)
+
+        assertFalse(validation.valid)
+        assertTrue(validation.diagnostics.any {
+            it.code == "HUA-IR002" && it.nodeId == "declaration"
+        })
+    }
+
 }
