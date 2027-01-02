@@ -781,6 +781,48 @@ private class Semantic {
     }
 }
 
+private fun validateAstComplexity(statements: List<Stmt>): Diagnostic? {
+    val pending = java.util.ArrayDeque<Pair<Any, Int>>()
+    statements.forEach { pending.addLast(it to 1) }
+    var visited = 0
+    while (pending.isNotEmpty()) {
+        val (node, depth) = pending.removeLast()
+        visited++
+        val span = when (node) {
+            is Stmt -> node.span
+            is Expr -> node.span
+            else -> continue
+        }
+        if (depth > HuaCompilerLimits.MAX_AST_DEPTH) {
+            return Diagnostic("HUA-P004", "语法树深度超过编译上限 \${HuaCompilerLimits.MAX_AST_DEPTH}。", span)
+        }
+        if (visited > HuaCompilerLimits.MAX_AST_NODES) {
+            return Diagnostic("HUA-L004", "语法节点数量超过编译上限 \${HuaCompilerLimits.MAX_AST_NODES}。", span)
+        }
+        val nextDepth = depth + 1
+        when (node) {
+            is Decl -> pending.addLast(node.value to nextDepth)
+            is Conditional -> {
+                pending.addLast(node.condition to nextDepth)
+                node.yes.forEach { pending.addLast(it to nextDepth) }
+                node.no.forEach { pending.addLast(it to nextDepth) }
+            }
+            is Invoke -> pending.addLast(node.call to nextDepth)
+            is Unary -> pending.addLast(node.value to nextDepth)
+            is Binary -> {
+                pending.addLast(node.left to nextDepth)
+                pending.addLast(node.right to nextDepth)
+            }
+            is Call -> {
+                pending.addLast(node.callee to nextDepth)
+                node.args.forEach { pending.addLast(it to nextDepth) }
+            }
+            is Num, is Str, is Bool, is Nil, is Name -> Unit
+        }
+    }
+    return null
+}
+
 data class CompileResult(
     val javascript: String?,
     val diagnostics: List<Diagnostic>,
@@ -798,10 +840,18 @@ object HuaCompiler {
         includeSourcesContent: Boolean = true
     ): CompileResult {
         require(snapshot == null || snapshot.text == source) { "Source snapshot text must match the compilation input." }
+        if (source.length > HuaCompilerLimits.MAX_SOURCE_CHARS) {
+            return CompileResult(null, listOf(Diagnostic(
+                "HUA-L004",
+                "源文本超过 ${HuaCompilerLimits.MAX_SOURCE_CHARS} 个 UTF-16 单元的编译上限。",
+                SourceSpan(0, 0, 1, 1, snapshot?.file?.id, 0, 0)
+            )))
+        }
         val (tokens, lexErrors) = Lexer(source, snapshot).scan()
         if (lexErrors.isNotEmpty()) return CompileResult(null, lexErrors)
         return try {
             val ast = Parser(tokens).parse()
+            validateAstComplexity(ast)?.let { return CompileResult(null, listOf(it)) }
             val semanticErrors = Semantic().check(ast)
             if (semanticErrors.isNotEmpty()) CompileResult(null, semanticErrors)
             else {
